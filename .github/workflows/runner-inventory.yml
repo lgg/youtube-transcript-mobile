@@ -1,0 +1,91 @@
+name: One-time Windows toolchain inventory
+on:
+  pull_request:
+    branches: [master]
+    types: [ready_for_review]
+permissions:
+  contents: read
+jobs:
+  inventory:
+    if: >-
+      github.repository == 'lgg/youtube-transcript-mobile' &&
+      github.actor == github.repository_owner &&
+      github.event.pull_request.user.login == github.repository_owner &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref == 'ci/runner-inventory-readonly'
+    runs-on: youtube-transcript-mobile-runner-win-ci
+    timeout-minutes: 5
+    steps:
+      - name: Inspect known toolchain locations (read only, no artifacts)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not $IsWindows) { throw 'Expected Windows' }
+          $names=@('JAVA_HOME','JDK_HOME','ANDROID_HOME','ANDROID_SDK_ROOT','GRADLE_HOME','GRADLE_USER_HOME','ANDROID_USER_HOME','LOCALAPPDATA','USERPROFILE','PATH')
+          foreach($n in $names) {
+              $flags=foreach($scope in @('Process','User','Machine')) {
+                  $v=[Environment]::GetEnvironmentVariable($n,$scope)
+                  if($v){ "$scope=set" } else { "$scope=unset" }
+              }
+              Write-Host "$n : $($flags -join ', ')"
+          }
+          foreach($n in @('java.exe','javac.exe','gradle.bat','git.exe','gh.exe','pwsh.exe','python.exe','adb.exe')) {
+              Write-Host "PATH $n : $([bool](Get-Command $n -CommandType Application -ErrorAction SilentlyContinue))"
+          }
+          $jdk=@{};$sdk=@{};$gradle=@{};$cache=@{}
+          function Add($map,$label,$path) {
+              if($path -and (Test-Path -LiteralPath $path -ErrorAction SilentlyContinue) -and -not $map.ContainsKey($path)){$map[$path]=$label}
+          }
+          foreach($scope in @('Process','User','Machine')) {
+              foreach($n in @('JAVA_HOME','JDK_HOME')){Add $jdk "$n/$scope" ([Environment]::GetEnvironmentVariable($n,$scope))}
+              foreach($n in @('ANDROID_HOME','ANDROID_SDK_ROOT')){Add $sdk "$n/$scope" ([Environment]::GetEnvironmentVariable($n,$scope))}
+              Add $gradle "GRADLE_HOME/$scope" ([Environment]::GetEnvironmentVariable('GRADLE_HOME',$scope))
+              Add $cache "GRADLE_USER_HOME/$scope" ([Environment]::GetEnvironmentVariable('GRADLE_USER_HOME',$scope))
+          }
+          $java=Get-Command java.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+          if($java){Add $jdk 'PATH java' (Split-Path (Split-Path $java.Source -Parent) -Parent)}
+          Add $jdk 'Android Studio JBR' (Join-Path $env:ProgramFiles 'Android/Android Studio/jbr')
+          foreach($sub in @('Java','Eclipse Adoptium','Microsoft','Amazon Corretto','BellSoft','Zulu')){
+              $root=Join-Path $env:ProgramFiles $sub
+              if(Test-Path $root){foreach($d in @(Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue | Select-Object -First 30)){Add $jdk "ProgramFiles/$sub" $d.FullName}}
+          }
+          foreach($p in @('C:/Android/Sdk','D:/Android/Sdk')){Add $sdk $p $p}
+          Add $sdk 'LOCALAPPDATA/Android/Sdk' (Join-Path $env:LOCALAPPDATA 'Android/Sdk')
+          Add $cache 'current profile .gradle' (Join-Path $env:USERPROFILE '.gradle')
+          foreach($root in @('C:/Gradle','D:/Gradle')){
+              if(Test-Path $root){foreach($d in @(Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue | Select-Object -First 30)){Add $gradle $root $d.FullName}}
+          }
+          foreach($path in $jdk.Keys){
+              $exe=Join-Path $path 'bin/java.exe'
+              if((Test-Path $exe) -and (Test-Path (Join-Path $path 'bin/javac.exe'))){
+                  $v=Get-Content (Join-Path $path 'release') -ErrorAction SilentlyContinue | Where-Object {$_ -match '^JAVA_VERSION="[0-9][0-9A-Za-z.+_-]*"$'}
+                  Write-Host "JDK $($jdk[$path]) : $v"
+              }
+          }
+          foreach($path in $sdk.Keys){
+              $platforms=@(Get-ChildItem -LiteralPath (Join-Path $path 'platforms') -Directory -ErrorAction SilentlyContinue | Where-Object {$_.Name -match '^android-[0-9]+$' -and (Test-Path (Join-Path $_.FullName 'android.jar'))} | Select-Object -ExpandProperty Name)
+              $tools=@(Get-ChildItem -LiteralPath (Join-Path $path 'build-tools') -Directory -ErrorAction SilentlyContinue | Where-Object {$_.Name -match '^[0-9.]+$' -and (Test-Path (Join-Path $_.FullName 'aapt.exe')) -and (Test-Path (Join-Path $_.FullName 'apksigner.bat'))} | Select-Object -ExpandProperty Name)
+              Write-Host "SDK $($sdk[$path]) : platforms=$($platforms -join ','); build-tools=$($tools -join ','); licenses=$([bool](Test-Path (Join-Path $path 'licenses/android-sdk-license')))"
+          }
+          foreach($path in $cache.Keys){
+              $root=Join-Path $path 'wrapper/dists'
+              if(Test-Path $root){
+                  foreach($dist in @(Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue | Where-Object {$_.Name -match '^gradle-[0-9.]+-(bin|all)$'})){
+                      foreach($hash in @(Get-ChildItem -LiteralPath $dist.FullName -Directory -ErrorAction SilentlyContinue)){
+                          foreach($d in @(Get-ChildItem -LiteralPath $hash.FullName -Directory -ErrorAction SilentlyContinue | Where-Object {$_.Name -match '^gradle-[0-9.]+$'})){Add $gradle "$($cache[$path])/wrapper" $d.FullName}
+                      }
+                  }
+              }
+              $modules=Join-Path $path 'caches/modules-2/files-2.1'
+              foreach($coord in @('com.android.tools.build/gradle','org.jetbrains.kotlin/kotlin-gradle-plugin','org.jetbrains.kotlin/compose-compiler-gradle-plugin','androidx.compose/compose-bom','androidx.compose.material3/material3','androidx.activity/activity-compose','androidx.appcompat/appcompat','androidx.lifecycle/lifecycle-viewmodel-ktx','com.squareup.okhttp3/okhttp','junit/junit','org.json/json','com.squareup.okhttp3/mockwebserver')){
+                  $vs=@(Get-ChildItem -LiteralPath (Join-Path $modules $coord) -Directory -ErrorAction SilentlyContinue | Where-Object {$_.Name -match '^[0-9][0-9A-Za-z.+_-]*$'} | Select-Object -ExpandProperty Name)
+                  Write-Host "CACHE $coord : $($vs -join ',')"
+              }
+          }
+          foreach($path in $gradle.Keys){
+              if(Test-Path (Join-Path $path 'bin/gradle.bat')){
+                  $leaf=Split-Path $path -Leaf
+                  if($leaf -match '^gradle-[0-9.]+$'){Write-Host "GRADLE $($gradle[$path]) : $leaf"}
+              }
+          }
+          Write-Host 'Read-only inventory finished. No installers, build, environment changes or artifacts.'
