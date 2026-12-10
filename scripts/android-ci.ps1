@@ -18,16 +18,79 @@ function Get-Sdk {
     return $sdk
 }
 
-function Confirm-Sdk {
-    $sdk = Get-Sdk
-    $platform = Join-Path $sdk 'platforms/android-35/android.jar'
-    $tools = Join-Path $sdk 'build-tools/35.0.0'
-    if (-not (Test-Path $platform) -or -not (Test-Path $tools)) {
-        throw 'Install Android SDK platform 35 and build-tools 35.0.0, with licenses accepted.'
+function Get-ExistingGradle {
+    $requiredVersion = '8.11.1'
+    $gradleHome = if ($env:GRADLE_USER_HOME) { $env:GRADLE_USER_HOME } else { Join-Path $HOME '.gradle' }
+    $distributionRoot = Join-Path $gradleHome "wrapper/dists/gradle-$requiredVersion-bin"
+    $candidates = @()
+    if (Test-Path $distributionRoot) {
+        $candidates += @(Get-ChildItem -LiteralPath $distributionRoot -Directory | ForEach-Object {
+            Join-Path $_.FullName "gradle-$requiredVersion/bin/gradle.bat"
+        })
     }
-    $java = & java -version 2>&1
-    if ($LASTEXITCODE -ne 0 -or ($java -join " ") -notmatch 'version "17[."]') { throw 'JDK 17 is required.' }
-    if ($env:GITHUB_ENV) { "ANDROID_HOME=$sdk" >> $env:GITHUB_ENV }
+    if ($env:GRADLE_HOME) { $candidates += (Join-Path $env:GRADLE_HOME 'bin/gradle.bat') }
+    $pathGradle = Get-Command gradle.bat -CommandType Application -ErrorAction SilentlyContinue
+    if ($pathGradle) { $candidates += $pathGradle.Source }
+    foreach ($candidate in ($candidates | Select-Object -Unique)) {
+        if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) { continue }
+        $distribution = Split-Path -Parent (Split-Path -Parent $candidate)
+        if (Test-Path (Join-Path $distribution "lib/gradle-launcher-$requiredVersion.jar")) {
+            return $candidate
+        }
+    }
+    throw "Gradle $requiredVersion not found in the existing wrapper cache, GRADLE_HOME or PATH. No download attempted. Ask the owner to provision or locate it."
+}
+
+function Confirm-Sdk {
+    if (-not $IsWindows) { throw 'This workflow requires the designated Windows runner.' }
+    $missing = [System.Collections.Generic.List[string]]::new()
+    $sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { $env:ANDROID_SDK_ROOT }
+    if (-not $sdk -or -not (Test-Path $sdk)) {
+        $missing.Add('Android SDK: set ANDROID_HOME or ANDROID_SDK_ROOT to its existing directory.')
+    } else {
+        foreach ($component in @('platforms/android-35/android.jar','build-tools/35.0.0/aapt.exe','build-tools/35.0.0/apksigner.bat','build-tools/35.0.0/zipalign.exe')) {
+            if (-not (Test-Path (Join-Path $sdk $component))) { $missing.Add("Android SDK: $component") }
+        }
+        if (-not (Test-Path (Join-Path $sdk 'licenses/android-sdk-license'))) {
+            $missing.Add('Android SDK: existing accepted Android SDK license file.')
+        }
+    }
+    $java = $null
+    if ($env:JAVA_HOME) {
+        $java = Join-Path $env:JAVA_HOME 'bin/java.exe'
+    } else {
+        $command = Get-Command java.exe -CommandType Application -ErrorAction SilentlyContinue
+        if ($command) { $java = $command.Source }
+    }
+    if (-not $java -or -not (Test-Path -LiteralPath $java)) {
+        $missing.Add('JDK 17: set JAVA_HOME or put the existing java.exe on PATH.')
+    } else {
+        $javaVersion = & $java -version 2>&1
+        if ($LASTEXITCODE -ne 0 -or ($javaVersion -join " ") -notmatch 'version "17[."]') {
+            $missing.Add("JDK 17: detected $($javaVersion -join ' ')")
+        }
+        $javac = Join-Path (Split-Path -Parent $java) 'javac.exe'
+        if (-not (Test-Path $javac)) { $missing.Add('JDK 17: javac.exe not found alongside java.exe.') }
+    }
+    if (-not (Get-Command git.exe -CommandType Application -ErrorAction SilentlyContinue)) {
+        $missing.Add('Git: git.exe not found on PATH.')
+    }
+    try { $gradle = Get-ExistingGradle } catch { $missing.Add($_.Exception.Message) }
+    if ($missing.Count) {
+        throw ("Existing Windows environment is incomplete; nothing was installed:" + [Environment]::NewLine + ($missing -join [Environment]::NewLine))
+    }
+    $env:JAVA_HOME = Split-Path -Parent (Split-Path -Parent $java)
+    $env:ANDROID_HOME = $sdk
+    if ($env:GITHUB_ENV) {
+        "JAVA_HOME=$env:JAVA_HOME" >> $env:GITHUB_ENV
+        "ANDROID_HOME=$sdk" >> $env:GITHUB_ENV
+    }
+    Write-Host "Existing JDK: $env:JAVA_HOME"
+    Write-Host "Existing SDK: $sdk"
+    Write-Host "Existing Gradle: $gradle"
+    Write-Host "PowerShell: $($PSVersionTable.PSVersion)"
+    Write-Host "GitHub CLI available: $([bool](Get-Command gh.exe -CommandType Application -ErrorAction SilentlyContinue))"
+    Invoke-Checked $gradle @('--offline','--version')
 }
 
 function Get-Version {
@@ -46,8 +109,8 @@ function Invoke-Gradle {
     param([string[]]$Tasks)
     Push-Location android
     try {
-        $gradle = if ($IsWindows) { './gradlew.bat' } else { './gradlew' }
-        Invoke-Checked $gradle (@('--no-daemon','--continue') + $Tasks)
+        $gradle = Get-ExistingGradle
+        Invoke-Checked $gradle (@('--offline','--no-daemon','--continue','-Pandroid.builder.sdkDownload=false','-Porg.gradle.java.installations.auto-download=false') + $Tasks)
     } finally { Pop-Location }
 }
 
@@ -91,6 +154,9 @@ switch ($Operation) {
     'sdk' { Confirm-Sdk }
     'verify' { Invoke-Gradle @(':app:testDebugUnitTest',':app:lintDebug',':app:assembleDebug',':app:assembleRelease') }
     'prepare' {
+        if (-not (Get-Command gh.exe -CommandType Application -ErrorAction SilentlyContinue)) {
+            throw 'GitHub CLI gh.exe is required for release. No installation attempted.'
+        }
         if ($env:GITHUB_REF -ne 'refs/heads/master') { throw 'Stable releases must use master.' }
         if (-not $env:KEYSTORE_B64 -or -not $env:ANDROID_KEYSTORE_PASSWORD -or -not $env:ANDROID_KEY_ALIAS -or -not $env:ANDROID_KEY_PASSWORD) {
             throw 'Configure all four release signing secrets before publishing.'
