@@ -29,7 +29,7 @@
     <string name="dark">Dark</string>
     <string name="language">Language</string>
     <string name="save">Save</string>
-    <string name="privacy">The selected provider receives the video ID and its key, if required. History stays on this device.</string>
+    <string name="privacy">Each attempted provider receives the video ID or public URL and its own key, if required. History stays on this device.</string>
     <string name="invalid">Enter a valid YouTube link or video ID.</string>
     <string name="missing_key">Set your API key in Settings.</string>
     <string name="network">Network error. Check your connection and try again.</string>

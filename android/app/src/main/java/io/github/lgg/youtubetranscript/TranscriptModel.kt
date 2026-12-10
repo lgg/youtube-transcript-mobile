@@ -82,7 +82,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
             val restoredProvider = state.get<String>("resultProvider")
             result = history.firstOrNull {
                 it.id == restored && it.id == Video.parse(input) &&
-                    it.provider.name == restoredProvider && (if(chainEnabled) it.provider in chain else it.provider == provider)
+                    it.provider.name == restoredProvider && (it.provider == provider || (chainEnabled && it.provider in chain))
             }
             ready = true
             result?.let(::enrichTitle)
@@ -267,8 +267,8 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
         val timeout = chainTimeoutSeconds.toLong()
         failure = null
         attemptFailures = emptyList()
-        if (!refresh) {
-            sources.firstNotNullOfOrNull { source -> history.firstOrNull { it.id == id && it.provider == source } }?.let {
+        if (!refresh && !sequential) {
+            history.firstOrNull { it.id == id && it.provider == selected }?.let {
                 updateTranscriptResult(it)
                 enrichTitle(it)
                 return
@@ -283,9 +283,13 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
                 val fetched = if (sequential) {
                     firstSuccessful(sources, onAttempt = { index, source -> attemptStartedMs = android.os.SystemClock.elapsedRealtime(); attempt = index + 1 to source },
                         onFailure = { source, reason -> attemptFailures = attemptFailures + (source to reason) }) { source ->
-                        if (!chainAvailable(source)) throw TranscriptException(Failure.KEY)
-                        val key = if (source.requiresKey) withContext(Dispatchers.IO) { storage.key(source) } else ""
-                        client.get(source,id,key,timeout)
+                        // Cache is considered only when this source's turn is reached.
+                        val cached = if (!refresh) history.firstOrNull { it.id == id && it.provider == source } else null
+                        if (cached != null) cached else {
+                            if (!chainAvailable(source)) throw TranscriptException(Failure.KEY)
+                            val key = if (source.requiresKey) withContext(Dispatchers.IO) { storage.key(source) } else ""
+                            client.get(source,id,key,timeout)
+                        }
                     } ?: throw TranscriptException(Failure.EXHAUSTED)
                 } else {
                     val key = if (selected.requiresKey) withContext(Dispatchers.IO) { storage.key(selected) } else ""

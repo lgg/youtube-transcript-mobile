@@ -29,7 +29,7 @@
     <string name="dark">Тёмное</string>
     <string name="language">Язык</string>
     <string name="save">Сохранить</string>
-    <string name="privacy">Выбранный сервис получает ID видео и свой ключ, если он необходим. История остаётся на устройстве.</string>
+    <string name="privacy">Каждый используемый сервис получает ID или публичную ссылку видео и только свой ключ, если он необходим. История остаётся на устройстве.</string>
     <string name="invalid">Введите корректную ссылку YouTube или ID видео.</string>
     <string name="missing_key">Укажите API-ключ в настройках.</string>
     <string name="network">Ошибка сети. Проверьте подключение и повторите.</string>

@@ -34,6 +34,22 @@ class ProviderChainTest {
             assertTrue(runCatching { firstSuccessful(sources) { it } }.exceptionOrNull() is IllegalArgumentException)
         }
     }
+    @Test fun noOverlapAndCancellationBetweenAttempts() = runBlocking {
+        var active=0
+        val order=mutableListOf<Int>()
+        val result=firstSuccessful(listOf(1,2,3)) { p ->
+            assertEquals(0,active)
+            active++
+            try {
+                order.add(p)
+                kotlinx.coroutines.delay(1)
+                if (p==2) p else throw TranscriptException(Failure.TIMEOUT)
+            } finally { active-- }
+        }
+        assertEquals(2,result)
+        assertEquals(listOf(1,2),order)
+        assertEquals(0,active)
+    }
     @Test fun unknownFailureContinuesAndTimeoutChoicesAreBounded() = runBlocking {
         val failures=mutableListOf<Failure>()
         val result=firstSuccessful(listOf(1,2),onFailure={_,reason->failures.add(reason)}) { p ->

@@ -73,7 +73,7 @@ Anonymous public HTTP calls from BrowserOS Neo (not Android), within stated quot
 | YouTube2Text | aircAruvnKk | POST, lang=en | 503 |
 | YouTube2Text | jNQXAC9IVRw | POST, lang=en | 503 |
 
-DataToll GET contract and nested timed-segment fields are documented by the operator. YouTube2Text POST contract includes video_id, text, segments and segment_count; examples include lang=en. Both implemented as explicitly labeled experimental candidates, not default chain sources. Their response fixtures are synthetic and live success remains a release gate. No API credentials, private endpoints, scraping or bypass.
+DataToll GET contract and nested timed-segment fields are documented by the operator. YouTube2Text POST contract includes video_id, text, segments and segment_count; the adapter sends documented lang=en. Other languages remain unverified. Both implemented as explicitly labeled experimental candidates, not default chain sources. Their response fixtures are synthetic and live success remains a release gate. No API credentials, private endpoints, scraping or bypass.
 
 ## Remaining release gates
 
