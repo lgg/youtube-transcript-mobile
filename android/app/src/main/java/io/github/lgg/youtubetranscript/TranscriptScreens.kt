@@ -2,6 +2,9 @@ package io.github.lgg.youtubetranscript
 
 import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.appcompat.app.AppCompatDelegate
@@ -41,6 +44,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.xmlpull.v1.XmlPullParser
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 import java.util.Locale
 
@@ -55,7 +60,7 @@ private fun Failure.resource() = when(this) {
 fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Unit,export: (Transcript, Boolean) -> Unit,share: (Transcript, Boolean) -> Unit) {
     val useDark = when(model.theme) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
     val context = LocalContext.current
-    val activity = context as? Activity
+    val activity = remember(context) { context.findActivity() }
     LaunchedEffect(model.exportStatus) {
         val message = when (model.exportStatus) {
             ExportStatus.SAVED -> R.string.export_saved
@@ -266,7 +271,6 @@ private fun TranscriptPager(index: Int, count: Int, select: (Int) -> Unit, modif
 @Composable
 private fun Settings(model: TranscriptModel) {
     val context = LocalContext.current
-    Text(stringResource(R.string.settings_intro),style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
     SectionCard {
         Text(stringResource(R.string.theme),style=MaterialTheme.typography.titleMedium)
         FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -334,13 +338,14 @@ private fun Settings(model: TranscriptModel) {
     SectionCard {
         Text(stringResource(R.string.privacy_title),style=MaterialTheme.typography.titleMedium)
         SupportingText(stringResource(R.string.privacy))
-
+        Text(stringResource(R.string.app_version,BuildConfig.VERSION_NAME),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ProviderKeyCard(model: TranscriptModel,provider: Provider) {
+    val context = LocalContext.current
     var key by remember { mutableStateOf("") }
     var confirmRemove by remember { mutableStateOf(false) }
     val status = model.keyStatuses[provider] ?: KeyStatus.IDLE
@@ -371,6 +376,10 @@ private fun ProviderKeyCard(model: TranscriptModel,provider: Provider) {
         FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick={model.saveProviderKey(provider,key)},enabled=model.ready && !saving && validApiKey(key.trim())) { Text(stringResource(R.string.save)) }
             if (stored) TextButton(onClick={confirmRemove=true},enabled=!saving) { Text(stringResource(R.string.delete)) }
+            TextButton(onClick={
+                val opened = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(provider.website))) }.isSuccess
+                if (!opened) Toast.makeText(context,R.string.browser_error,Toast.LENGTH_SHORT).show()
+            }) { Text(stringResource(R.string.provider_website)) }
         }
     }
 }
@@ -409,7 +418,10 @@ private fun History(model: TranscriptModel,open: (Transcript) -> Unit) {
             singleLine=true,modifier=Modifier.fillMaxWidth(),
             trailingIcon={if(search.isNotEmpty()) TextButton(onClick={search=""}){Text(stringResource(R.string.clear_search))}}
         )
-        val items = remember(model.history,search) { filterHistory(model.history,search) }
+        val allItems = model.history
+        val items by produceState(initialValue=allItems,allItems,search) {
+            value = withContext(Dispatchers.Default) { filterHistory(allItems,search) }
+        }
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
             Text(stringResource(R.string.history_count,items.size,model.history.size),modifier=Modifier.weight(1f),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton(onClick={confirmClear=true}) { Text(stringResource(R.string.clear_history)) }
@@ -429,6 +441,12 @@ private fun History(model: TranscriptModel,open: (Transcript) -> Unit) {
             }
         }
     }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when(this) {
+    is Activity -> this
+    is ContextWrapper -> if(baseContext === this) null else baseContext.findActivity()
+    else -> null
 }
 
 private fun supportedLanguages(context: Context): List<String> {

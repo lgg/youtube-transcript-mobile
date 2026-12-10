@@ -14,7 +14,10 @@ internal val light = lightColorScheme(
     surface = Color(0xFFF7F9FC), onSurface = Color(0xFF172331),
     surfaceVariant = Color(0xFFE4EAF2), onSurfaceVariant = Color(0xFF47566A),
     surfaceContainer = Color(0xFFEDF1F6), surfaceContainerLow = Color(0xFFFFFFFF),
-    surfaceContainerHigh = Color(0xFFE4EAF2), outline = Color(0xFF718096),
+    surfaceContainerHigh = Color(0xFFE4EAF2), surfaceContainerHighest = Color(0xFFDCE4EF),
+    surfaceContainerLowest = Color(0xFFFFFFFF), surfaceBright = Color(0xFFF7F9FC), surfaceDim = Color(0xFFD8E1ED),
+    error = Color(0xFFAB2630), onError = Color.White, errorContainer = Color(0xFFFFE2E0), onErrorContainer = Color(0xFF6D1820),
+    outline = Color(0xFF718096),
     outlineVariant = Color(0xFFC9D2DF)
 )
 internal val dark = darkColorScheme(
@@ -26,7 +29,10 @@ internal val dark = darkColorScheme(
     surface = Color(0xFF111923), onSurface = Color(0xFFE2E9F2),
     surfaceVariant = Color(0xFF293747), onSurfaceVariant = Color(0xFFBAC7D7),
     surfaceContainer = Color(0xFF1C2835), surfaceContainerLow = Color(0xFF17212D),
-    surfaceContainerHigh = Color(0xFF253342), outline = Color(0xFF8A9BB0),
+    surfaceContainerHigh = Color(0xFF253342), surfaceContainerHighest = Color(0xFF303F50),
+    surfaceContainerLowest = Color(0xFF0C131C), surfaceBright = Color(0xFF354454), surfaceDim = Color(0xFF111923),
+    error = Color(0xFFFFB4AB), onError = Color(0xFF65161D), errorContainer = Color(0xFF7C252D), onErrorContainer = Color(0xFFFFDDD9),
+    outline = Color(0xFF8A9BB0),
     outlineVariant = Color(0xFF3C4B5D)
 )
 internal val appShapes = Shapes(small = RoundedCornerShape(8.dp), medium = RoundedCornerShape(12.dp), large = RoundedCornerShape(16.dp))

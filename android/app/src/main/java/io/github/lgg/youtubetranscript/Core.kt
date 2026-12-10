@@ -5,8 +5,10 @@ import java.net.URLDecoder
 import java.util.Locale
 import org.json.JSONObject
 
-enum class Provider(val label: String, val requiresKey: Boolean) {
-    TUBE("TubeTranscript.com", false), AI("YouTube Transcript AI", true), YT("YTTranscript.ai", true)
+enum class Provider(val label: String, val requiresKey: Boolean, val website: String) {
+    TUBE("TubeTranscript.com", false, "https://tubetranscript.com"),
+    AI("YouTube Transcript AI", true, "https://youtube-transcript.ai"),
+    YT("YTTranscript.ai", true, "https://yttranscript.ai")
 }
 data class Transcript(val id: String, val provider: Provider, val title: String, val plain: String, val timed: String?, val created: Long = System.currentTimeMillis())
 enum class Failure { INVALID, KEY, KEY_STORAGE, NETWORK, RESPONSE, AUTH, QUOTA, PAYMENT, MISSING, UNAVAILABLE }

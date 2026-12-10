@@ -77,7 +77,6 @@
     <string name="text_format">Text format</string>
     <string name="format_plain">Plain text</string>
     <string name="format_timed">With timestamps</string>
-    <string name="settings_intro">Make the app work the way you prefer.</string>
     <string name="keys_intro">Add your own keys for services that require them. Saved keys are never displayed.</string>
     <string name="replace_key">New API key</string>
     <string name="auto_paste_hint">Only reads the clipboard when opening the app or using Paste.</string>
@@ -89,4 +88,7 @@
     <string name="history_no_match">No transcripts match your search.</string>
     <string name="confirm_delete_item">Delete this transcript?</string>
     <string name="open_transcript">Open</string>
+    <string name="app_version">Version %1$s</string>
+    <string name="provider_website">Provider website</string>
+    <string name="browser_error">Could not open the browser.</string>
 </resources>

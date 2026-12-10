@@ -77,7 +77,6 @@
     <string name="text_format">Формат текста</string>
     <string name="format_plain">Обычный текст</string>
     <string name="format_timed">С таймкодами</string>
-    <string name="settings_intro">Настройте приложение под себя.</string>
     <string name="keys_intro">Добавьте личные ключи нужных сервисов. Сохранённые ключи не отображаются.</string>
     <string name="replace_key">Новый API-ключ</string>
     <string name="auto_paste_hint">Буфер читается только при открытии приложения или нажатии «Вставить».</string>
@@ -89,4 +88,7 @@
     <string name="history_no_match">По этому запросу ничего не найдено.</string>
     <string name="confirm_delete_item">Удалить эту транскрипцию?</string>
     <string name="open_transcript">Открыть</string>
+    <string name="app_version">Версия %1$s</string>
+    <string name="provider_website">Сайт провайдера</string>
+    <string name="browser_error">Не удалось открыть браузер.</string>
 </resources>
