@@ -165,4 +165,9 @@
     <string name="chain_name">Chain name</string>
     <string name="chain_name_invalid">Choose a unique non-empty name</string>
     <string name="chain_enabled_count">Enabled: %1$d of %2$d</string>
+    <string name="chain_toggle_source">Enable %1$s in chain</string>
+    <string name="transcription_limit">Public API for light personal use: up to 30 requests per hour per IP.</string>
+    <string name="transcribe_limit">Free public API: 5 requests/min, 30/hour, 100/day per IP.</string>
+    <string name="free_limit">Anonymous API: 20 requests/hour per IP and a shared daily limit.</string>
+    <string name="diguardia_privacy">This service also has a public transcript archive. Do not send sensitive or non-public video links.</string>
 </resources>

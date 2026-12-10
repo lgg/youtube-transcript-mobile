@@ -1,7 +1,7 @@
 ## 1.3.0 (planned; not published)
 
 - Optional ordered fallback, up to 10 distinct providers per named saved chain, per-source switches, configurable timeout, cancellation, progress and failure reasons.
-- FreeTranscriptAPI keyless adapter (browser smoke passed); experimental DataToll and YouTube2Text adapters (live probes HTTP 503; Android acceptance pending).
+- Five keyless hosted adapters: FreeTranscriptAPI, YouTubeToTranscription and TranscribeYouTube (browser smoke passed; long/multilingual coverage differs); experimental DataToll and YouTube2Text (live probes HTTP 503; Android acceptance pending).
 - Preserve manual strategy and original package/signing policy. No local extraction or backend.
 
 ## 1.2.1

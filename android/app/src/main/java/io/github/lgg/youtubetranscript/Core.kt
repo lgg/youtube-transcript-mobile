@@ -11,7 +11,9 @@ enum class Provider(val label: String, val requiresKey: Boolean, val website: St
     YT("YTTranscript.ai", true, "https://yttranscript.ai"),
     FREE("FreeTranscriptAPI", false, "https://freetranscriptapi.com"),
     DATATOLL("DataToll", false, "https://datatoll.app/youtube-transcript", true),
-    DIGUARDIA("YouTube2Text", false, "https://youtube2text.diguardia.org/api", true)
+    DIGUARDIA("YouTube2Text", false, "https://youtube2text.diguardia.org/api", true),
+    TRANSCRIPTION("YouTubeToTranscription", false, "https://youtubetotranscription.com"),
+    TRANSCRIBE("TranscribeYouTube", false, "https://transcribeyoutube.com/api-docs")
 }
 data class Transcript(val id: String, val provider: Provider, val title: String, val plain: String, val timed: String?, val created: Long = System.currentTimeMillis())
 enum class Failure { INVALID, KEY, KEY_STORAGE, NETWORK, RESPONSE, AUTH, QUOTA, PAYMENT, MISSING, UNAVAILABLE, TIMEOUT, EXHAUSTED }
@@ -189,6 +191,28 @@ object Formats {
                     rejectPartial(root)
                     if(root.opt("language") !is String || root.optString("language").isBlank()) bad()
                     standardSegments(provider,id,root.opt("title") as? String,root.getJSONArray("transcript"),"start","duration",1.0,checkCancelled)
+                }
+                Provider.TRANSCRIPTION -> {
+                    val root=JSONObject(body)
+                    if(root.opt("videoId")!=id || root.opt("language") !is String || root.optString("language").isBlank()) bad()
+                    rejectPartial(root)
+                    val cues=root.getJSONArray("cues")
+                    verifyCount(root,"cueCount",cues.length())
+                    checkText(root.opt("text") as? String ?: bad())
+                    standardSegments(provider,id,root.opt("title") as? String,cues,"startMs","durationMs",1000.0,checkCancelled)
+                }
+                Provider.TRANSCRIBE -> {
+                    val root=JSONObject(body)
+                    if(root.opt("ok")!=true) throw TranscriptException(when(root.optString("error")) {
+                        "NO_CAPTIONS" -> Failure.MISSING
+                        "RATE_LIMITED" -> Failure.QUOTA
+                        "INVALID_VIDEO_ID","INVALID_URL","URL_TOO_LONG","INVALID_LANG","INVALID_LANG_FORMAT","PAYLOAD_TOO_LARGE" -> Failure.RESPONSE
+                        "EXTRACTION_FAILED","AUTOMATED_ACCESS","BACKEND_OFFLINE","FETCH_ERROR" -> Failure.UNAVAILABLE
+                        else -> Failure.RESPONSE
+                    })
+                    if(root.opt("videoId")!=id || root.opt("selectedLang") !is String || root.optString("selectedLang").isBlank()) bad()
+                    rejectPartial(root)
+                    standardSegments(provider,id,root.opt("title") as? String,root.getJSONArray("transcript"),"start","dur",1.0,checkCancelled)
                 }
                 Provider.DIGUARDIA -> {
                     val root = JSONObject(body)

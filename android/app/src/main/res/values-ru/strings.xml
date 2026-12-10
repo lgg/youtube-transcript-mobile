@@ -165,4 +165,9 @@
     <string name="chain_name">Название цепочки</string>
     <string name="chain_name_invalid">Введите уникальное непустое название</string>
     <string name="chain_enabled_count">Включено: %1$d из %2$d</string>
+    <string name="chain_toggle_source">Включить %1$s в цепочке</string>
+    <string name="transcription_limit">Публичный API для личного использования: до 30 запросов в час на IP.</string>
+    <string name="transcribe_limit">Бесплатный API: 5 запросов в минуту, 30 в час, 100 в сутки на IP.</string>
+    <string name="free_limit">API без ключа: 20 запросов в час на IP и общий суточный лимит.</string>
+    <string name="diguardia_privacy">У сервиса есть публичный архив транскриптов. Не отправляйте конфиденциальные или непубличные ссылки.</string>
 </resources>

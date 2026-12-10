@@ -82,11 +82,44 @@ class ProviderChainTest {
     @Test(expected=TranscriptException::class) fun partialFreeResultRejected() {
         Formats.parse(Provider.FREE,"dQw4w9WgXcQ","""{"truncated":true,"transcript":[{"text":"hello","start":0,"duration":1}]}""")
     }
+    @Test fun newPublicContractsAndNoSecrets() {
+        val id="jNQXAC9IVRw"
+        val client=ProviderClient()
+        val a=client.request(Provider.TRANSCRIPTION,id,"unused")
+        assertEquals("GET",a.method)
+        assertEquals(id,a.url.queryParameter("v"))
+        assertNull(a.header("Authorization"))
+        assertNull(a.header("Cookie"))
+        val result=Formats.parse(Provider.TRANSCRIPTION,id,"""{"videoId":"$id","title":"Sample","language":"en","cueCount":2,"cues":[{"text":"First","startMs":1500,"durationMs":1000},{"text":"Second","startMs":3000,"durationMs":2000}],"text":"First Second"}""")
+        assertEquals("First\nSecond",result.plain)
+        assertEquals("[00:00:01.500] First\n[00:00:03.000] Second",result.timed)
+        val b=client.request(Provider.TRANSCRIBE,id,"unused")
+        assertEquals("POST",b.method)
+        assertNull(b.header("Authorization"))
+        val body=okio.Buffer()
+        b.body!!.writeTo(body)
+        val json=org.json.JSONObject(body.readUtf8())
+        assertEquals("auto",json.getString("lang"))
+        assertEquals(Video.url(id),json.getString("url"))
+        val actual=Formats.parse(Provider.TRANSCRIBE,id,"""{"ok":true,"videoId":"$id","selectedLang":"ru","transcript":[{"text":"First","start":1.5,"dur":1},{"text":"Second","start":3,"dur":2}]}""")
+        assertEquals(result.timed,actual.timed)
+    }
+    @Test fun embeddedProviderErrorsMapped() {
+        val id="jNQXAC9IVRw"
+        for ((code,reason) in listOf("NO_CAPTIONS" to Failure.MISSING,"RATE_LIMITED" to Failure.QUOTA,"EXTRACTION_FAILED" to Failure.UNAVAILABLE)) {
+            val error=runCatching { Formats.parse(Provider.TRANSCRIBE,id,"""{"ok":false,"error":"$code","transcript":[]}""") }.exceptionOrNull() as TranscriptException
+            assertEquals(reason,error.reason)
+        }
+    }
+    @Test(expected=TranscriptException::class) fun mismatchedNewProviderIdentityRejected() {
+        Formats.parse(Provider.TRANSCRIPTION,"jNQXAC9IVRw","""{"videoId":"aircAruvnKk","language":"en","cueCount":1,"cues":[{"text":"hello","startMs":0,"durationMs":1000}],"text":"hello"}""")
+    }
     @Test fun freeContract() {
         val id="dQw4w9WgXcQ"
         val req=ProviderClient().request(Provider.FREE,id,"unused")
         assertNull(req.header("Authorization"))
         assertEquals(id,req.url.queryParameter("video_url"))
+        assertEquals("json",req.url.queryParameter("format"))
         val result=Formats.parse(Provider.FREE,id,"""{"language":"en","title":"Sample","transcript":[{"text":"Hello","start":0.0,"duration":2.1}]}""")
         assertEquals("Hello",result.plain)
         assertEquals("[00:00:00.000] Hello",result.timed)

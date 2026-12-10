@@ -22,6 +22,8 @@ History is saved locally and can be searched by title, video ID, provider or tra
 | FreeTranscriptAPI | Experimental, no key; browser smoke passed |
 | DataToll | Experimental, no key; last live probe HTTP 503 |
 | YouTube2Text | Experimental, no key; last live probe HTTP 503 |
+| YouTubeToTranscription | Experimental, no key; short browser smoke passed |
+| TranscribeYouTube | Experimental, no key; short browser smoke passed |
 | YouTube Transcript AI | Personal API key |
 | YTTranscript.ai | Personal API key and API-enabled plan |
 

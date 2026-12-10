@@ -13,13 +13,13 @@ This is a screening matrix, not a claim that every service was live tested. All 
 | 7 | ScribeCue | Pending: no usable authorized anonymous HTTP contract identified in returned search results; deeper verification required | [Link](https://scribecue.com) |
 | 8 | NoteGPT | Excluded: official MCP requires API key | [Source](https://notegpt.io/mcp) |
 | 11 | YouTubeToTranscript | Pending: no usable authorized anonymous HTTP contract identified in returned search results; deeper verification required | [Link](https://youtubetotranscript.com) |
-| 12 | YouTubeToTranscription | Pending: no usable authorized anonymous HTTP contract identified in returned search results; deeper verification required | [Link](https://youtubetotranscription.com) |
+| 12 | YouTubeToTranscription | Implemented; official personal-use JSON endpoint, browser short sample success, other sample HTTP 524 | [Public API](https://youtubetotranscription.com/tools) |
 | 14 | TranscriptYouTube | Pending: no usable authorized anonymous HTTP contract identified in returned search results; deeper verification required | [Link](https://transcriptyoutube.com) |
-| 15 | TranscribeYouTube | Pending: no usable authorized anonymous HTTP contract identified in returned search results; deeper verification required | [Link](https://transcribeyoutube.com) |
+| 15 | TranscribeYouTube | Implemented; official keyless POST API, browser HTTP 200 short EN sample | [API docs](https://transcribeyoutube.com/api-docs) |
 | 16 | TranscriptInk | Pending: no usable authorized anonymous HTTP contract identified in returned search results; deeper verification required | [Link](https://transcriptink.com) |
 | 17 | CleanTranscript | Public web utility / guide to other APIs; no confirmed own keyless HTTP contract | [Source](https://cleantranscript.com/guides/youtube-transcript-api) |
 | 18 | YTTools.co | Pending: no usable authorized anonymous HTTP contract identified in returned search results; deeper verification required | [Link](https://yttools.co) |
-| 19 | YTTools.pro | Pending: no usable authorized anonymous HTTP contract identified in returned search results; deeper verification required | [Link](https://yttools.pro/transcript-extractor) |
+| 19 | YTTools.pro | Published free API covers metadata/thumbnail/playlist, not transcript | [API docs](https://yttools.pro/api-docs) |
 | 20 | YouTubeTranscript.video | Pending: no usable authorized anonymous HTTP contract identified in returned search results; deeper verification required | [Link](https://youtubetranscript.video) |
 | 21 | YouTubeTranscripts.app | Pending: no usable authorized anonymous HTTP contract identified in returned search results; deeper verification required | [Link](https://youtubetranscripts.app) |
 | 25 | SkipBait | Pending: no usable authorized anonymous HTTP contract identified in returned search results; deeper verification required | [Link](https://www.skipbait.app/tools/youtube-transcript-downloader) |
@@ -31,7 +31,7 @@ This is a screening matrix, not a claim that every service was live tested. All 
 | 38 | MediaScribe | Public web tool, article points to external libraries; own keyless contract unconfirmed | [Source](https://mediascribe.app/youtube-transcript-api/) |
 | 39 | TranscriptNote | Pending: no usable authorized anonymous HTTP contract identified in returned search results; deeper verification required | [Link](https://transcriptnote.com) |
 | 43 | CopyYouTubeTranscript | API access advertised; no confirmed anonymous contract | [Source](https://copyyoutubetranscript.com/) |
-| 44 | YouTubeTranscript.co | Pending: no usable authorized anonymous HTTP contract identified in returned search results; deeper verification required | [Link](https://youtubetranscript.co) |
+| 44 | YouTubeTranscript.co | Public REST API in development, not available in docs | [API page](https://youtubetranscript.co/youtube-transcript-api/) |
 | 46 | Tube Snip | Pending: no usable authorized anonymous HTTP contract identified in returned search results; deeper verification required | [Link](https://tubesnip.com/youtube-subtitle-downloader) |
 | 47 | Record to Notes | Pending: no usable authorized anonymous HTTP contract identified in returned search results; deeper verification required | [Link](https://recordtonotes.com/youtube-transcript/) |
 | 49 | YTTranscript by Sivaramp | Web implementation uses a library; no confirmed authorized hosted API | [Source](https://yttranscript.sivaramp.com/how-it-works) |
@@ -42,7 +42,7 @@ This is a screening matrix, not a claim that every service was live tested. All 
 | 61 | NoteLM | Excluded: FAQ points to external APIs/libraries | [Source](https://notelm.ai/faq/youtube-transcript-generator/api-integration) |
 | 63 | Eden | Excluded: API key in Settings | [Source](https://eden.so/help/api/use-the-eden-api/) |
 | 64 | Mediacube | Pending: no usable authorized anonymous HTTP contract identified in returned search results; deeper verification required | [Link](https://mediacube.io) |
-| 69 | GetYouTubeText | Pending: no usable authorized anonymous HTTP contract identified in returned search results; deeper verification required | [Link](https://getyoutubetext.com) |
+| 69 | GetYouTubeText | Developer API requires Bearer API key | [API docs](https://getyoutubetext.com/docs) |
 | 71 | YouTubeTranscriptFree | Pending: no usable authorized anonymous HTTP contract identified in returned search results; deeper verification required | [Link](https://youtubetranscriptfree.com) |
 | 75 | TranscriptPicked | Pending: no usable authorized anonymous HTTP contract identified in returned search results; deeper verification required | [Link](https://transcriptpicked.com/en/) |
 | 77 | YTToTranscript | Pending: no usable authorized anonymous HTTP contract identified in returned search results; deeper verification required | [Link](https://yttotranscript.com) |
@@ -72,6 +72,9 @@ Anonymous public HTTP calls from BrowserOS Neo (not Android), within stated quot
 | DataToll | jNQXAC9IVRw | GET | 503 |
 | YouTube2Text | aircAruvnKk | POST, lang=en | 503 |
 | YouTube2Text | jNQXAC9IVRw | POST, lang=en | 503 |
+| YouTubeToTranscription | aircAruvnKk | GET | Cloudflare 524 |
+| YouTubeToTranscription | jNQXAC9IVRw | GET | JSON success, 6 timed cues |
+| TranscribeYouTube | jNQXAC9IVRw | POST, lang=auto, no cookies | 200, ok, en, 6 timed segments |
 
 DataToll GET contract and nested timed-segment fields are documented by the operator. YouTube2Text POST contract includes video_id, text, segments and segment_count; the adapter sends documented lang=en. Other languages remain unverified. Both implemented as explicitly labeled experimental candidates, not default chain sources. Their response fixtures are synthetic and live success remains a release gate. No API credentials, private endpoints, scraping or bypass.
 
@@ -84,12 +87,14 @@ DataToll GET contract and nested timed-segment fields are documented by the oper
 - [TubeToTranscript remote MCP](https://github.com/TubeToTranscript/tubetotranscript-mcp) (B): remote endpoint requires key; anonymous implementation is local, out of scope.
 - [vid2context](https://vid2context.com/docs/how-to/free-youtube-transcript-api/) (B): hosted endpoint explicitly a demo, self-host recommended; not included.
 - [Scrape Everything](https://scrapeeverything.com/scrapers/youtube/transcript): anonymous web demo, paid production API. No new adapter.
-- No additional documented authorized anonymous production HTTP contract identified in this follow-up. Unresolved leads remain eligible for a later research pass, not treated as disproven.
+- A12 and A15 were admitted following direct documented API probes. A69 requires a key and A19 has no published transcript route.
+- [jaypaun007 hosted FastAPI](https://github.com/jaypaun007/youtube-transcript-api): public documented 5/min/IP, deployed OpenAPI requires `url` instead of README's `video_url`. Probe returned plain text length 55 for the short test clip; no timed segments (numeric count only), completeness not established. Not admitted; retain as further candidate.
+- [BulkTranscripts](https://bulktranscripts.co/docs) and [YouTubeSearch](https://youtubesearch.dev/docs): current REST docs require keys, despite older keyless descriptions. Unresolved leads remain eligible for a later research pass, not treated as disproven.
 
 ## Remaining release gates
 
 - Actual Android build/lint/unit tests and device smoke; validate complete transcript, cancellation, error/timeout fallback and UI, no caption and long-video cases.
 - Confirm successful live response on DataToll and YouTube2Text before promotion to stable availability; keep their latest failed probe visible.
 - Unresolved A candidates need further operator/API confirmation; do not call them definitively unavailable.
-- The six-entry registry cannot yet fill all ten slots; generic chain executor tests exercise ten distinct sources.
+- The eight-entry registry cannot yet fill all ten slots; generic chain executor tests exercise ten distinct sources.
 - No local extraction; no changes to signing or CI policy.

@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.*
@@ -567,7 +568,8 @@ private fun ProviderSettings(model: TranscriptModel,open: (Provider) -> Unit) {
         Text(stringResource(R.string.chain_title),style=MaterialTheme.typography.titleMedium)
         Row(verticalAlignment=Alignment.CenterVertically) {
             Text(stringResource(R.string.chain_enable),modifier=Modifier.weight(1f))
-            Switch(checked=model.chainEnabled,onCheckedChange=model::selectChainMode,enabled=model.ready && !model.busy)
+            val toggleLabel=stringResource(R.string.chain_enable)
+            Switch(checked=model.chainEnabled,onCheckedChange=model::selectChainMode,enabled=model.ready && !model.busy,modifier=Modifier.semantics { contentDescription=toggleLabel })
         }
         SupportingText(stringResource(R.string.chain_privacy))
         Box {
@@ -605,7 +607,9 @@ private fun ProviderSettings(model: TranscriptModel,open: (Provider) -> Unit) {
                         if(source.probeFailed) SupportingText(stringResource(R.string.experimental_unavailable))
                         if (!model.chainAvailable(source)) SupportingText(stringResource(R.string.missing_key))
                     }
+                    val toggleLabel=stringResource(R.string.chain_toggle_source,source.label)
                     Switch(checked=entry.enabled,enabled=editable && (!entry.enabled || profile.enabledProviders.size>1),
+                        modifier=Modifier.semantics { contentDescription=toggleLabel },
                         onCheckedChange={enabled->model.setChainEntries(profile.entries.map { if(it.provider==source) it.copy(enabled=enabled) else it })})
                 }
                 FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
@@ -647,6 +651,10 @@ private fun ProviderDetail(model: TranscriptModel,provider: Provider) {
         ProviderKeyCard(model,provider)
     } else {
         SupportingText(stringResource(if(provider.probeFailed) R.string.experimental_unavailable else R.string.experimental))
+        if(provider==Provider.TRANSCRIPTION) SupportingText(stringResource(R.string.transcription_limit))
+        if(provider==Provider.TRANSCRIBE) SupportingText(stringResource(R.string.transcribe_limit))
+        if(provider==Provider.FREE) SupportingText(stringResource(R.string.free_limit))
+        if(provider==Provider.DIGUARDIA) SupportingText(stringResource(R.string.diguardia_privacy))
         ProviderWebsite(provider)
     }
 }
