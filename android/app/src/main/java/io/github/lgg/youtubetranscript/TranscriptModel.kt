@@ -51,7 +51,7 @@ class TranscriptModel(app: Application): AndroidViewModel(app) {
     fun selectAutoPaste(value: Boolean) { autoPaste = value; storage.autoPaste = value }
     fun cancel() { job?.cancel(); job = null; busy = false }
     fun open(item: Transcript) {
-        cancel(); provider = item.provider; storage.provider = provider; input = Video.url(item.id); result = item; failure = null; historyError = false
+        cancel(); provider = item.provider; storage.provider = provider; input = Video.url(item.id); result = item; failure = null
     }
     fun get(refresh: Boolean = false) {
         if(busy || !ready) return

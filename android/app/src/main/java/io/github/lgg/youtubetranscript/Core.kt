@@ -53,7 +53,7 @@ object Formats {
     }
     private fun markdownSeconds(line: String): Double? {
         val fields = line.substringBefore(']').removePrefix("[").split(':').map { it.toLongOrNull() ?: return null }
-        if (fields.size !in 2..3 || fields.last() !in 0..59 || (fields.size == 3 && fields[1] !in 0..59)) return null
+        if (fields.size !in 2..3 || fields.last() !in 0L..59L || (fields.size == 3 && fields[1] !in 0L..59L)) return null
         val seconds = fields.fold(0.0) { total, part -> total * 60 + part }
         return seconds.takeIf(::validTime)
     }
@@ -106,7 +106,7 @@ object Formats {
                     val root = JSONObject(body)
                     if(root.opt("success") != true) bad()
                     val data = root.getJSONArray("data")
-                    val matches = (0 until data.length()).map { data.getJSONObject(it) }.filter { it.optString("videoId") == id }
+                    val matches = (0 until data.length()).mapNotNull { data.optJSONObject(it) }.filter { it.opt("videoId") == id }
                     val entry = matches.singleOrNull() ?: bad()
                     val segments = entry.getJSONArray("transcript")
                     val plain = StringBuilder(); val timed = StringBuilder()
