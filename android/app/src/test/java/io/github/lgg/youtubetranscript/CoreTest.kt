@@ -56,4 +56,21 @@ class CoreTest {
         assertEquals(4,boundedHistory(List(7) { item }).size)
         assertEquals(50,boundedHistory(List(100) { item.copy(plain="x") }).size)
     }
+
+    @Test fun oversizedTimedTextDoesNotDiscardPlainText() {
+        val segments = org.json.JSONArray()
+        repeat(30_000) { i -> segments.put(org.json.JSONObject().put("text","x".repeat(20)).put("offset",i)) }
+        val data = org.json.JSONArray().put(org.json.JSONObject().put("videoId",id).put("transcript",segments))
+        val root = org.json.JSONObject().put("success",true).put("data",data)
+        val parsed = Formats.parse(Provider.YT,id,root.toString())
+        assertEquals(629_999,parsed.plain.length)
+        assertNull(parsed.timed)
+    }
+
+    @Test fun parserChecksCancellation() {
+        var checks = 0
+        val body = """{"status":"READY","data":{"transcripts":[{"t":"hello","s":0,"e":1},{"t":"world","s":1,"e":2}]}}"""
+        Formats.parse(Provider.TUBE,id,body) { checks++ }
+        assertEquals(2,checks)
+    }
 }

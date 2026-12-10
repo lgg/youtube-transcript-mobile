@@ -54,4 +54,11 @@ class ProviderClientTest {
             assertEquals(1,server.requestCount)
         }
     }
+
+    @Test fun oversizedBodyRejected() {
+        serve(MockResponse().setBody("x".repeat(8 * 1024 * 1024 + 1))) { client, _ ->
+            val error = runCatching { client.get(Provider.TUBE,id,"") }.exceptionOrNull() as TranscriptException
+            assertEquals(Failure.RESPONSE,error.reason)
+        }
+    }
 }

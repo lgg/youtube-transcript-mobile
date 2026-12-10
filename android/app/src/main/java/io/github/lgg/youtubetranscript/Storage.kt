@@ -31,6 +31,8 @@ class Storage(context: Context) {
             generateKey()
         }
     }
+    fun hasKey(provider: Provider): Boolean = prefs.contains("key_"+provider.name)
+
     @Synchronized
     fun key(provider: Provider): String = runCatching {
         val value = prefs.getString("key_"+provider.name,null) ?: return ""
@@ -38,11 +40,11 @@ class Storage(context: Context) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE,secret(),GCMParameterSpec(128,Base64.decode(fields[0],Base64.NO_WRAP)))
         String(cipher.doFinal(Base64.decode(fields[1],Base64.NO_WRAP)),Charsets.UTF_8)
-    }.getOrDefault("")
+    }.getOrElse { throw TranscriptException(Failure.KEY_STORAGE) }
     @Synchronized
     fun saveKey(provider: Provider,value: String): Boolean = runCatching {
-        if(value.isBlank()) return prefs.edit().remove("key_"+provider.name).commit()
-        require(value.length <= 4096 && value.all { !it.isWhitespace() && it.code in 33..126 })
+        if(value.isEmpty()) return prefs.edit().remove("key_"+provider.name).commit()
+        require(validApiKey(value))
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE,secret())
         val encoded = Base64.encodeToString(cipher.iv,Base64.NO_WRAP)+":"+Base64.encodeToString(cipher.doFinal(value.toByteArray()),Base64.NO_WRAP)

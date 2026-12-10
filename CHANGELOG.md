@@ -10,3 +10,5 @@
 - Strict response encoding, bounded parsing and matching in-memory/persisted history.
 - Manual release workflow with an optional dedicated Windows runner and signing verification.
 - TXT export through the Android file picker, including long transcripts that exceed clipboard limits.
+- Process recreation restores input and cached result; long text is readable in pages without truncation.
+- API key replacement/removal without revealing stored secrets, explicit storage failures and export recovery.

@@ -9,8 +9,10 @@ enum class Provider(val label: String, val requiresKey: Boolean) {
     TUBE("TubeTranscript.com", false), AI("YouTube Transcript AI", true), YT("YTTranscript.ai", true)
 }
 data class Transcript(val id: String, val provider: Provider, val title: String, val plain: String, val timed: String?, val created: Long = System.currentTimeMillis())
-enum class Failure { INVALID, KEY, NETWORK, RESPONSE, AUTH, QUOTA, PAYMENT, MISSING, UNAVAILABLE }
+enum class Failure { INVALID, KEY, KEY_STORAGE, NETWORK, RESPONSE, AUTH, QUOTA, PAYMENT, MISSING, UNAVAILABLE }
 class TranscriptException(val reason: Failure): Exception()
+
+internal fun validApiKey(value: String): Boolean = value.isNotEmpty() && value.length <= 4096 && value.all { it.code in 33..126 }
 
 object Video {
     private val idPattern = Regex("[A-Za-z0-9_-]{11}")
@@ -62,7 +64,8 @@ object Formats {
         val ms = Math.round(s * 1000)
         return String.format(Locale.ROOT, "[%02d:%02d:%02d.%03d]", ms/3600000, ms/60000%60, ms/1000%60, ms%1000)
     }
-    fun parse(provider: Provider, id: String, body: String): Transcript {
+    fun parse(provider: Provider, id: String, body: String, checkCancelled: () -> Unit = {}): Transcript {
+        if (Video.parse(id) != id) throw TranscriptException(Failure.INVALID)
         try {
             return when(provider) {
                 Provider.AI -> {
@@ -76,13 +79,15 @@ object Formats {
                     val plain = StringBuilder()
                     val timed = StringBuilder()
                     for (line in captions) {
+                        checkCancelled()
                         if (paragraph.containsMatchIn(line)) {
                             val start = markdownSeconds(line)
                             if (start == null || start < previous) hasTimes = false
                             else previous = start
                         }
                         append(plain, line.replaceFirst(paragraph, ""), "\n")
-                        append(timed, line, "\n")
+                        if (hasTimes && timed.length.toLong() + line.length + 1 <= 1_000_000) append(timed, line, "\n")
+                        else hasTimes = false
                     }
                     Transcript(id, provider, lines.first().substringAfter(":").trim().take(500), checkText(plain.toString().trim()), if (hasTimes) checkText(timed.toString().trim()) else null)
                 }
@@ -91,16 +96,23 @@ object Formats {
                     if(root.optString("status") != "READY" || (!root.isNull("videoID") && ((root.opt("videoID") as? String)?.let { it.isNotEmpty() && it != id } != false))) bad()
                     val segments = root.getJSONObject("data").getJSONArray("transcripts")
                     var previous = -1.0
+                    var hasTimes = true
                     val plain = StringBuilder(); val timed = StringBuilder()
                     for(i in 0 until segments.length()) {
+                        checkCancelled()
                         val seg = segments.getJSONObject(i)
                         val start = seg.getDouble("s"); val end = seg.getDouble("e")
                         if(!validTime(start) || !validTime(end) || start < previous || end < start) bad()
                         previous = start
                         val value = (seg.get("t") as? String ?: bad()).trim()
-                        if(value.isNotEmpty()) { append(plain,value," "); append(timed,stamp(start)+" "+value,"\n") }
+                        if (value.isNotEmpty()) {
+                            append(plain, value, " ")
+                            val line = stamp(start) + " " + value
+                            if (hasTimes && timed.length.toLong() + line.length + 1 <= 1_000_000) append(timed, line, "\n")
+                            else hasTimes = false
+                        }
                     }
-                    Transcript(id,provider,(root.opt("title") as? String).orEmpty().take(500),checkText(plain.toString()),checkText(timed.toString()))
+                    Transcript(id,provider,(root.opt("title") as? String).orEmpty().take(500),checkText(plain.toString()),if (hasTimes) checkText(timed.toString()) else null)
                 }
                 Provider.YT -> {
                     val root = JSONObject(body)
@@ -112,13 +124,19 @@ object Formats {
                     val plain = StringBuilder(); val timed = StringBuilder()
                     var previous = -1.0; var hasTimes = true
                     for(i in 0 until segments.length()) {
+                        checkCancelled()
                         val seg = segments.getJSONObject(i)
                         val value = (seg.get("text") as? String ?: bad()).trim()
                         if(value.isEmpty()) continue
                         append(plain,value,"\n")
                         val offset = (seg.opt("offset") as? Number)?.toDouble()
                         if(offset == null || !validTime(offset) || offset < previous) hasTimes = false
-                        else if(hasTimes) { previous = offset; append(timed,stamp(offset)+" "+value,"\n") }
+                        else if(hasTimes) {
+                            previous = offset
+                            val line = stamp(offset) + " " + value
+                            if (timed.length.toLong() + line.length + 1 <= 1_000_000) append(timed,line,"\n")
+                            else hasTimes = false
+                        }
                     }
                     Transcript(id,provider,(entry.opt("title") as? String).orEmpty().take(500),checkText(plain.toString()),if(hasTimes) checkText(timed.toString()) else null)
                 }

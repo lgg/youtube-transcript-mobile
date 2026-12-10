@@ -10,7 +10,7 @@ Get a YouTube video's captions on Android and copy them as text, with or without
 
 1. Share a video from YouTube, or open the app using its Quick Settings tile, home screen widget or launcher icon.
 2. Paste or confirm the video link, then choose a provider.
-3. Get the transcript, read it in the app, then copy the text or save it as a TXT file.
+3. Get the transcript, read it in the app (including long transcripts), then copy the text or save it as a TXT file.
 
 History is saved locally. The app supports Android 10+, English and Russian, and light, dark or system appearance.
 
@@ -37,6 +37,6 @@ cd android
 ./gradlew --continue :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-On Windows use `gradlew.bat`. The [release workflow](docs/releases.md) is manual to avoid spending CI minutes during development. See [contributing](CONTRIBUTING.md).
+On Windows use `gradlew.bat`. The [release workflow](docs/releases.md) runs only on an explicit verification request or when a draft PR is deliberately marked ready. See [contributing](CONTRIBUTING.md).
 
 Desktop companion: [Flow Launcher YouTube Transcript](https://github.com/lgg/Flow.Launcher.Plugin.YouTubeTranscript).

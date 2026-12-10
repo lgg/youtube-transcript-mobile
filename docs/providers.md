@@ -7,3 +7,5 @@ The Android client ports the three hosted caption adapters from [Flow Launcher Y
 - **YTTranscript.ai:** POST `https://yttranscript.ai/api/v1/transcripts`, personal Bearer key, body `{"ids":["ID"]}`. Matching video entry contains transcript segments with text and optional offsets in seconds. If timing is absent or invalid, only plain text is available.
 
 Programmatic access may require a paid plan. Live availability and user-specific API credentials must be verified on a device; fixture tests validate parsing and request construction only. Never commit or distribute personal keys. Provider terms and availability may change independently of this app.
+
+Timestamped text is omitted if it would exceed the per-transcript limit while the plain text remains usable. The client never invents missing timestamps.

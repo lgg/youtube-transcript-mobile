@@ -30,23 +30,32 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.xmlpull.v1.XmlPullParser
 import java.util.Locale
 
 private fun Failure.resource() = when(this) {
-    Failure.INVALID -> R.string.invalid; Failure.KEY -> R.string.missing_key; Failure.NETWORK -> R.string.network
+    Failure.INVALID -> R.string.invalid; Failure.KEY -> R.string.missing_key; Failure.KEY_STORAGE -> R.string.key_read_error; Failure.NETWORK -> R.string.network
     Failure.RESPONSE -> R.string.bad_response; Failure.AUTH -> R.string.unauthorized; Failure.QUOTA -> R.string.quota
     Failure.PAYMENT -> R.string.payment; Failure.MISSING -> R.string.no_captions; Failure.UNAVAILABLE -> R.string.unavailable
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Unit,export: (String, String) -> Unit) {
+fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Unit,export: (Transcript, Boolean) -> Unit) {
     val useDark = when(model.theme) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
-    val activity = LocalContext.current as? Activity
+    val context = LocalContext.current
+    val activity = context as? Activity
+    LaunchedEffect(model.exportStatus) {
+        val message = when (model.exportStatus) {
+            ExportStatus.SAVED -> R.string.export_saved
+            ExportStatus.ERROR -> R.string.export_error
+            else -> null
+        }
+        if (message != null) {
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            model.resetExportStatus()
+        }
+    }
     SideEffect {
         activity?.window?.let { window ->
             WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -84,7 +93,7 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Uni
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MainScreen(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Unit,export: (String,String) -> Unit,settings: () -> Unit) {
+private fun MainScreen(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Unit,export: (Transcript, Boolean) -> Unit,settings: () -> Unit) {
     val focus = LocalFocusManager.current
     Text(stringResource(R.string.subtitle),style=MaterialTheme.typography.headlineMedium.copy(fontWeight=FontWeight.SemiBold, letterSpacing=(-0.6).sp))
     Text(stringResource(R.string.input_help),style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -110,11 +119,11 @@ private fun MainScreen(model: TranscriptModel,paste: () -> Unit,copy: (String) -
         Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.errorContainer),modifier=Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
                 Text(stringResource(failure.resource()),color=MaterialTheme.colorScheme.onErrorContainer)
-                if(failure == Failure.KEY || failure == Failure.AUTH) TextButton(onClick=settings) { Text(stringResource(R.string.settings)) }
+                if(failure == Failure.KEY || failure == Failure.KEY_STORAGE || failure == Failure.AUTH) TextButton(onClick=settings) { Text(stringResource(R.string.settings)) }
             }
         }
     }
-    if(model.historyError) Text(stringResource(R.string.history_error),color=MaterialTheme.colorScheme.error)
+    if(model.historyError) HistoryWarning(model)
     val result = model.result
     if(result != null) {
         var showTimed by rememberSaveable(result.id,result.provider.name) { mutableStateOf(false) }
@@ -128,13 +137,21 @@ private fun MainScreen(model: TranscriptModel,paste: () -> Unit,copy: (String) -
         if(result.timed != null) Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.preview_timed),modifier=Modifier.weight(1f)); Switch(checked=showTimed,onCheckedChange={showTimed=it})
         } else Text(stringResource(R.string.no_timing),style=MaterialTheme.typography.bodySmall)
-        Card(modifier=Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceContainerLow)) {
-            val preview = if(showTimed) result.timed ?: result.plain else result.plain
-            SelectionContainer { Text(preview.take(40000),modifier=Modifier.padding(16.dp),style=MaterialTheme.typography.bodyLarge.copy(lineHeight=25.sp)) }
-            if(preview.length > 40000) Text(stringResource(R.string.preview_limit),modifier=Modifier.padding(16.dp),style=MaterialTheme.typography.bodySmall)
+        val preview = if (showTimed) result.timed ?: result.plain else result.plain
+        val pages = remember(preview) { transcriptPages(preview) }
+        var page by rememberSaveable(result.id, result.provider.name, result.created, showTimed) { mutableIntStateOf(0) }
+        val index = page.coerceIn(pages.indices)
+        if (pages.size > 1) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton(onClick = { page = index - 1 }, enabled = index > 0) { Text(stringResource(R.string.previous_page)) }
+                Text(stringResource(R.string.page_count,index + 1,pages.size),style=MaterialTheme.typography.labelMedium)
+                TextButton(onClick = { page = index + 1 }, enabled = index < pages.lastIndex) { Text(stringResource(R.string.next_page)) }
+            }
         }
-        val exportText = if (showTimed) result.timed ?: result.plain else result.plain
-        TextButton(onClick={export("YouTube-${result.id}${if (showTimed) "-timed" else ""}.txt", exportText)}) { Text(stringResource(R.string.export)) }
+        Card(modifier=Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceContainerLow)) {
+            SelectionContainer { Text(pages[index],modifier=Modifier.padding(16.dp),style=MaterialTheme.typography.bodyLarge.copy(lineHeight=25.sp)) }
+        }
+        TextButton(onClick={export(result,showTimed)},enabled=model.exportStatus != ExportStatus.SAVING) { Text(stringResource(R.string.export)) }
         TextButton(onClick={model.get(true)},enabled=!model.busy) { Text(stringResource(R.string.refresh)) }
     } else if(!model.busy && model.failure == null) {
         HorizontalDivider()
@@ -146,7 +163,6 @@ private fun MainScreen(model: TranscriptModel,paste: () -> Unit,copy: (String) -
 @Composable
 private fun Settings(model: TranscriptModel) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     Text(stringResource(R.string.theme),style=MaterialTheme.typography.titleMedium)
     FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
         listOf("system" to R.string.system,"light" to R.string.light,"dark" to R.string.dark).forEach { (value,label) ->
@@ -167,16 +183,30 @@ private fun Settings(model: TranscriptModel) {
     Text(stringResource(R.string.keys),style=MaterialTheme.typography.titleMedium)
     Provider.entries.filter { it.requiresKey }.forEach { provider ->
         var key by remember(provider) { mutableStateOf("") }
-        var saving by remember(provider) { mutableStateOf(false) }
-        var loaded by remember(provider) { mutableStateOf(false) }
-        LaunchedEffect(provider) { key = withContext(Dispatchers.IO) { model.storage.key(provider) }; loaded = true }
-        OutlinedTextField(value=key,onValueChange={key=it},label={Text(provider.label)},placeholder={Text(stringResource(R.string.api_key))},
-            visualTransformation=PasswordVisualTransformation(),singleLine=true,modifier=Modifier.fillMaxWidth(),enabled=loaded && !saving,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password))
-        OutlinedButton(onClick={ saving=true; scope.launch {
-            val value=key.trim()
-            val ok=withContext(Dispatchers.IO) { model.storage.saveKey(provider,value) }
-            Toast.makeText(context,if(ok) R.string.saved else R.string.key_error,Toast.LENGTH_SHORT).show(); saving=false
-        } },enabled=loaded && !saving) { Text(stringResource(R.string.save)) }
+        var confirmRemove by remember(provider) { mutableStateOf(false) }
+        val status = model.keyStatuses[provider] ?: KeyStatus.IDLE
+        val stored = model.storedKeys[provider] == true
+        val saving = status == KeyStatus.SAVING
+        LaunchedEffect(status) {
+            if (status == KeyStatus.SAVED || status == KeyStatus.REMOVED) key = ""
+        }
+        if (confirmRemove) {
+            AlertDialog(onDismissRequest={confirmRemove=false},
+                title={Text(stringResource(R.string.confirm_remove_key,provider.label))},
+                confirmButton={TextButton(onClick={confirmRemove=false;model.saveProviderKey(provider,null)}){Text(stringResource(R.string.delete))}},
+                dismissButton={TextButton(onClick={confirmRemove=false}){Text(stringResource(R.string.cancel))}})
+        }
+        Text(provider.label,style=MaterialTheme.typography.titleSmall)
+        Text(stringResource(if (stored) R.string.key_stored else R.string.key_not_stored),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedTextField(value=key,onValueChange={key=it.take(4096)},label={Text(stringResource(R.string.api_key))},
+            visualTransformation=PasswordVisualTransformation(),singleLine=true,modifier=Modifier.fillMaxWidth(),
+            enabled=model.ready && !saving,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password))
+        if (status == KeyStatus.ERROR) Text(stringResource(R.string.key_error),color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
+        if (status == KeyStatus.SAVED || status == KeyStatus.REMOVED) Text(stringResource(if (status == KeyStatus.SAVED) R.string.saved else R.string.key_removed),style=MaterialTheme.typography.bodySmall)
+        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick={model.saveProviderKey(provider,key)},enabled=model.ready && !saving && validApiKey(key.trim())) { Text(stringResource(R.string.save)) }
+            if (stored) TextButton(onClick={confirmRemove=true},enabled=!saving) { Text(stringResource(R.string.delete)) }
+        }
     }
     HorizontalDivider()
     Text(stringResource(R.string.quick_access),style=MaterialTheme.typography.titleMedium)
@@ -197,9 +227,9 @@ private fun Settings(model: TranscriptModel) {
 private fun History(model: TranscriptModel,open: (Transcript) -> Unit) {
     var confirm by remember { mutableStateOf(false) }
     if(confirm) AlertDialog(onDismissRequest={confirm=false},title={Text(stringResource(R.string.confirm_clear))},confirmButton={TextButton(onClick={model.delete(); confirm=false}) {Text(stringResource(R.string.delete))}},dismissButton={TextButton(onClick={confirm=false}) {Text(stringResource(R.string.cancel))}})
-    if(model.historyError) Text(stringResource(R.string.history_error),color=MaterialTheme.colorScheme.error)
+    if(model.historyError) HistoryWarning(model)
     if(!model.ready) LinearProgressIndicator(Modifier.fillMaxWidth())
-    else if(model.history.isEmpty()) Text(stringResource(R.string.empty_history)) else {
+    else if(model.history.isEmpty() && !model.historyError) Text(stringResource(R.string.empty_history)) else {
         TextButton(onClick={confirm=true}) { Text(stringResource(R.string.clear_history)) }
         model.history.forEach { item ->
             OutlinedCard(onClick={open(item)},modifier=Modifier.fillMaxWidth()) {
@@ -225,4 +255,10 @@ private fun supportedLanguages(context: Context): List<String> {
         }
     }
     return result
+}
+
+@Composable
+private fun HistoryWarning(model: TranscriptModel) {
+    Text(stringResource(R.string.history_error),color=MaterialTheme.colorScheme.error)
+    TextButton(onClick=model::retryHistory,enabled=model.ready) { Text(stringResource(R.string.retry_history)) }
 }
