@@ -39,13 +39,17 @@ class ProviderClient(http: OkHttpClient = OkHttpClient.Builder().callTimeout(90,
             response
         }.build()
     private val quotaUntil=ConcurrentHashMap<Provider,Long>()
-    private fun recordQuota(provider: Provider,response: Response) {
+    private fun recordQuota(provider: Provider,response: Response,bodyRetry: String? = null) {
         val retry=response.header("Retry-After")
         val reset=response.header("X-RateLimit-Reset")
-        val seconds=if(retry==null && reset==null) 60L else retryDelaySeconds(retry,reset,System.currentTimeMillis())
+        val bodySeconds=bodyRetry?.toLongOrNull()?.coerceIn(1,7*24*60*60L)
+        val seconds=if(retry==null && reset==null && bodySeconds==null) 60L
+            else maxOf(retryDelaySeconds(retry,reset,System.currentTimeMillis()),bodySeconds ?: 0)
         val deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(seconds)
         quotaUntil.merge(provider,deadline,::maxOf)
     }
+    private fun quotaFromBody(body: String): String? =
+        runCatching { JSONObject(body).opt("retryAfter").let { if(it is Number || it is String) it.toString() else null } }.getOrNull()
     private fun networkFailure(e: IOException): Failure =
         when(e) { is StatusFailure -> e.reason; is java.io.InterruptedIOException -> Failure.TIMEOUT; else -> Failure.NETWORK }
     internal fun request(provider: Provider,id: String,key: String): Request {
@@ -66,7 +70,7 @@ class ProviderClient(http: OkHttpClient = OkHttpClient.Builder().callTimeout(90,
         return builder.build()
     }
     // Public metadata only. Never include a transcript provider key or cookies.
-    private val metadataHttp = http.newBuilder().callTimeout(5,TimeUnit.SECONDS).build()
+    private val metadataHttp = this.http.newBuilder().callTimeout(5,TimeUnit.SECONDS).build()
     suspend fun title(id: String): String? = suspendCancellableCoroutine { continuation ->
         if (Video.parse(id) != id) { continuation.resume(null); return@suspendCancellableCoroutine }
         val url = HttpUrl.Builder().scheme("https").host("www.youtube.com").addPathSegment("oembed")
@@ -106,7 +110,11 @@ class ProviderClient(http: OkHttpClient = OkHttpClient.Builder().callTimeout(90,
             override fun onResponse(call: Call,response: Response) {
                 try {
                     val result = response.use {
-                        if(it.code==429) recordQuota(provider,it)
+                        if(it.code==429) {
+                            // Some APIs advertise the retry window in JSON, not in an HTTP header.
+                            val retry=runCatching { quotaFromBody(it.peekBody(8192).string()) }.getOrNull()
+                            recordQuota(provider,it,retry)
+                        }
                         if(it.code != 200) throw TranscriptException(when(it.code) {
                             401,403 -> Failure.AUTH; 402 -> Failure.PAYMENT; 404,206 -> Failure.MISSING; 429 -> Failure.QUOTA
                             else -> Failure.UNAVAILABLE
@@ -124,7 +132,12 @@ class ProviderClient(http: OkHttpClient = OkHttpClient.Builder().callTimeout(90,
                         } catch (_: java.nio.charset.CharacterCodingException) {
                             throw TranscriptException(Failure.RESPONSE)
                         }
-                        Formats.parse(provider,id,text) { if (call.isCanceled()) throw IOException("Cancelled") }
+                        try {
+                            Formats.parse(provider,id,text) { if (call.isCanceled()) throw IOException("Cancelled") }
+                        } catch(e: TranscriptException) {
+                            if(e.reason==Failure.QUOTA) recordQuota(provider,it,quotaFromBody(text))
+                            throw e
+                        }
                     }
                     if(continuation.isActive) continuation.resume(result)
                 } catch(e: Exception) {

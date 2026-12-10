@@ -18,6 +18,7 @@ internal suspend fun <P, T : Any> firstSuccessful(
     for ((index, source) in sources.withIndex()) {
         currentCoroutineContext().ensureActive()
         onAttempt(index, source)
+        currentCoroutineContext().ensureActive()
         try {
             val result = fetch(source)
             currentCoroutineContext().ensureActive()

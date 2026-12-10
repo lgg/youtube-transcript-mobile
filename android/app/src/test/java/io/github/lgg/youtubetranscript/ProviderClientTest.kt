@@ -81,6 +81,16 @@ class ProviderClientTest {
         }
     }
 
+    @Test fun jsonQuotaWindowDoesNotRepeatRequest() {
+        serve(MockResponse().setBody("""{"ok":false,"error":"RATE_LIMITED","retryAfter":600,"transcript":[]}""")) { client, server ->
+            repeat(2) {
+                val error=runCatching { client.get(Provider.TRANSCRIBE,id,"") }.exceptionOrNull() as TranscriptException
+                assertEquals(Failure.QUOTA,error.reason)
+            }
+            assertEquals(1,server.requestCount)
+        }
+    }
+
     @Test fun serviceUnavailableIsNotRetriedEvenWithRetryAfterZero() {
         serve(MockResponse().setResponseCode(503).addHeader("Retry-After","0")) { client, server ->
             val error=runCatching { client.get(Provider.FREE,id,"") }.exceptionOrNull() as TranscriptException

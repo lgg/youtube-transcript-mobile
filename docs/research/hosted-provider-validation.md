@@ -91,10 +91,10 @@ DataToll GET contract and nested timed-segment fields are documented by the oper
 - [jaypaun007 hosted FastAPI](https://github.com/jaypaun007/youtube-transcript-api): public documented 5/min/IP, deployed OpenAPI requires `url` instead of README's `video_url`. Probe returned plain text length 55 for the short test clip; no timed segments (numeric count only), completeness not established. Not admitted; retain as further candidate.
 - [BulkTranscripts](https://bulktranscripts.co/docs) and [YouTubeSearch](https://youtubesearch.dev/docs): current REST docs require keys, despite older keyless descriptions. Unresolved leads remain eligible for a later research pass, not treated as disproven.
 
-## Remaining release gates
+## Release readiness and remaining external validation
 
 - Actual Android build/lint/unit tests and device smoke; validate complete transcript, cancellation, error/timeout fallback and UI, no caption and long-video cases.
-- Confirm successful live response on DataToll and YouTube2Text before promotion to stable availability; keep their latest failed probe visible.
+- DataToll and YouTube2Text are optional experimental adapters only, not part of the default chain. Confirm successful live responses before promoting their availability; current 503 failures are external service failures, not evidence of working integrations.
 - Unresolved A candidates need further operator/API confirmation; do not call them definitively unavailable.
 - The eight-entry registry cannot yet fill all ten slots (six keyless, two personal-key); generic chain executor tests exercise ten distinct sources. Initial optional chain contains the existing TubeTranscript.com and three new successful browser-probed services.
 - No local extraction; no changes to signing or CI policy.
