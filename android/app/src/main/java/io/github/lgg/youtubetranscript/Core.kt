@@ -67,6 +67,12 @@ internal fun normalizedVideoTitle(value: String?, id: String): String? =
         ?.trim()?.take(500)?.let { if (it.lastOrNull()?.isHighSurrogate() == true) it.dropLast(1) else it }
         ?.takeIf { it.isNotBlank() && it != id }
 
+internal fun knownVideoTitle(items: List<Transcript>, id: String): String? =
+    items.firstNotNullOfOrNull { if(it.id == id) normalizedVideoTitle(it.title,id) else null }
+
+internal fun applyKnownTitle(items: List<Transcript>, id: String, title: String): List<Transcript> =
+    items.map { if(it.id == id && normalizedVideoTitle(it.title,id) == null) it.copy(title=title) else it }
+
 internal fun parseVideoTitle(body: String, id: String): String? =
     runCatching { normalizedVideoTitle(JSONObject(body).opt("title") as? String,id) }.getOrNull()
 
@@ -117,7 +123,7 @@ object Formats {
                         if (hasTimes && timed.length.toLong() + line.length + 1 <= 1_000_000) append(timed, line, "\n")
                         else hasTimes = false
                     }
-                    Transcript(id, provider, lines.first().substringAfter(":").trim().take(500), checkText(plain.toString().trim()), if (hasTimes) checkText(timed.toString().trim()) else null)
+                    Transcript(id, provider, normalizedVideoTitle(lines.first().substringAfter(":"),id).orEmpty(), checkText(plain.toString().trim()), if (hasTimes) checkText(timed.toString().trim()) else null)
                 }
                 Provider.TUBE -> {
                     val root = JSONObject(body)
@@ -166,7 +172,7 @@ object Formats {
                             else hasTimes = false
                         }
                     }
-                    Transcript(id,provider,(entry.opt("title") as? String).orEmpty().take(500),checkText(plain.toString()),if(hasTimes) checkText(timed.toString()) else null)
+                    Transcript(id,provider,normalizedVideoTitle(entry.opt("title") as? String,id).orEmpty(),checkText(plain.toString()),if(hasTimes) checkText(timed.toString()) else null)
                 }
             }
         } catch(e: TranscriptException) { throw e } catch(e: Exception) { bad() }

@@ -1,3 +1,10 @@
+## 1.2.1
+
+- Protect unreadable history against accidental overwrite; retry and merge recoverable records.
+- Reuse known video titles across providers and refreshes.
+- Keep existing personal shortcut branding in sync; avoid redundant launcher component changes.
+- Add direct shortcut/tile actions and separate Xiaomi/system settings links; improve search and restoration.
+
 ## 1.2.0
 
 - Dedicated permissions and launcher diagnostics, including MIUI/HyperOS guidance

@@ -79,6 +79,16 @@ class Storage(context: Context) {
     }.getOrDefault(false)
 }
 
+internal fun mergeHistory(session: List<Transcript>, stored: List<Transcript>): List<Transcript> {
+    val combined = session + stored
+    val unique = combined.distinctBy { it.id to it.provider }.sortedByDescending { it.created }
+    return boundedHistory(unique.map { item ->
+        if (normalizedVideoTitle(item.title,item.id) == null)
+            item.copy(title=knownVideoTitle(combined,item.id).orEmpty())
+        else item
+    })
+}
+
 internal fun boundedHistory(items: List<Transcript>): List<Transcript> {
     var chars = 0L
     return items.take(50).takeWhile {

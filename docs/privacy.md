@@ -12,3 +12,5 @@ When you explicitly share a transcript, the app creates a temporary TXT file in 
 Custom icon images are read only after the user selects one, reduced to a 192-pixel private PNG, and stored locally. No image is transmitted to transcript providers. The Android launcher receives the selected image only when the user requests a personal shortcut.
 
 If a provider does not return a usable video title, the app requests public metadata from YouTube oEmbed for that video ID only, without sending provider credentials. This lookup runs separately from transcript retrieval; failure does not block the transcript. Existing records are enriched when opened.
+
+Unreadable local history is not overwritten by ordinary operations; retry reading or explicitly confirm clearing it. Existing known video titles are reused across providers for the same video ID before contacting YouTube.

@@ -1,5 +1,8 @@
 name: Android
 on:
+  pull_request:
+    branches: [master]
+    types: [ready_for_review, closed]
   workflow_dispatch:
     inputs:
       operation:
@@ -40,9 +43,13 @@ jobs:
   verify:
     name: Verify
     if: >-
-      github.event_name == 'workflow_dispatch' && inputs.operation == 'verify' &&
+      (github.event_name == 'workflow_dispatch' && inputs.operation == 'verify' &&
       inputs.confirm && vars.ANDROID_CI_ENABLED == 'true' &&
-      github.actor == github.repository_owner && github.ref_type == 'branch'
+      github.actor == github.repository_owner && github.ref_type == 'branch') ||
+      (github.event_name == 'pull_request' && github.event.action == 'ready_for_review' && github.event.pull_request.head.ref == 'release/android-1.2.1' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login == github.repository_owner &&
+      github.actor == github.repository_owner)
     runs-on: youtube-transcript-mobile-runner-win-ci
     timeout-minutes: 45
     defaults:
@@ -51,7 +58,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - name: Validate release script syntax
         run: |
@@ -77,9 +84,14 @@ jobs:
   release:
     name: Release
     if: >-
-      github.event_name == 'workflow_dispatch' && inputs.operation == 'release' &&
+      (github.event_name == 'workflow_dispatch' && inputs.operation == 'release' &&
       inputs.confirm && vars.ANDROID_CI_ENABLED == 'true' &&
-      github.actor == github.repository_owner && github.ref == 'refs/heads/master'
+      github.actor == github.repository_owner && github.ref == 'refs/heads/master') ||
+      (github.event_name == 'pull_request' && github.event.action == 'closed' &&
+      github.event.pull_request.merged == true && github.event.pull_request.head.ref == 'release/android-1.2.1' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login == github.repository_owner &&
+      github.actor == github.repository_owner)
     runs-on: youtube-transcript-mobile-runner-win-ci
     timeout-minutes: 45
     permissions:
@@ -91,7 +103,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
           persist-credentials: false
       - name: Check existing Android build environment
         run: ./scripts/android-ci.ps1 -Operation sdk

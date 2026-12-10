@@ -30,3 +30,7 @@ The separate settings routes are reviewed for Back, localization, touch targets,
 ## 1.2.0 — follow-up to Redmi device review
 
 Separate appearance name/icon routes and provider detail routes; reduce section spacing; show invalid URL feedback inline; distinguish timestamps typographically without changing exported text. Add permissions diagnostics with launcher support and counts, Xiaomi instructions and return-to-screen refresh. Use a short-lived stable launcher forwarding activity to decouple alias changes from the main task; Xiaomi-specific restart remains a device acceptance item. Metadata title lookup is best-effort, independent of transcript retrieval. Verify on real hardware after release.
+
+## 1.2.1 source audit
+
+Protect unreadable history, avoid stale search results, persist entry generation across process restoration, reuse known titles, update existing personal shortcuts without creating new ones, and expose direct quick-access actions and distinct Xiaomi/system settings links. No new dependencies or permissions. Real-device acceptance remains required for MIUI launcher behavior.

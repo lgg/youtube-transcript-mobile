@@ -433,7 +433,7 @@ private fun IconSettings(model: TranscriptModel) {
         pending?.let { icon -> AlertDialog(onDismissRequest={pending=null},title={Text(stringResource(R.string.change_icon))},text={Text(stringResource(R.string.icon_restart_hint))},confirmButton={TextButton(onClick={pending=null;model.selectIcon(icon)}){Text(stringResource(R.string.apply_change))}},dismissButton={TextButton(onClick={pending=null}){Text(stringResource(R.string.cancel))}}) }
         BrandIcon.entries.forEach { icon ->
             if(icon != BrandIcon.CUSTOM || model.customIcon != null) {
-                Row(Modifier.fillMaxWidth().heightIn(min=56.dp).selectable(selected=model.brandIcon==icon,enabled=!model.brandingBusy,role=Role.RadioButton,onClick={if(icon != model.brandIcon) pending=icon}),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth().heightIn(min=56.dp).selectable(selected=model.brandIcon==icon,enabled=model.ready && !model.brandingBusy,role=Role.RadioButton,onClick={if(icon != model.brandIcon) pending=icon}),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                     val bitmap = model.customIcon
                     if(icon == BrandIcon.CUSTOM && bitmap != null) {
                         Image(bitmap.asImageBitmap(),null,modifier=Modifier.size(44.dp))
@@ -446,7 +446,7 @@ private fun IconSettings(model: TranscriptModel) {
             }
         }
         if(model.brandingBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        OutlinedButton(onClick={chooser.launch("image/*")},enabled=!model.brandingBusy,modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.import_icon)) }
+        OutlinedButton(onClick={chooser.launch("image/*")},enabled=model.ready && !model.brandingBusy,modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.import_icon)) }
         SupportingText(stringResource(R.string.icon_hint))
         OutlinedButton(onClick=model::pinPersonalShortcut,modifier=Modifier.fillMaxWidth(),enabled=!model.brandingBusy) { Text(stringResource(R.string.pin_shortcut)) }
     }
@@ -480,28 +480,15 @@ private fun QuickSettings(model: TranscriptModel, openPermissions: () -> Unit) {
         }
         HorizontalDivider()
         SupportingText(stringResource(R.string.quick_actions_hint))
-        if(android.os.Build.VERSION.SDK_INT >= 33) OutlinedButton(
-            onClick={
-                val status = context.getSystemService(android.app.StatusBarManager::class.java)
-                try {
-                    status.requestAddTileService(android.content.ComponentName(context,TranscriptTile::class.java),model.displayTitle,android.graphics.drawable.Icon.createWithResource(context,R.drawable.ic_tile),context.mainExecutor) { result ->
-                        val message = when (result) {
-                            android.app.StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> R.string.tile_added
-                            android.app.StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> R.string.tile_already_added
-                            else -> R.string.tile_not_added
-                        }
-                        Toast.makeText(context,message,Toast.LENGTH_SHORT).show()
-                    }
-                } catch (_: Exception) {
-                    Toast.makeText(context,R.string.tile_not_added,Toast.LENGTH_SHORT).show()
-                }
-            },modifier=Modifier.fillMaxWidth()
-        ) { Text(stringResource(R.string.add_tile),textAlign=TextAlign.Center) }
+        OutlinedButton(onClick={
+            requestTranscriptTile(context,model.displayTitle) { Toast.makeText(context,it,Toast.LENGTH_SHORT).show() }
+        },modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.add_tile),textAlign=TextAlign.Center) }
         val widgets = android.appwidget.AppWidgetManager.getInstance(context)
         OutlinedButton(enabled=widgets.isRequestPinAppWidgetSupported,onClick={
-            val requested = runCatching { widgets.requestPinAppWidget(android.content.ComponentName(context,TranscriptWidget::class.java),null,null) }.getOrDefault(false)
-            if (!requested) Toast.makeText(context,R.string.widget_not_added,Toast.LENGTH_SHORT).show()
+            if(!requestTranscriptWidget(context)) Toast.makeText(context,R.string.widget_not_added,Toast.LENGTH_SHORT).show()
         },modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.add_widget),textAlign=TextAlign.Center) }
+        if (!widgets.isRequestPinAppWidgetSupported) SupportingText(stringResource(R.string.widget_manual))
+        OutlinedButton(onClick=model::pinPersonalShortcut,modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.pin_shortcut)) }
     }
     SettingsRow(stringResource(R.string.permissions),stringResource(R.string.permissions_hint),openPermissions)
 }
@@ -557,20 +544,21 @@ private fun PermissionsScreen(model: TranscriptModel) {
         SupportingText(stringResource(status(snapshot.widgets)))
         snapshot.widgetCount?.let { SupportingText(stringResource(R.string.widget_count,it)) }
         OutlinedButton(enabled=snapshot.widgets==true,onClick={
-            val requested=runCatching { android.appwidget.AppWidgetManager.getInstance(context).requestPinAppWidget(android.content.ComponentName(context,TranscriptWidget::class.java),null,null) }.getOrDefault(false)
-            if(!requested) Toast.makeText(context,R.string.widget_not_added,Toast.LENGTH_SHORT).show()
+            if(!requestTranscriptWidget(context)) Toast.makeText(context,R.string.widget_not_added,Toast.LENGTH_SHORT).show()
         },modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.test_widget)) }
         HorizontalDivider()
         Text(stringResource(R.string.add_tile),style=MaterialTheme.typography.titleMedium)
         SupportingText(stringResource(R.string.tile_manual_check))
+        OutlinedButton(onClick={requestTranscriptTile(context,model.displayTitle) { Toast.makeText(context,it,Toast.LENGTH_SHORT).show() }},modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.add_tile)) }
     }
     if(snapshot.xiaomi) {
         Text(stringResource(R.string.miui_permissions),style=MaterialTheme.typography.titleMedium)
         SupportingText(stringResource(R.string.miui_help))
         SupportingText(stringResource(R.string.miui_widget_help))
+        OutlinedButton(onClick={if(!openAppPermissions(context,true)) Toast.makeText(context,R.string.settings_open_error,Toast.LENGTH_SHORT).show()},modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.open_miui_permissions)) }
     }
     OutlinedButton(onClick={
-        if(!openAppPermissions(context,snapshot.xiaomi)) Toast.makeText(context,R.string.settings_open_error,Toast.LENGTH_SHORT).show()
+        if(!openAppPermissions(context,false)) Toast.makeText(context,R.string.settings_open_error,Toast.LENGTH_SHORT).show()
     },modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.open_app_permissions)) }
     TextButton(onClick={snapshot=accessSnapshot(context)},modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.refresh)) }
     SupportingText(stringResource(R.string.no_extra_permissions))
@@ -645,14 +633,14 @@ private fun History(model: TranscriptModel,open: (Transcript) -> Unit) {
     val dateFormat = remember(locale) { DateFormat.getDateInstance(DateFormat.MEDIUM,locale) }
     if(confirmClear) AlertDialog(
         onDismissRequest={confirmClear=false},title={Text(stringResource(R.string.confirm_clear))},
-        confirmButton={TextButton(onClick={model.delete();confirmClear=false;search=""}) {Text(stringResource(R.string.delete))}},
+        confirmButton={TextButton(onClick={model.delete();confirmClear=false;search=""},enabled=!model.historyRetrying) {Text(stringResource(R.string.delete))}},
         dismissButton={TextButton(onClick={confirmClear=false}) {Text(stringResource(R.string.cancel))}}
     )
     pendingDelete?.let { item ->
         AlertDialog(
             onDismissRequest={pendingDelete=null},title={Text(stringResource(R.string.confirm_delete_item))},
             text={Text(displayVideoTitle(item))},
-            confirmButton={TextButton(onClick={model.delete(item);pendingDelete=null}){Text(stringResource(R.string.delete))}},
+            confirmButton={TextButton(onClick={model.delete(item);pendingDelete=null},enabled=!model.historyReadFailed && !model.historyRetrying){Text(stringResource(R.string.delete))}},
             dismissButton={TextButton(onClick={pendingDelete=null}){Text(stringResource(R.string.cancel))}}
         )
     }
@@ -663,6 +651,7 @@ private fun History(model: TranscriptModel,open: (Transcript) -> Unit) {
         SectionCard {
             Text(stringResource(R.string.empty_history),style=MaterialTheme.typography.titleMedium)
             SupportingText(stringResource(R.string.history_hint))
+            if(model.historyReadFailed) TextButton(onClick={confirmClear=true},enabled=!model.historyRetrying) { Text(stringResource(R.string.clear_history)) }
         }
     } else {
         OutlinedTextField(
@@ -671,16 +660,20 @@ private fun History(model: TranscriptModel,open: (Transcript) -> Unit) {
             trailingIcon={if(search.isNotEmpty()) TextButton(onClick={search=""}){Text(stringResource(R.string.clear_search))}}
         )
         val allItems = model.history
-        val items by produceState(initialValue=allItems,allItems,search) {
-            value = withContext(Dispatchers.Default) { filterHistory(allItems,search) }
+        val items by key(allItems,search) {
+            produceState<List<Transcript>?>(initialValue=null) {
+                value = withContext(Dispatchers.Default) { filterHistory(allItems,search) }
+            }
         }
+        val visibleItems = items.orEmpty()
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-            Text(stringResource(R.string.history_count,items.size,model.history.size),modifier=Modifier.weight(1f),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-            TextButton(onClick={confirmClear=true}) { Text(stringResource(R.string.clear_history)) }
+            Text(stringResource(R.string.history_count,visibleItems.size,model.history.size),modifier=Modifier.weight(1f),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            TextButton(onClick={confirmClear=true},enabled=!model.historyRetrying) { Text(stringResource(R.string.clear_history)) }
         }
-        if(items.isEmpty()) SupportingText(stringResource(R.string.history_no_match))
+        if(items == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+        else if(visibleItems.isEmpty()) SupportingText(stringResource(R.string.history_no_match))
         Column(Modifier.fillMaxWidth()) {
-            items.forEach { item ->
+            visibleItems.forEach { item ->
                 key(item.id,item.provider) {
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                         Column(
@@ -697,11 +690,11 @@ private fun History(model: TranscriptModel,open: (Transcript) -> Unit) {
                                 Icon(painterResource(R.drawable.ic_more),stringResource(R.string.history_actions))
                             }
                             DropdownMenu(expanded=menu,onDismissRequest={menu=false}) {
-                                DropdownMenuItem(text={Text(stringResource(R.string.delete))},onClick={menu=false;pendingDelete=item})
+                                DropdownMenuItem(text={Text(stringResource(R.string.delete))},enabled=!model.historyReadFailed && !model.historyRetrying,onClick={menu=false;pendingDelete=item})
                             }
                         }
                     }
-                    if (item != items.last()) HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
+                    if (item != visibleItems.last()) HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
                 }
             }
         }
@@ -729,6 +722,6 @@ private fun supportedLanguages(context: Context): List<String> {
 
 @Composable
 private fun HistoryWarning(model: TranscriptModel) {
-    Text(stringResource(R.string.history_error),color=MaterialTheme.colorScheme.error)
-    TextButton(onClick=model::retryHistory,enabled=model.ready) { Text(stringResource(R.string.retry_history)) }
+    Text(stringResource(if(model.historyReadFailed) R.string.history_read_failed else R.string.history_error),color=MaterialTheme.colorScheme.error)
+    TextButton(onClick=model::retryHistory,enabled=model.ready && !model.historyRetrying) { Text(stringResource(if(model.historyReadFailed) R.string.retry_read_history else R.string.retry_history)) }
 }
