@@ -79,6 +79,9 @@ class Storage(context: Context) {
     }.getOrDefault(false)
 }
 
+internal fun mergeHistory(session: List<Transcript>, stored: List<Transcript>): List<Transcript> =
+    boundedHistory((session + stored).sortedByDescending { it.created }.distinctBy { it.id to it.provider })
+
 internal fun boundedHistory(items: List<Transcript>): List<Transcript> {
     var chars = 0L
     return items.take(50).takeWhile {

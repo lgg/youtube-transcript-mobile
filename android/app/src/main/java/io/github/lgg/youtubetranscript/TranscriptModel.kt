@@ -30,9 +30,11 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     var result by mutableStateOf<Transcript?>(null); private set
     var failure by mutableStateOf<Failure?>(null); private set
     var historyError by mutableStateOf(false); private set
+    var historyReadFailed by mutableStateOf(false); private set
+    var historyRetrying by mutableStateOf(false); private set
     var busy by mutableStateOf(false); private set
     var ready by mutableStateOf(false); private set
-    var entryVersion by mutableIntStateOf(0); private set
+    var entryVersion by mutableIntStateOf(state.get<Int>("entryVersion") ?: 0); private set
     var keyStatuses by mutableStateOf<Map<Provider, KeyStatus>>(emptyMap()); private set
     var storedKeys by mutableStateOf<Map<Provider, Boolean>>(emptyMap()); private set
     var exportStatus by mutableStateOf(ExportStatus.IDLE); private set
@@ -50,6 +52,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
             }
             val loaded = withContext(Dispatchers.IO) { storage.history() }
             history = boundedHistory(loaded.getOrDefault(emptyList()))
+            historyReadFailed = loaded.isFailure
             historyError = loaded.isFailure
             storedKeys = Provider.entries.filter { it.requiresKey }.associateWith(storage::hasKey)
             val restored = state.get<String>("resultId")
@@ -70,21 +73,37 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     }
 
     private fun persistHistory() {
-        val snapshot = history
+        // Never replace an unreadable on-disk history with an empty/session-only snapshot.
+        if (historyReadFailed) { historyError = true; return }
         viewModelScope.launch {
             withContext(NonCancellable) {
                 writes.withLock {
-                    historyError = !withContext(Dispatchers.IO) { storage.saveHistory(snapshot) }
+                    if (!historyReadFailed) {
+                        val snapshot = history
+                        historyError = !withContext(Dispatchers.IO) { storage.saveHistory(snapshot) }
+                    }
                 }
             }
         }
     }
 
     fun retryHistory() {
-        if (ready) persistHistory()
+        if (!ready || historyRetrying) return
+        if (!historyReadFailed) { persistHistory(); return }
+        historyRetrying = true
+        viewModelScope.launch {
+            try {
+                val loaded = withContext(Dispatchers.IO) { storage.history() }
+                if (loaded.isSuccess) {
+                    history = mergeHistory(history,loaded.getOrThrow())
+                    historyReadFailed = false
+                    persistHistory()
+                }
+            } finally { historyRetrying = false }
+        }
     }
 
-    fun newEntry() { entryVersion++ }
+    fun newEntry() { entryVersion++; state["entryVersion"] = entryVersion }
 
     fun acceptShared(value: String) {
         val id = Video.parse(value)
@@ -126,7 +145,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     }
 
     fun selectIcon(value: BrandIcon) {
-        if (brandingBusy || (value == BrandIcon.CUSTOM && customIcon == null)) return
+        if (!ready || brandingBusy || (value == BrandIcon.CUSTOM && customIcon == null)) return
         val previous = brandIcon
         brandIcon = value
         storage.brandIcon = value
@@ -140,7 +159,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     }
 
     fun importIcon(uri: Uri) {
-        if (brandingBusy) return
+        if (!ready || brandingBusy) return
         brandingBusy = true
         viewModelScope.launch {
             try {
@@ -163,7 +182,10 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     fun clearBrandingMessage() { brandingMessage = null }
 
     private fun refreshBranding() {
-        viewModelScope.launch(Dispatchers.IO) { runCatching { branding.refreshEntries() } }
+        val title = displayTitle
+        val icon = brandIcon
+        val image = customIcon
+        viewModelScope.launch(Dispatchers.IO) { runCatching { branding.refreshEntries(title,icon,image) } }
     }
     fun selectAutoPaste(value: Boolean) { autoPaste = value; storage.autoPaste = value }
 
@@ -186,14 +208,17 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     }
 
     private fun enrichTitle(item: Transcript) {
-        if (normalizedVideoTitle(item.title,item.id) != null) return
         titleJob?.cancel()
         titleJob = viewModelScope.launch {
-            val title = client.title(item.id) ?: return@launch
-            val updated = item.copy(title=title)
-            if (result?.id == item.id && result?.provider == item.provider && result?.created == item.created) updateTranscriptResult(updated)
-            if (history.any { it.id == item.id && it.provider == item.provider && it.created == item.created }) {
-                history = boundedHistory(history.map { if(it.id == item.id && it.provider == item.provider && it.created == item.created) updated else it })
+            val title = normalizedVideoTitle(item.title,item.id)
+                ?: knownVideoTitle(history,item.id)
+                ?: client.title(item.id) ?: return@launch
+            val current = result
+            if (current != null && current.id == item.id && normalizedVideoTitle(current.title,current.id) == null)
+                updateTranscriptResult(current.copy(title=title))
+            val updated = applyKnownTitle(history,item.id,title)
+            if (updated != history) {
+                history = boundedHistory(updated)
                 persistHistory()
             }
         }
@@ -217,7 +242,8 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
         job = viewModelScope.launch {
             try {
                 val key = withContext(Dispatchers.IO) { storage.key(selected) }
-                val item = client.get(selected, id, key)
+                val fetched = client.get(selected, id, key)
+                val item = if (normalizedVideoTitle(fetched.title,id) == null) fetched.copy(title=knownVideoTitle(history,id).orEmpty()) else fetched
                 updateTranscriptResult(item)
                 history = boundedHistory(listOf(item) + history.filterNot {
                     it.id == id && it.provider == selected
@@ -237,8 +263,9 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     }
 
     fun delete(item: Transcript? = null) {
-        if (!ready) return
+        if (!ready || historyRetrying || (historyReadFailed && item != null)) return
         if (item == null || (busy && item.id == Video.parse(input) && item.provider == provider)) cancel()
+        if (item == null) historyReadFailed = false // Explicit, confirmed clear is allowed even after an unreadable history.
         history = if (item == null) emptyList() else history.filterNot {
             it.id == item.id && it.provider == item.provider
         }

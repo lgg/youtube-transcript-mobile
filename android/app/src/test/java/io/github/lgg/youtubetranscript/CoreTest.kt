@@ -67,6 +67,19 @@ class CoreTest {
         assertNull(parsed.timed)
     }
 
+    @Test fun recoveryMergesWithoutDuplicateRecords() {
+        val old = Transcript(id,Provider.TUBE,"Known title","old",null,10)
+        val newer = old.copy(plain="new",created=20)
+        val other = old.copy(provider=Provider.AI)
+        assertEquals(listOf(newer,other),mergeHistory(listOf(newer),listOf(old,other)))
+    }
+    @Test fun knownTitlesAreReusedAcrossProvidersWithoutReplacingValidTitles() {
+        val a = Transcript(id,Provider.TUBE,"","one",null)
+        val b = a.copy(provider=Provider.AI,title="Known title")
+        val c = a.copy(id="abcdefghijk")
+        assertEquals("Known title",knownVideoTitle(listOf(a,b,c),id))
+        assertEquals(listOf(a.copy(title="Known title"),b,c),applyKnownTitle(listOf(a,b,c),id,"Known title"))
+    }
     @Test fun parserChecksCancellation() {
         var checks = 0
         val body = """{"status":"READY","data":{"transcripts":[{"t":"hello","s":0,"e":1},{"t":"world","s":1,"e":2}]}}"""

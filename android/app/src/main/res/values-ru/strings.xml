@@ -140,4 +140,8 @@
     <string name="settings_open_error">Не удалось открыть системные настройки</string>
     <string name="no_extra_permissions">Доступ ко всем файлам, оверлеи, автозапуск и исключения энергосбережения не требуются.</string>
     <string name="video_fallback">Видео %1$s</string>
+    <string name="widget_manual">Если запросы не поддерживаются, добавьте виджет вручную через меню рабочего стола.</string>
+    <string name="open_miui_permissions">Открыть другие разрешения Xiaomi</string>
+    <string name="history_read_failed">Не удалось прочитать историю. Существующие данные защищены от перезаписи до восстановления или явной очистки.</string>
+    <string name="retry_read_history">Повторить чтение истории</string>
 </resources>

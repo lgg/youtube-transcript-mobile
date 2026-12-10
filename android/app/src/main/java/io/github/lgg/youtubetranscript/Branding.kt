@@ -88,7 +88,12 @@ internal class Branding(private val context: Context) {
         val enabled = PackageManager.COMPONENT_ENABLED_STATE_ENABLED
         val disabled = PackageManager.COMPONENT_ENABLED_STATE_DISABLED
         val flags = PackageManager.DONT_KILL_APP
-        if (manager.getComponentEnabledSetting(component(desired)) == enabled && aliases.filterNot { it == desired }.all { manager.getComponentEnabledSetting(component(it)) == disabled }) return
+        fun active(item: BrandIcon): Boolean = when (manager.getComponentEnabledSetting(component(item))) {
+            PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> item == BrandIcon.DARK
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
+            else -> false
+        }
+        if (active(desired) && aliases.filterNot { it == desired }.none(::active)) return
         if (Build.VERSION.SDK_INT >= 33) {
             manager.setComponentEnabledSettings(aliases.map {
                 PackageManager.ComponentEnabledSetting(component(it),if(it == desired) enabled else disabled,flags)
@@ -99,22 +104,31 @@ internal class Branding(private val context: Context) {
         }
     }
 
-    fun refreshEntries() {
+    fun refreshEntries(title: String, icon: BrandIcon, bitmap: Bitmap?) {
         val manager = AppWidgetManager.getInstance(context)
         val ids = manager.getAppWidgetIds(ComponentName(context,TranscriptWidget::class.java))
         TranscriptWidget().onUpdate(context,manager,ids)
         runCatching { TileService.requestListeningState(context,ComponentName(context,TranscriptTile::class.java)) }
+        runCatching {
+            val shortcuts = context.getSystemService(ShortcutManager::class.java)
+            if (shortcuts.pinnedShortcuts.any { it.id == "transcript-personal" })
+                shortcuts.updateShortcuts(listOf(personalShortcut(title,icon,bitmap)))
+        }
+    }
+
+    private fun personalShortcut(title: String, icon: BrandIcon, bitmap: Bitmap?): ShortcutInfo {
+        val image = if (icon == BrandIcon.CUSTOM && bitmap != null) Icon.createWithBitmap(bitmap) else Icon.createWithResource(context,icon.badge)
+        return ShortcutInfo.Builder(context,"transcript-personal")
+            .setActivity(ComponentName(context,MainActivity::class.java.name.substringBeforeLast('.') + "." + icon.alias))
+            .setShortLabel(title).setLongLabel(title).setIcon(image)
+            .setIntent(Intent(context,MainActivity::class.java).setAction(ACTION_OPEN_TRANSCRIPT))
+            .build()
     }
 
     fun pinShortcut(title: String, icon: BrandIcon, bitmap: Bitmap?): Boolean {
         val manager = context.getSystemService(ShortcutManager::class.java)
         if (!manager.isRequestPinShortcutSupported) return false
-        val image = if (icon == BrandIcon.CUSTOM && bitmap != null) Icon.createWithBitmap(bitmap) else Icon.createWithResource(context,icon.badge)
-        val shortcut = ShortcutInfo.Builder(context,"transcript-personal")
-            .setActivity(ComponentName(context,MainActivity::class.java.name.substringBeforeLast('.') + "." + icon.alias))
-            .setShortLabel(title).setLongLabel(title).setIcon(image)
-            .setIntent(Intent(context,MainActivity::class.java).setAction(ACTION_OPEN_TRANSCRIPT))
-            .build()
+        val shortcut = personalShortcut(title,icon,bitmap)
         if (manager.pinnedShortcuts.any { it.id == shortcut.id }) return manager.updateShortcuts(listOf(shortcut))
         return manager.requestPinShortcut(shortcut,null)
     }

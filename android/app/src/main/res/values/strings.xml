@@ -140,4 +140,8 @@
     <string name="settings_open_error">Could not open system settings</string>
     <string name="no_extra_permissions">No access to all files, overlays, background autostart, or battery exemptions is required.</string>
     <string name="video_fallback">Video %1$s</string>
+    <string name="widget_manual">Add the widget manually from your home screen if the launcher does not support requests.</string>
+    <string name="open_miui_permissions">Open Xiaomi other permissions</string>
+    <string name="history_read_failed">Could not read saved history. Existing data is protected from overwrite until recovered or explicitly cleared.</string>
+    <string name="retry_read_history">Retry reading history</string>
 </resources>
