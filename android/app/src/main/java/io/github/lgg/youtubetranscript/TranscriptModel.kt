@@ -16,6 +16,12 @@ enum class ExportStatus { IDLE, SAVING, SAVED, ERROR }
 class TranscriptModel(app: Application, private val state: SavedStateHandle) : AndroidViewModel(app) {
     private val storage = Storage(app)
     private val client = ProviderClient()
+    private val branding = Branding(app)
+    var displayTitle by mutableStateOf(storage.displayTitle); private set
+    var brandIcon by mutableStateOf(storage.brandIcon); private set
+    var customIcon by mutableStateOf<android.graphics.Bitmap?>(null); private set
+    var brandingBusy by mutableStateOf(false); private set
+    var brandingMessage by mutableStateOf<Int?>(null); private set
     var input by mutableStateOf(state.get<String>("input").orEmpty()); private set
     var provider by mutableStateOf(storage.provider); private set
     var theme by mutableStateOf(storage.theme); private set
@@ -36,6 +42,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
 
     init {
         viewModelScope.launch {
+            customIcon = withContext(Dispatchers.IO) { branding.load() }
             val loaded = withContext(Dispatchers.IO) { storage.history() }
             history = boundedHistory(loaded.getOrDefault(emptyList()))
             historyError = loaded.isFailure
@@ -106,6 +113,49 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     }
 
     fun selectTheme(value: String) { theme = value; storage.theme = value }
+    fun selectTitle(value: String) {
+        displayTitle = cleanTitle(value)
+        storage.displayTitle = displayTitle
+        refreshBranding()
+    }
+
+    fun selectIcon(value: BrandIcon) {
+        if (brandingBusy || (value == BrandIcon.CUSTOM && customIcon == null)) return
+        if (runCatching { branding.applyLauncher(value) }.isFailure) {
+            brandingMessage = R.string.icon_error
+            return
+        }
+        brandIcon = value
+        storage.brandIcon = value
+        refreshBranding()
+    }
+
+    fun importIcon(uri: Uri) {
+        if (brandingBusy) return
+        brandingBusy = true
+        viewModelScope.launch {
+            try {
+                customIcon = withContext(Dispatchers.IO) { branding.importImage(uri) }
+                brandingBusy = false
+                selectIcon(BrandIcon.CUSTOM)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                brandingMessage = R.string.icon_error
+            } finally { brandingBusy = false }
+        }
+    }
+
+    fun pinPersonalShortcut() {
+        brandingMessage = if (runCatching { branding.pinShortcut(displayTitle,brandIcon,customIcon) }.getOrDefault(false))
+            R.string.shortcut_requested else R.string.shortcut_error
+    }
+
+    fun clearBrandingMessage() { brandingMessage = null }
+
+    private fun refreshBranding() {
+        viewModelScope.launch(Dispatchers.IO) { runCatching { branding.refreshEntries() } }
+    }
     fun selectAutoPaste(value: Boolean) { autoPaste = value; storage.autoPaste = value }
 
     fun cancel() {

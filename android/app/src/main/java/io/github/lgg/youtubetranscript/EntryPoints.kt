@@ -15,7 +15,14 @@ internal const val ACTION_OPEN_TRANSCRIPT = "io.github.lgg.youtubetranscript.OPE
 private fun openIntent(context: Context) = Intent(context,MainActivity::class.java).setAction(ACTION_OPEN_TRANSCRIPT).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
 private fun openPending(context: Context) = PendingIntent.getActivity(context,0,openIntent(context),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 class TranscriptTile: TileService() {
-    override fun onStartListening() { super.onStartListening(); qsTile?.apply { state = Tile.STATE_INACTIVE; updateTile() } }
+    override fun onStartListening() {
+        super.onStartListening()
+        qsTile?.apply {
+            label = Storage(this@TranscriptTile).displayTitle
+            state = Tile.STATE_INACTIVE
+            updateTile()
+        }
+    }
     override fun onClick() {
         super.onClick()
         if(isLocked) unlockAndRun { launch() } else launch()
@@ -39,8 +46,13 @@ class TranscriptTile: TileService() {
 }
 class TranscriptWidget: AppWidgetProvider() {
     override fun onUpdate(context: Context,manager: AppWidgetManager,ids: IntArray) {
+        val storage = Storage(context)
+        val image = if (storage.brandIcon == BrandIcon.CUSTOM) Branding(context).load() else null
         ids.forEach { id ->
             val views = RemoteViews(context.packageName,R.layout.widget)
+            views.setTextViewText(R.id.widget_text,storage.displayTitle)
+            if (image != null) views.setImageViewBitmap(R.id.widget_icon,image)
+            else views.setImageViewResource(R.id.widget_icon,storage.brandIcon.badge)
             views.setOnClickPendingIntent(R.id.widget_root,openPending(context))
             manager.updateAppWidget(id,views)
         }

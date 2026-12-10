@@ -1,8 +1,8 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent"
     android:gravity="center" android:orientation="horizontal" android:background="@drawable/widget_background" android:padding="8dp">
-    <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_tile" android:contentDescription="@null"/>
-    <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
-        android:layout_marginStart="6dp" android:text="@string/widget_label" android:textColor="#FFFFFF"
+    <ImageView android:id="@+id/widget_icon" android:layout_width="32dp" android:layout_height="32dp" android:src="@drawable/brand_dark" android:contentDescription="@null"/>
+    <TextView android:id="@+id/widget_text" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+        android:layout_marginStart="8dp" android:text="@string/widget_label" android:textColor="#FFFFFF"
         android:textStyle="bold" android:textSize="12sp" android:maxLines="2" android:ellipsize="end" android:gravity="center_vertical"/>
 </LinearLayout>

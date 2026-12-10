@@ -7,7 +7,7 @@ android {
     compileSdk = 36
     buildToolsVersion = "36.0.0"
     defaultConfig {
-        applicationId = "io.github.lgg.youtubetranscript"
+        applicationId = "io.github.lgg.youtubetranscript.preview"
         minSdk = 29
         targetSdk = 35
         versionCode = providers.gradleProperty("appVersionCode").get().toInt()
@@ -17,16 +17,17 @@ android {
         if (System.getenv("ANDROID_KEYSTORE") != null) {
             create("production") {
                 storeFile = file(System.getenv("ANDROID_KEYSTORE"))
-                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
-                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+                val compatibility = System.getenv("ANDROID_EXISTING_SIGNER") == "true"
+                storePassword = if (compatibility) "android" else System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = if (compatibility) "androiddebugkey" else System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword = if (compatibility) "android" else System.getenv("ANDROID_KEY_PASSWORD")
             }
         }
     }
     buildTypes {
         debug {
-            applicationIdSuffix = ".preview"
-            versionNameSuffix = "-preview"
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
         }
         release { signingConfig = signingConfigs.findByName("production") }
     }
