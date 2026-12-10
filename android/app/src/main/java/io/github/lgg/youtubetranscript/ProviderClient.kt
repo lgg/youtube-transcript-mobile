@@ -38,15 +38,18 @@ class ProviderClient(http: OkHttpClient = OkHttpClient.Builder().callTimeout(90,
             }
             response
         }.build()
-    private val quotaUntil=ConcurrentHashMap<Provider,Long>()
-    private fun recordQuota(provider: Provider,response: Response,bodyRetry: String? = null) {
+    private data class Cooldown(val deadline: Long,val reason: Failure)
+    private val cooldowns=ConcurrentHashMap<Provider,Cooldown>()
+    private fun recordCooldown(provider: Provider,response: Response,reason: Failure,bodyRetry: String? = null) {
         val retry=response.header("Retry-After")
         val reset=response.header("X-RateLimit-Reset")
         val bodySeconds=bodyRetry?.toLongOrNull()?.coerceIn(1,7*24*60*60L)
         val seconds=if(retry==null && reset==null && bodySeconds==null) 60L
             else maxOf(retryDelaySeconds(retry,reset,System.currentTimeMillis()),bodySeconds ?: 0)
         val deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(seconds)
-        quotaUntil.merge(provider,deadline,::maxOf)
+        cooldowns.merge(provider,Cooldown(deadline,reason)) { old,new ->
+            if(old.deadline-new.deadline>=0) old else new
+        }
     }
     private fun quotaFromBody(body: String): String? =
         runCatching { JSONObject(body).opt("retryAfter").let { if(it is Number || it is String) it.toString() else null } }.getOrNull()
@@ -104,12 +107,12 @@ class ProviderClient(http: OkHttpClient = OkHttpClient.Builder().callTimeout(90,
 
     suspend fun get(provider: Provider,id: String,key: String,timeoutSeconds: Long = 90): Transcript = suspendCancellableCoroutine { continuation ->
         val request=request(provider,id,key)
-        val cooldown=quotaUntil[provider]
-        if(cooldown!=null && cooldown-System.nanoTime()>0) {
-            continuation.resumeWithException(TranscriptException(Failure.QUOTA))
+        val cooldown=cooldowns[provider]
+        if(cooldown!=null && cooldown.deadline-System.nanoTime()>0) {
+            continuation.resumeWithException(TranscriptException(cooldown.reason))
             return@suspendCancellableCoroutine
         }
-        if(cooldown!=null) quotaUntil.remove(provider,cooldown)
+        if(cooldown!=null) cooldowns.remove(provider,cooldown)
         val call = http.newCall(request)
         call.timeout().timeout(timeoutSeconds,TimeUnit.SECONDS)
         continuation.invokeOnCancellation { call.cancel() }
@@ -121,9 +124,12 @@ class ProviderClient(http: OkHttpClient = OkHttpClient.Builder().callTimeout(90,
                 try {
                     val result = response.use {
                         if(it.code==429) {
-                            // Some APIs advertise the retry window in JSON, not in an HTTP header.
+                            // Record header/default immediately, before reading a possibly stalled error body.
+                            recordCooldown(provider,it,Failure.QUOTA)
                             val retry=runCatching { quotaFromBody(it.peekBody(8192).string()) }.getOrNull()
-                            recordQuota(provider,it,retry)
+                            if(retry!=null) recordCooldown(provider,it,Failure.QUOTA,retry)
+                        } else if(it.code==503 && it.header("Retry-After")!=null) {
+                            recordCooldown(provider,it,Failure.UNAVAILABLE)
                         }
                         if(it.code != 200) throw TranscriptException(when(it.code) {
                             401,403 -> Failure.AUTH; 402 -> Failure.PAYMENT; 404,206 -> Failure.MISSING; 429 -> Failure.QUOTA
@@ -145,7 +151,7 @@ class ProviderClient(http: OkHttpClient = OkHttpClient.Builder().callTimeout(90,
                         try {
                             Formats.parse(provider,id,text) { if (call.isCanceled()) throw IOException("Cancelled") }
                         } catch(e: TranscriptException) {
-                            if(e.reason==Failure.QUOTA) recordQuota(provider,it,quotaFromBody(text))
+                            if(e.reason==Failure.QUOTA) recordCooldown(provider,it,Failure.QUOTA,quotaFromBody(text))
                             throw e
                         }
                     }

@@ -99,6 +99,27 @@ class ProviderClientTest {
         }
     }
 
+    @Test fun unavailableCooldownHonorsRetryAfterWithoutBlockingOtherProvider() {
+        MockWebServer().use { server ->
+            server.start()
+            server.enqueue(MockResponse().setResponseCode(503).addHeader("Retry-After","60"))
+            server.enqueue(MockResponse().setBody("# Demo\n# URL: "+Video.url(id)+"\n[00:01] Complete"))
+            val http=OkHttpClient.Builder().addInterceptor { chain ->
+                chain.proceed(chain.request().newBuilder().url(server.url("/fixture")).build())
+            }.build()
+            val client=ProviderClient(http)
+            runBlocking {
+                repeat(2) {
+                    val error=runCatching { client.get(Provider.FREE,id,"") }.exceptionOrNull() as TranscriptException
+                    assertEquals(Failure.UNAVAILABLE,error.reason)
+                }
+                assertEquals(1,server.requestCount)
+                val result=client.get(Provider.CLEAN,id,"")
+                assertEquals("Complete",result.plain)
+                assertEquals(2,server.requestCount)
+            }
+        }
+    }
     @Test fun timeoutFallsThroughToNextHttpProvider() {
         MockWebServer().use { server ->
             server.start()
