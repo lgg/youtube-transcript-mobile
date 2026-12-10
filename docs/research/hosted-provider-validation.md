@@ -76,7 +76,7 @@ Anonymous public HTTP calls from BrowserOS Neo (not Android), within stated quot
 | YouTubeToTranscription | jNQXAC9IVRw | GET | JSON success, 6 timed cues |
 | TranscribeYouTube | jNQXAC9IVRw | POST, lang=auto, no cookies | 200, ok, en, 6 timed segments |
 
-DataToll GET contract and nested timed-segment fields are documented by the operator. YouTube2Text POST contract includes video_id, text, segments and segment_count; the adapter sends documented lang=en. Other languages remain unverified. Both implemented as explicitly labeled experimental candidates, not default chain sources. Their response fixtures are synthetic and live success remains a release gate. No API credentials, private endpoints, scraping or bypass.
+DataToll GET contract and nested timed-segment fields are documented by the operator. YouTube2Text POST contract includes video_id, text, segments and segment_count; the adapter sends documented lang=en. Other languages remain unverified. Both implemented as explicitly labeled experimental candidates, not default chain sources. Their response fixtures are synthetic and live success remains a gate for promotion from experimental status, not a claim of operational availability. No API credentials, private endpoints, scraping or bypass.
 
 ## Follow-up contract audit
 
@@ -93,7 +93,7 @@ DataToll GET contract and nested timed-segment fields are documented by the oper
 
 ## Release readiness and remaining external validation
 
-- Actual Android build/lint/unit tests and device smoke; validate complete transcript, cancellation, error/timeout fallback and UI, no caption and long-video cases.
+- Android build, lint and unit tests passed in [Verify](https://github.com/lgg/youtube-transcript-mobile/actions/runs/48526387815). Signed [1.3.0](https://github.com/lgg/youtube-transcript-mobile/releases/tag/android-v1.3.0) is published. Physical Android device smoke remains outstanding; validate complete transcript, cancellation, error/timeout fallback and UI, no caption and long-video cases.
 - DataToll and YouTube2Text are optional experimental adapters only, not part of the default chain. Confirm successful live responses before promoting their availability; current 503 failures are external service failures, not evidence of working integrations.
 - Unresolved A candidates need further operator/API confirmation; do not call them definitively unavailable.
 - The eight-entry registry cannot yet fill all ten slots (six keyless, two personal-key); generic chain executor tests exercise ten distinct sources. Initial optional chain contains the existing TubeTranscript.com and three new successful browser-probed services.
