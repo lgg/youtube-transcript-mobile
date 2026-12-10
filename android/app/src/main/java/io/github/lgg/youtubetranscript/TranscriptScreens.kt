@@ -633,14 +633,14 @@ private fun History(model: TranscriptModel,open: (Transcript) -> Unit) {
     val dateFormat = remember(locale) { DateFormat.getDateInstance(DateFormat.MEDIUM,locale) }
     if(confirmClear) AlertDialog(
         onDismissRequest={confirmClear=false},title={Text(stringResource(R.string.confirm_clear))},
-        confirmButton={TextButton(onClick={model.delete();confirmClear=false;search=""}) {Text(stringResource(R.string.delete))}},
+        confirmButton={TextButton(onClick={model.delete();confirmClear=false;search=""},enabled=!model.historyRetrying) {Text(stringResource(R.string.delete))}},
         dismissButton={TextButton(onClick={confirmClear=false}) {Text(stringResource(R.string.cancel))}}
     )
     pendingDelete?.let { item ->
         AlertDialog(
             onDismissRequest={pendingDelete=null},title={Text(stringResource(R.string.confirm_delete_item))},
             text={Text(displayVideoTitle(item))},
-            confirmButton={TextButton(onClick={model.delete(item);pendingDelete=null}){Text(stringResource(R.string.delete))}},
+            confirmButton={TextButton(onClick={model.delete(item);pendingDelete=null},enabled=!model.historyReadFailed && !model.historyRetrying){Text(stringResource(R.string.delete))}},
             dismissButton={TextButton(onClick={pendingDelete=null}){Text(stringResource(R.string.cancel))}}
         )
     }
@@ -660,11 +660,12 @@ private fun History(model: TranscriptModel,open: (Transcript) -> Unit) {
             trailingIcon={if(search.isNotEmpty()) TextButton(onClick={search=""}){Text(stringResource(R.string.clear_search))}}
         )
         val allItems = model.history
-        val items by produceState<List<Transcript>?>(initialValue=null,allItems,search) {
-            value = null
-            value = withContext(Dispatchers.Default) { filterHistory(allItems,search) }
+        val items by key(allItems,search) {
+            produceState<List<Transcript>?>(initialValue=null) {
+                value = withContext(Dispatchers.Default) { filterHistory(allItems,search) }
+            }
         }
-        val visibleItems = items?.filter { item -> allItems.any { it.id == item.id && it.provider == item.provider && it.created == item.created } }.orEmpty()
+        val visibleItems = items.orEmpty()
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
             Text(stringResource(R.string.history_count,visibleItems.size,model.history.size),modifier=Modifier.weight(1f),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton(onClick={confirmClear=true},enabled=!model.historyRetrying) { Text(stringResource(R.string.clear_history)) }

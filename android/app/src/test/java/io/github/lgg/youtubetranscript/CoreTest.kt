@@ -72,6 +72,9 @@ class CoreTest {
         val newer = old.copy(plain="new",created=20)
         val other = old.copy(provider=Provider.AI)
         assertEquals(listOf(newer,other),mergeHistory(listOf(newer),listOf(old,other)))
+        val clockChanged = newer.copy(title="",created=5)
+        val recovered = mergeHistory(listOf(clockChanged),listOf(old))
+        assertEquals(listOf(clockChanged.copy(title="Known title")),recovered)
     }
     @Test fun knownTitlesAreReusedAcrossProvidersWithoutReplacingValidTitles() {
         val a = Transcript(id,Provider.TUBE,"","one",null)

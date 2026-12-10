@@ -42,6 +42,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     private var job: Job? = null
     private var titleJob: Job? = null
     private val writes = Mutex()
+    private val brandingWrites = Mutex()
 
     init {
         viewModelScope.launch {
@@ -51,7 +52,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
                 storage.brandIcon = BrandIcon.DARK
             }
             val loaded = withContext(Dispatchers.IO) { storage.history() }
-            history = boundedHistory(loaded.getOrDefault(emptyList()))
+            history = mergeHistory(emptyList(),loaded.getOrDefault(emptyList()))
             historyReadFailed = loaded.isFailure
             historyError = loaded.isFailure
             storedKeys = Provider.entries.filter { it.requiresKey }.associateWith(storage::hasKey)
@@ -182,10 +183,18 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     fun clearBrandingMessage() { brandingMessage = null }
 
     private fun refreshBranding() {
-        val title = displayTitle
-        val icon = brandIcon
-        val image = customIcon
-        viewModelScope.launch(Dispatchers.IO) { runCatching { branding.refreshEntries(title,icon,image) } }
+        viewModelScope.launch {
+            brandingWrites.withLock {
+                val title = displayTitle
+                val icon = brandIcon
+                val image = customIcon
+                withContext(Dispatchers.IO) {
+                    try { branding.refreshEntries(title,icon,image) }
+                    catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { /* Launcher state is reported separately by diagnostics. */ }
+                }
+            }
+        }
     }
     fun selectAutoPaste(value: Boolean) { autoPaste = value; storage.autoPaste = value }
 
@@ -197,14 +206,15 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     }
 
     fun open(item: Transcript) {
+        val current = history.firstOrNull { it.id == item.id && it.provider == item.provider } ?: return
         cancel()
-        provider = item.provider
+        provider = current.provider
         storage.provider = provider
-        input = Video.url(item.id)
+        input = Video.url(current.id)
         state["input"] = input
-        updateTranscriptResult(item)
+        updateTranscriptResult(current)
         failure = null
-        enrichTitle(item)
+        enrichTitle(current)
     }
 
     private fun enrichTitle(item: Transcript) {

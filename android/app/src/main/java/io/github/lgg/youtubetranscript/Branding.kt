@@ -105,9 +105,11 @@ internal class Branding(private val context: Context) {
     }
 
     fun refreshEntries(title: String, icon: BrandIcon, bitmap: Bitmap?) {
-        val manager = AppWidgetManager.getInstance(context)
-        val ids = manager.getAppWidgetIds(ComponentName(context,TranscriptWidget::class.java))
-        TranscriptWidget().onUpdate(context,manager,ids)
+        runCatching {
+            val manager = AppWidgetManager.getInstance(context)
+            val ids = manager.getAppWidgetIds(ComponentName(context,TranscriptWidget::class.java))
+            TranscriptWidget().onUpdate(context,manager,ids)
+        }
         runCatching { TileService.requestListeningState(context,ComponentName(context,TranscriptTile::class.java)) }
         runCatching {
             val shortcuts = context.getSystemService(ShortcutManager::class.java)
