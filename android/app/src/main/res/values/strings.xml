@@ -72,4 +72,26 @@
     <string name="tile_already_added">Tile already added</string>
     <string name="tile_not_added">Tile was not added. You can add it manually in Quick Settings.</string>
     <string name="widget_not_added">The launcher could not add the widget.</string>
+    <string name="share">Share TXT</string>
+    <string name="share_error">Could not share the text file.</string>
+    <string name="text_format">Text format</string>
+    <string name="format_plain">Plain text</string>
+    <string name="format_timed">With timestamps</string>
+    <string name="keys_intro">Add your own keys for services that require them. Saved keys are never displayed.</string>
+    <string name="replace_key">New API key</string>
+    <string name="auto_paste_hint">Only reads the clipboard when opening the app or using Paste.</string>
+    <string name="privacy_title">Privacy</string>
+    <string name="history_hint">Transcripts you retrieve are saved here for quick access.</string>
+    <string name="history_search">Search transcripts</string>
+    <string name="clear_search">Clear</string>
+    <string name="history_count">%1$d of %2$d</string>
+    <string name="history_no_match">No transcripts match your search.</string>
+    <string name="confirm_delete_item">Delete this transcript?</string>
+    <string name="open_transcript">Open</string>
+    <string name="app_version">Version %1$s</string>
+    <string name="provider_website">Provider website</string>
+    <string name="browser_error">Could not open the browser.</string>
+    <string name="done_editing">Done</string>
+    <string name="change_source">Change video or provider</string>
+    <string name="history_actions">Transcript actions</string>
 </resources>

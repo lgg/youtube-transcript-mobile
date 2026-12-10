@@ -1,5 +1,8 @@
 name: Android
 on:
+  pull_request:
+    branches: [master]
+    types: [ready_for_review, closed]
   workflow_dispatch:
     inputs:
       operation:
@@ -7,6 +10,10 @@ on:
         type: choice
         options: [preflight, verify, release]
         default: preflight
+      upload_artifact:
+        description: Optional debug APK artifact (expires after 24 hours)
+        type: boolean
+        default: false
       confirm:
         description: Explicitly authorize execution on the dedicated self-hosted runner
         type: boolean
@@ -22,7 +29,7 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' && inputs.operation == 'preflight' &&
       inputs.confirm && github.ref == 'refs/heads/master'
-    runs-on: [self-hosted, Windows, X64, youtube-transcript-mobile-runner-win-ci]
+    runs-on: youtube-transcript-mobile-runner-win-ci
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
@@ -36,9 +43,14 @@ jobs:
   verify:
     name: Verify
     if: >-
-      github.event_name == 'workflow_dispatch' && inputs.operation == 'verify' &&
-      inputs.confirm && vars.ANDROID_CI_ENABLED == 'true' && github.ref_type == 'branch'
-    runs-on: [self-hosted, Windows, X64, youtube-transcript-mobile-runner-win-ci]
+      (github.event_name == 'workflow_dispatch' && inputs.operation == 'verify' &&
+      inputs.confirm && vars.ANDROID_CI_ENABLED == 'true' && github.ref_type == 'branch') ||
+      (github.event_name == 'pull_request' && github.event.action == 'ready_for_review' &&
+      github.event.pull_request.head.ref == 'release/android-1.0.0-device-ready' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login == github.repository_owner &&
+      github.actor == github.repository_owner)
+    runs-on: youtube-transcript-mobile-runner-win-ci
     timeout-minutes: 45
     defaults:
       run:
@@ -46,36 +58,40 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+      - name: Validate release script syntax
+        run: |
+          $tokens = $null; $parseErrors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'scripts/android-ci.ps1').Path,[ref]$tokens,[ref]$parseErrors) | Out-Null
+          if ($parseErrors.Count) { $parseErrors | ForEach-Object { Write-Host $_.Message }; throw 'Invalid release script syntax' }
       - name: Check existing Android build environment
         run: ./scripts/android-ci.ps1 -Operation sdk
       - name: Unit tests, lint and APK assembly
+        env:
+          ANDROID_DEPENDENCY_DOWNLOADS_ALLOWED: ${{ github.event_name == 'pull_request' && 'true' || vars.ANDROID_DEPENDENCY_DOWNLOADS_ALLOWED }}
         run: ./scripts/android-ci.ps1 -Operation verify
-      - name: Test and lint reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: android-verification-reports
-          path: |
-            android/app/build/reports/tests/
-            android/app/build/reports/lint-results-debug.*
-          if-no-files-found: ignore
-          retention-days: 7
-      - name: Debug APK for device acceptance
+      - name: Debug APK for device acceptance (manual opt-in only)
+        if: github.event_name == 'workflow_dispatch' && inputs.upload_artifact == true
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: android-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 1
 
   release:
     name: Release
     if: >-
-      github.event_name == 'workflow_dispatch' && inputs.operation == 'release' &&
-      inputs.confirm && vars.ANDROID_CI_ENABLED == 'true' && github.ref == 'refs/heads/master'
-    runs-on: [self-hosted, Windows, X64, youtube-transcript-mobile-runner-win-ci]
+      (github.event_name == 'workflow_dispatch' && inputs.operation == 'release' &&
+      inputs.confirm && vars.ANDROID_CI_ENABLED == 'true' && github.ref == 'refs/heads/master') ||
+      (github.event_name == 'pull_request' && github.event.action == 'closed' &&
+      github.event.pull_request.merged == true && github.event.pull_request.head.ref == 'release/android-1.0.0-device-ready' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login == github.repository_owner &&
+      github.actor == github.repository_owner)
+    runs-on: youtube-transcript-mobile-runner-win-ci
     timeout-minutes: 45
     permissions:
       contents: write
@@ -86,11 +102,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
           persist-credentials: false
       - name: Check existing Android build environment
         run: ./scripts/android-ci.ps1 -Operation sdk
       - name: Preflight release and prepare signing
         env:
+          ANDROID_ALLOW_DEVICE_PREVIEW: ${{ github.event_name == 'pull_request' && 'true' || 'false' }}
           GH_TOKEN: ${{ github.token }}
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -99,12 +117,13 @@ jobs:
         run: ./scripts/android-ci.ps1 -Operation prepare
       - name: Build signed APK (reuse successful verification of identical source)
         env:
+          ANDROID_DEPENDENCY_DOWNLOADS_ALLOWED: ${{ github.event_name == 'pull_request' && 'true' || vars.ANDROID_DEPENDENCY_DOWNLOADS_ALLOWED }}
           GH_TOKEN: ${{ github.token }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: ./scripts/android-ci.ps1 -Operation release
-      - name: Verify and publish stable APK
+      - name: Verify and publish signed APK
         env:
           GH_TOKEN: ${{ github.token }}
         run: ./scripts/android-ci.ps1 -Operation publish

@@ -5,8 +5,10 @@ import java.net.URLDecoder
 import java.util.Locale
 import org.json.JSONObject
 
-enum class Provider(val label: String, val requiresKey: Boolean) {
-    TUBE("TubeTranscript.com", false), AI("YouTube Transcript AI", true), YT("YTTranscript.ai", true)
+enum class Provider(val label: String, val requiresKey: Boolean, val website: String) {
+    TUBE("TubeTranscript.com", false, "https://tubetranscript.com"),
+    AI("YouTube Transcript AI", true, "https://youtube-transcript.ai"),
+    YT("YTTranscript.ai", true, "https://yttranscript.ai")
 }
 data class Transcript(val id: String, val provider: Provider, val title: String, val plain: String, val timed: String?, val created: Long = System.currentTimeMillis())
 enum class Failure { INVALID, KEY, KEY_STORAGE, NETWORK, RESPONSE, AUTH, QUOTA, PAYMENT, MISSING, UNAVAILABLE }
@@ -41,6 +43,22 @@ object Video {
     fun url(id: String): String {
         require(idPattern.matches(id))
         return "https://www.youtube.com/watch?v=$id"
+    }
+}
+
+internal fun transcriptFileName(id: String, timed: Boolean): String {
+    require(Video.parse(id) == id)
+    return "YouTube-$id" + (if (timed) "-timed" else "") + ".txt"
+}
+
+internal fun filterHistory(items: List<Transcript>, query: String): List<Transcript> {
+    val term = query.trim()
+    if (term.isEmpty()) return items
+    return items.filter { item ->
+        item.title.contains(term, ignoreCase = true) ||
+            item.id.contains(term, ignoreCase = true) ||
+            item.provider.label.contains(term, ignoreCase = true) ||
+            item.plain.contains(term, ignoreCase = true)
     }
 }
 

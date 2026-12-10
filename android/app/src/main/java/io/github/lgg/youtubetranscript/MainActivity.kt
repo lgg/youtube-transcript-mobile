@@ -10,11 +10,20 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.FileProvider
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.UUID
 
 class MainActivity: AppCompatActivity() {
     private val model: TranscriptModel by viewModels()
     private var suggestClipboard = true
     private var explicitQuickEntry = false
+    private var preparingShare = false
     private val saveTranscript = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         model.finishExport(uri)
     }
@@ -23,7 +32,8 @@ class MainActivity: AppCompatActivity() {
         suggestClipboard = savedInstanceState == null
         enableEdgeToEdge()
         if(savedInstanceState == null) handle(intent)
-        setContent { TranscriptApp(model,::paste,::copy,::export) }
+        setContent { TranscriptApp(model,::paste,::copy,::export,::share) }
+        lifecycleScope.launch(Dispatchers.IO) { pruneSharedFiles() }
     }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); handle(intent) }
     private fun handle(intent: Intent) {
@@ -33,9 +43,9 @@ class MainActivity: AppCompatActivity() {
             val shared = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty()
             model.acceptShared(shared)
         } else {
-            model.newEntry()
             explicitQuickEntry = intent.action == ACTION_OPEN_TRANSCRIPT
-            suggestClipboard = true
+            if (explicitQuickEntry) model.newEntry()
+            suggestClipboard = explicitQuickEntry || model.input.isBlank()
             if(hasWindowFocus()) suggest()
         }
     }
@@ -43,7 +53,7 @@ class MainActivity: AppCompatActivity() {
     private fun suggest() {
         if(!suggestClipboard) return
         suggestClipboard = false
-        val accept = explicitQuickEntry || model.input.isBlank() || model.result != null
+        val accept = explicitQuickEntry || model.input.isBlank()
         explicitQuickEntry = false
         if(model.autoPaste && !model.busy && accept) readClipboard()?.let { id ->
             if (Video.parse(model.input) != id) model.setInputValue(Video.url(id))
@@ -59,7 +69,7 @@ class MainActivity: AppCompatActivity() {
     }
     private fun export(item: Transcript, timed: Boolean) {
         if (!model.beginExport(item, timed)) return
-        val name = "YouTube-${item.id}${if (timed) "-timed" else ""}.txt"
+        val name = transcriptFileName(item.id,timed)
         try {
             saveTranscript.launch(name)
         } catch (_: Exception) {
@@ -67,8 +77,45 @@ class MainActivity: AppCompatActivity() {
             Toast.makeText(this, R.string.export_error, Toast.LENGTH_SHORT).show()
         }
     }
+    private fun pruneSharedFiles() {
+        val root = File(cacheDir, "transcript-share")
+        val cutoff = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
+        root.listFiles()?.filter { it.isDirectory && it.lastModified() < cutoff }?.forEach { it.deleteRecursively() }
+    }
+
+    private fun share(item: Transcript, timed: Boolean) {
+        if (preparingShare) return
+        val text = if (timed) item.timed ?: return else item.plain
+        preparingShare = true
+        lifecycleScope.launch {
+            try {
+                val uri = withContext(Dispatchers.IO) {
+                    pruneSharedFiles()
+                    val directory = File(cacheDir, "transcript-share/" + UUID.randomUUID())
+                    check(directory.mkdirs())
+                    val file = File(directory, transcriptFileName(item.id,timed))
+                    file.writeText(text, Charsets.UTF_8)
+                    FileProvider.getUriForFile(this@MainActivity, packageName + ".files", file)
+                }
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    clipData = ClipData.newRawUri(getString(R.string.result), uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                startActivity(Intent.createChooser(send,getString(R.string.share)))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                Toast.makeText(this@MainActivity,R.string.share_error,Toast.LENGTH_SHORT).show()
+            } finally {
+                preparingShare = false
+            }
+        }
+    }
+
     private fun copy(text: String) {
-        val ok = runCatching { getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(getString(R.string.result),text)) }.isSuccess
+        val ok = text.length <= 400_000 && runCatching { getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(getString(R.string.result),text)) }.isSuccess
         if(!ok || android.os.Build.VERSION.SDK_INT < 33) Toast.makeText(this,if(ok) R.string.copied else R.string.copy_error,Toast.LENGTH_SHORT).show()
     }
 }

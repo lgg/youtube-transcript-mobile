@@ -10,9 +10,9 @@ Get a YouTube video's captions on Android and copy them as text, with or without
 
 1. Share a video from YouTube, or open the app using its Quick Settings tile, home screen widget or launcher icon.
 2. Paste or confirm the video link, then choose a provider.
-3. Get the transcript, read it in the app (including long transcripts), then copy the text or save it as a TXT file.
+3. Get the transcript, read it in the app (including long transcripts), then copy the text, share it as a TXT attachment, or save it to a file.
 
-History is saved locally. The app supports Android 10+, English and Russian, and light, dark or system appearance.
+History is saved locally and can be searched by title, video ID, provider or transcript text. The app supports Android 10+, English and Russian, and light, dark or system appearance.
 
 ## Providers
 
@@ -30,13 +30,15 @@ Signed stable APKs are published in [Releases](https://github.com/lgg/youtube-tr
 
 ## Development
 
-JDK 17, Android SDK 35 and the included Gradle wrapper are required.
+JDK 17–26, Android SDK 36, Build Tools 36.0.0 and Gradle 9.6.0 are required. The app still targets SDK 35 and runs on Android 10+.
 
 ```sh
 cd android
 ./gradlew --continue :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-On Windows use `gradlew.bat`. The [release workflow](docs/releases.md) is paused by default and supports only explicitly authorized runs on the designated self-hosted Windows runner. CI uses existing installed tools and cached dependencies; it does not install SDKs or bootstrap Gradle. See [contributing](CONTRIBUTING.md).
+On Windows use `gradlew.bat`. The [release workflow](docs/releases.md) is paused by default and supports only explicitly authorized runs on the designated self-hosted Windows runner. CI uses existing installed tools and cached dependencies by default; only the owner's explicit opt-in allows project dependency downloads. It never installs SDKs or bootstraps Gradle. See [contributing](CONTRIBUTING.md).
 
 Desktop companion: [Flow Launcher YouTube Transcript](https://github.com/lgg/Flow.Launcher.Plugin.YouTubeTranscript).
+
+Device test previews use a separate Android package and a prerelease tag; enable prereleases in Obtainium for the preview. Production signing is required for stable APKs.

@@ -12,82 +12,112 @@ function Invoke-Checked {
     if ($LASTEXITCODE -ne 0) { throw "$Executable failed (exit $LASTEXITCODE)" }
 }
 
+function Get-ConfiguredPaths {
+    param([string[]]$Names)
+    foreach ($name in $Names) {
+        foreach ($scope in @('Process','User','Machine')) {
+            $value = [Environment]::GetEnvironmentVariable($name,$scope)
+            if ($value) { [Environment]::ExpandEnvironmentVariables($value.Trim('"')) }
+        }
+    }
+}
+
+function Set-CiEnvironment {
+    param([string]$Name,[string]$Value)
+    Set-Item -Path "Env:$Name" -Value $Value
+    if ($env:GITHUB_ENV) { "$Name=$Value" >> $env:GITHUB_ENV }
+}
+
+function Protect-LocalPaths {
+    foreach ($name in @('USERPROFILE','USERNAME','COMPUTERNAME','RUNNER_TEMP','RUNNER_TOOL_CACHE','GITHUB_WORKSPACE','JAVA_HOME','ANDROID_HOME','ANDROID_SDK_ROOT','ANDROID_USER_HOME','GRADLE_HOME','GRADLE_USER_HOME','LOCALAPPDATA','APPDATA','TEMP','TMP')) {
+        $value = [Environment]::GetEnvironmentVariable($name)
+        if ($value -and $value.Length -ge 3) { Write-Output "::add-mask::$value" }
+    }
+}
+
 function Get-Sdk {
-    $sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { $env:ANDROID_SDK_ROOT }
-    if (-not $sdk -or -not (Test-Path $sdk)) { throw 'Set ANDROID_HOME or ANDROID_SDK_ROOT to the Android SDK.' }
-    return $sdk
+    $paths = @(Get-ConfiguredPaths @('ANDROID_HOME','ANDROID_SDK_ROOT'))
+    if ($env:LOCALAPPDATA) { $paths += (Join-Path $env:LOCALAPPDATA 'Android/Sdk') }
+    $paths += @('C:/Android/Sdk','D:/Android/Sdk')
+    $required = @('platforms/android-36/android.jar','build-tools/36.0.0/aapt.exe','build-tools/36.0.0/apksigner.bat','build-tools/36.0.0/zipalign.exe','licenses/android-sdk-license')
+    foreach ($path in ($paths | Select-Object -Unique)) {
+        if (-not (Test-Path -LiteralPath $path -PathType Container)) { continue }
+        $absent = @($required | Where-Object { -not (Test-Path -LiteralPath (Join-Path $path $_) -PathType Leaf) })
+        if ($absent.Count -eq 0) { return $path }
+    }
+    throw 'Existing Android SDK with platform 36, Build Tools 36.0.0 and accepted licenses not found; no installation attempted.'
+}
+
+function Get-ExistingJdk {
+    $paths = @(Get-ConfiguredPaths @('JAVA_HOME','JDK_HOME'))
+    $command = Get-Command java.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($command) { $paths += (Split-Path (Split-Path $command.Source -Parent) -Parent) }
+    if ($env:ProgramFiles) {
+        $paths += (Join-Path $env:ProgramFiles 'Android/Android Studio/jbr')
+        foreach ($directory in @('Java','Eclipse Adoptium','Microsoft','Amazon Corretto','BellSoft','Zulu')) {
+            $root = Join-Path $env:ProgramFiles $directory
+            if (Test-Path $root) { $paths += @(Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName) }
+        }
+    }
+    if ($env:LOCALAPPDATA) { $paths += (Join-Path $env:LOCALAPPDATA 'Programs/Android Studio/jbr') }
+    foreach ($path in ($paths | Select-Object -Unique)) {
+        $java = Join-Path $path 'bin/java.exe'
+        if (-not (Test-Path $java -PathType Leaf) -or -not (Test-Path (Join-Path $path 'bin/javac.exe') -PathType Leaf)) { continue }
+        $raw = (& $java -version 2>&1 | Out-String)
+        if ($LASTEXITCODE -ne 0) { continue }
+        $version = [regex]::Match($raw,'version "(\d+)(?:\.|")')
+        if ($version.Success -and [int]$version.Groups[1].Value -ge 17 -and [int]$version.Groups[1].Value -le 26) {
+            return @{ Path=$path; Major=[int]$version.Groups[1].Value }
+        }
+    }
+    throw 'No existing Gradle-compatible JDK 17–26 found (including Android Studio JBR). No installation attempted.'
 }
 
 function Get-ExistingGradle {
-    $requiredVersion = '8.11.1'
-    $gradleHome = if ($env:GRADLE_USER_HOME) { $env:GRADLE_USER_HOME } else { Join-Path $HOME '.gradle' }
-    $distributionRoot = Join-Path $gradleHome "wrapper/dists/gradle-$requiredVersion-bin"
-    $candidates = @()
-    if (Test-Path $distributionRoot) {
-        $candidates += @(Get-ChildItem -LiteralPath $distributionRoot -Directory | ForEach-Object {
-            Join-Path $_.FullName "gradle-$requiredVersion/bin/gradle.bat"
-        })
+    $wrapper = Get-Content android/gradle/wrapper/gradle-wrapper.properties -Raw
+    if ($wrapper -notmatch 'gradle-([0-9.]+)-(?:bin|all)\.zip') { throw 'Invalid Gradle wrapper version.' }
+    $requiredVersion = $Matches[1]
+    $homes = @(Get-ConfiguredPaths @('GRADLE_HOME'))
+    $homes += @("C:/Gradle/gradle-$requiredVersion","D:/Gradle/gradle-$requiredVersion")
+    $command = Get-Command gradle.bat -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($command) { $homes += (Split-Path (Split-Path $command.Source -Parent) -Parent) }
+    $caches = @(Get-ConfiguredPaths @('GRADLE_USER_HOME'))
+    if ($env:USERPROFILE) { $caches += (Join-Path $env:USERPROFILE '.gradle') }
+    foreach ($cache in ($caches | Select-Object -Unique)) {
+        foreach ($kind in @('bin','all')) {
+            $root = Join-Path $cache "wrapper/dists/gradle-$requiredVersion-$kind"
+            if (Test-Path $root) {
+                $homes += @(Get-ChildItem -LiteralPath $root -Directory | ForEach-Object { Join-Path $_.FullName "gradle-$requiredVersion" })
+            }
+        }
     }
-    if ($env:GRADLE_HOME) { $candidates += (Join-Path $env:GRADLE_HOME 'bin/gradle.bat') }
-    $pathGradle = Get-Command gradle.bat -CommandType Application -ErrorAction SilentlyContinue
-    if ($pathGradle) { $candidates += $pathGradle.Source }
-    foreach ($candidate in ($candidates | Select-Object -Unique)) {
-        if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) { continue }
-        $distribution = Split-Path -Parent (Split-Path -Parent $candidate)
-        if (Test-Path (Join-Path $distribution "lib/gradle-launcher-$requiredVersion.jar")) {
+    foreach ($gradleDirectory in ($homes | Select-Object -Unique)) {
+        $candidate = Join-Path $gradleDirectory 'bin/gradle.bat'
+        if ((Test-Path -LiteralPath $candidate -PathType Leaf) -and (Test-Path (Join-Path $gradleDirectory "lib/gradle-launcher-$requiredVersion.jar"))) {
             return $candidate
         }
     }
-    throw "Gradle $requiredVersion not found in the existing wrapper cache, GRADLE_HOME or PATH. No download attempted. Ask the owner to provision or locate it."
+    throw "Gradle $requiredVersion is not installed or cached; no download attempted."
 }
 
 function Confirm-Sdk {
     if (-not $IsWindows) { throw 'This workflow requires the designated Windows runner.' }
+    Protect-LocalPaths
     $missing = [System.Collections.Generic.List[string]]::new()
-    $sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { $env:ANDROID_SDK_ROOT }
-    if (-not $sdk -or -not (Test-Path $sdk)) {
-        $missing.Add('Android SDK: set ANDROID_HOME or ANDROID_SDK_ROOT to its existing directory.')
-    } else {
-        foreach ($component in @('platforms/android-35/android.jar','build-tools/35.0.0/aapt.exe','build-tools/35.0.0/apksigner.bat','build-tools/35.0.0/zipalign.exe')) {
-            if (-not (Test-Path (Join-Path $sdk $component))) { $missing.Add("Android SDK: $component") }
-        }
-        if (-not (Test-Path (Join-Path $sdk 'licenses/android-sdk-license'))) {
-            $missing.Add('Android SDK: existing accepted Android SDK license file.')
-        }
-    }
-    $java = $null
-    if ($env:JAVA_HOME) {
-        $java = Join-Path $env:JAVA_HOME 'bin/java.exe'
-    } else {
-        $command = Get-Command java.exe -CommandType Application -ErrorAction SilentlyContinue
-        if ($command) { $java = $command.Source }
-    }
-    if (-not $java -or -not (Test-Path -LiteralPath $java)) {
-        $missing.Add('JDK 17: set JAVA_HOME or put the existing java.exe on PATH.')
-    } else {
-        $javaVersion = & $java -version 2>&1
-        if ($LASTEXITCODE -ne 0 -or ($javaVersion -join " ") -notmatch 'version "17[."]') {
-            $missing.Add("JDK 17: detected $($javaVersion -join ' ')")
-        }
-        $javac = Join-Path (Split-Path -Parent $java) 'javac.exe'
-        if (-not (Test-Path $javac)) { $missing.Add('JDK 17: javac.exe not found alongside java.exe.') }
-    }
-    if (-not (Get-Command git.exe -CommandType Application -ErrorAction SilentlyContinue)) {
-        $missing.Add('Git: git.exe not found on PATH.')
-    }
+    try { $sdk = Get-Sdk } catch { $missing.Add($_.Exception.Message) }
+    try { $jdk = Get-ExistingJdk } catch { $missing.Add($_.Exception.Message) }
     try { $gradle = Get-ExistingGradle } catch { $missing.Add($_.Exception.Message) }
-    if ($missing.Count) {
-        throw ("Existing Windows environment is incomplete; nothing was installed:" + [Environment]::NewLine + ($missing -join [Environment]::NewLine))
-    }
-    $env:JAVA_HOME = Split-Path -Parent (Split-Path -Parent $java)
-    $env:ANDROID_HOME = $sdk
-    if ($env:GITHUB_ENV) {
-        "JAVA_HOME=$env:JAVA_HOME" >> $env:GITHUB_ENV
-        "ANDROID_HOME=$sdk" >> $env:GITHUB_ENV
-    }
-    Write-Host "Existing JDK: $env:JAVA_HOME"
-    Write-Host "Existing SDK: $sdk"
-    Write-Host "Existing Gradle: $gradle"
+    if (-not (Get-Command git.exe -CommandType Application -ErrorAction SilentlyContinue)) { $missing.Add('Git unavailable on PATH.') }
+    if ($missing.Count) { throw ("Existing Windows environment is incomplete; nothing was installed:" + [Environment]::NewLine + ($missing -join [Environment]::NewLine)) }
+    Set-CiEnvironment JAVA_HOME $jdk.Path
+    Set-CiEnvironment ANDROID_HOME $sdk
+    Set-CiEnvironment ANDROID_SDK_ROOT $sdk
+    Set-CiEnvironment GRADLE_HOME (Split-Path (Split-Path $gradle -Parent) -Parent)
+    if (-not $env:GRADLE_USER_HOME -and $env:USERPROFILE) { Set-CiEnvironment GRADLE_USER_HOME (Join-Path $env:USERPROFILE '.gradle') }
+    Protect-LocalPaths
+    Write-Host "Existing JDK major: $($jdk.Major)"
+    Write-Host 'Existing Android SDK platform 36 and Build Tools 36.0.0 found.'
+    Write-Host "Existing Gradle: $(Split-Path $env:GRADLE_HOME -Leaf)"
     Write-Host "PowerShell: $($PSVersionTable.PSVersion)"
     Write-Host "GitHub CLI available: $([bool](Get-Command gh.exe -CommandType Application -ErrorAction SilentlyContinue))"
     Invoke-Checked $gradle @('--offline','--version')
@@ -107,10 +137,14 @@ function Get-KeyPath {
 
 function Invoke-Gradle {
     param([string[]]$Tasks)
+    $gradle = Get-ExistingGradle
+    Protect-LocalPaths
+    $arguments = @('--no-daemon','--continue','--console=plain','--no-scan','-Pandroid.builder.sdkDownload=false','-Porg.gradle.java.installations.auto-download=false')
+    if ($env:ANDROID_DEPENDENCY_DOWNLOADS_ALLOWED -ne 'true') { $arguments += '--offline' }
+    else { Write-Host 'Owner explicitly allowed project Maven dependency resolution. No system SDK/JDK/Gradle installation.' }
     Push-Location android
     try {
-        $gradle = Get-ExistingGradle
-        Invoke-Checked $gradle (@('--offline','--no-daemon','--continue','-Pandroid.builder.sdkDownload=false','-Porg.gradle.java.installations.auto-download=false') + $Tasks)
+        Invoke-Checked $gradle ($arguments + $Tasks)
     } finally { Pop-Location }
 }
 
@@ -158,14 +192,24 @@ switch ($Operation) {
             throw 'GitHub CLI gh.exe is required for release. No installation attempted.'
         }
         if ($env:GITHUB_REF -ne 'refs/heads/master') { throw 'Stable releases must use master.' }
-        if (-not $env:KEYSTORE_B64 -or -not $env:ANDROID_KEYSTORE_PASSWORD -or -not $env:ANDROID_KEY_ALIAS -or -not $env:ANDROID_KEY_PASSWORD) {
-            throw 'Configure all four release signing secrets before publishing.'
-        }
         $version = Get-Version
+        $count = @(@($env:KEYSTORE_B64,$env:ANDROID_KEYSTORE_PASSWORD,$env:ANDROID_KEY_ALIAS,$env:ANDROID_KEY_PASSWORD) | Where-Object { $_ }).Count
+        if ($count -eq 0 -and $env:ANDROID_ALLOW_DEVICE_PREVIEW -eq 'true') {
+            # A preview has its own application ID and cannot replace a production-signed app.
+            Set-CiEnvironment ANDROID_DEVICE_PREVIEW 'true'
+            $version.Tag += '-preview'
+        } elseif ($count -ne 4) {
+            throw 'Configure all four production signing secrets; partial credentials are never ignored.'
+        }
         $tags = & gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" --paginate --jq '.[].tag_name'
         if ($LASTEXITCODE -ne 0) { throw 'Could not list releases' }
         if ($version.Tag -in $tags) { throw 'Release already exists; increment version and code.' }
+        if ($env:ANDROID_DEVICE_PREVIEW -eq 'true') {
+            Write-Host 'Publishing an explicitly authorized test preview, not a production release.'
+            break
+        }
         $key = Get-KeyPath
+        Write-Output "::add-mask::$key"
         if (Test-Path $key) { throw 'Signing file already exists.' }
         $bytes = [Convert]::FromBase64String($env:KEYSTORE_B64)
         $stream = [IO.File]::Open($key, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
@@ -179,36 +223,54 @@ switch ($Operation) {
         "ANDROID_KEYSTORE=$key" >> $env:GITHUB_ENV
     }
     'release' {
-        if (-not $env:ANDROID_KEYSTORE -or -not (Test-Path $env:ANDROID_KEYSTORE)) { throw 'Signing file missing' }
-        if (Test-VerifiedSource) { Invoke-Gradle @(':app:assembleRelease') }
+        $preview = $env:ANDROID_DEVICE_PREVIEW -eq 'true'
+        if (-not $preview -and (-not $env:ANDROID_KEYSTORE -or -not (Test-Path $env:ANDROID_KEYSTORE))) { throw 'Signing file missing' }
+        if ($preview) { $task = ':app:assembleDebug' } else { $task = ':app:assembleRelease' }
+        if (Test-VerifiedSource) { Invoke-Gradle @($task) }
         else {
+            if ($env:GITHUB_EVENT_NAME -eq 'pull_request') { throw 'Automatic publication requires successful verification of the exact source tree.' }
             Write-Host 'No successful verification for this source tree; running complete checks.'
-            Invoke-Gradle @(':app:testDebugUnitTest',':app:lintDebug',':app:assembleRelease')
+            Invoke-Gradle @(':app:testDebugUnitTest',':app:lintDebug',$task)
         }
     }
     'publish' {
-        if ($env:GITHUB_REF -ne 'refs/heads/master') { throw 'Stable releases must use master.' }
+        if ($env:GITHUB_REF -ne 'refs/heads/master') { throw 'Releases must use master.' }
         $version = Get-Version
+        $preview = $env:ANDROID_DEVICE_PREVIEW -eq 'true'
+        $package = 'io.github.lgg.youtubetranscript'
         $apk = 'android/app/build/outputs/apk/release/app-release.apk'
-        $tools = Join-Path (Get-Sdk) 'build-tools/35.0.0'
-        $signer = Join-Path $tools $(if ($IsWindows) { 'apksigner.bat' } else { 'apksigner' })
-        $aapt = Join-Path $tools $(if ($IsWindows) { 'aapt.exe' } else { 'aapt' })
+        if ($preview) {
+            $package += '.preview'
+            $version.Name += '-preview'
+            $version.Tag += '-preview'
+            $apk = 'android/app/build/outputs/apk/debug/app-debug.apk'
+        }
+        $tools = Join-Path (Get-Sdk) 'build-tools/36.0.0'
+        $signer = Join-Path $tools 'apksigner.bat'
+        $aapt = Join-Path $tools 'aapt.exe'
         Invoke-Checked $signer @('verify','--verbose','--print-certs',$apk)
         $badging = & $aapt dump badging $apk
-        if ($LASTEXITCODE -ne 0 -or -not (($badging -join " ") -like "*name='io.github.lgg.youtubetranscript' versionCode='$($version.Code)' versionName='$($version.Name)'*")) {
+        if ($LASTEXITCODE -ne 0 -or -not (($badging -join " ") -like "*name='$package' versionCode='$($version.Code)' versionName='$($version.Name)'*")) {
             throw 'APK identity or version mismatch.'
         }
         New-Item -ItemType Directory -Force dist | Out-Null
         $name = "YouTubeTranscript-Android-$($version.Name).apk"
-        Copy-Item $apk "dist/$name"
+        Copy-Item $apk "dist/$name" -Force
         $hash = (Get-FileHash "dist/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
         "$hash  $name" | Set-Content -Encoding ascii "dist/$name.sha256"
         $notes = "Android $($version.Name). See CHANGELOG.md."
-        Invoke-Checked gh @('release','create',$version.Tag,'--repo',$env:GITHUB_REPOSITORY,'--target',$env:GITHUB_SHA,'--title',"Android $($version.Name)",'--notes',$notes,'--latest',"dist/$name","dist/$name.sha256")
-        $published = & gh release view $version.Tag --repo $env:GITHUB_REPOSITORY --json tagName,isDraft,isPrerelease,assets
+        $releaseFlag = '--latest'
+        if ($preview) {
+            $notes = 'Device testing preview. Separate application ID and debug signature; installs alongside a future production release. Enable prereleases in Obtainium. See CHANGELOG.md.'
+            $releaseFlag = '--prerelease'
+        }
+        $source = (& git rev-parse HEAD).Trim()
+        if ($LASTEXITCODE -ne 0 -or $source -notmatch '^[0-9a-f]{40}$') { throw 'Cannot identify release source.' }
+        Invoke-Checked gh @('release','create',$version.Tag,'--repo',$env:GITHUB_REPOSITORY,'--target',$source,'--title',"Android $($version.Name)",'--notes',$notes,$releaseFlag,"dist/$name","dist/$name.sha256")
+        $published = & gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/$($version.Tag)"
         if ($LASTEXITCODE -ne 0) { throw 'Could not verify the published release.' }
         $release = $published | ConvertFrom-Json
-        if ($release.tagName -ne $version.Tag -or $release.isDraft -or $release.isPrerelease) { throw 'Published release metadata mismatch.' }
+        if ($release.tag_name -ne $version.Tag -or $release.draft -or ([bool]$release.prerelease -ne $preview)) { throw 'Published release metadata mismatch.' }
         foreach ($asset in @($name,"$name.sha256")) {
             $local = Get-Item "dist/$asset"
             $remote = @($release.assets | Where-Object { $_.name -eq $asset -and $_.state -eq 'uploaded' -and $_.size -eq $local.Length })
