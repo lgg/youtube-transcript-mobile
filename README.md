@@ -1,51 +1,42 @@
-<div align="center">
-  <img src="docs/logo.svg" width="88" alt="YouTube Transcript icon">
-  <h1>YouTube Transcript Mobile</h1>
-  <p>Turn a YouTube video into text — in a few taps.</p>
-  <a href="https://github.com/lgg/youtube-transcript-mobile/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/lgg/youtube-transcript-mobile"></a>
-  <img alt="Android 10+" src="https://img.shields.io/badge/Android-10%2B-3DDC84">
-  <img alt="Languages" src="https://img.shields.io/badge/languages-EN%20%2F%20RU-245A9A">
-  <p><a href="https://github.com/lgg/youtube-transcript-mobile/releases/latest">Download for Android</a> · <a href="docs/README.ru.md">Русский</a></p>
-</div>
+<img src="docs/logo.svg" width="64" alt="YouTube Transcript Mobile">
 
-## Android
+# YouTube Transcript Mobile
 
-- Share a YouTube link directly to the app, open the Quick Settings tile, or use the home screen widget or launcher icon.
-- Paste a video link or ID, select a provider, and retrieve captions.
-- Copy plain text or timestamped text when the provider supplies valid timestamps.
-- Reuse local history, refresh captions, or delete saved items.
-- Choose light, dark or system appearance; English and Russian are included.
+Get a YouTube video's captions on Android and copy them as text, with or without timestamps.
 
-No project-operated backend, account, analytics, overlay, background clipboard polling, or audio model is required. Existing captions are retrieved from the chosen provider. Videos without captions may not work.
+[Releases](https://github.com/lgg/youtube-transcript-mobile/releases) · [Русский](docs/README.ru.md)
 
-## Install / update
+## How it works
 
-Download the signed APK from [Releases](https://github.com/lgg/youtube-transcript-mobile/releases) and allow installation from that source if prompted. In Obtainium, add `https://github.com/lgg/youtube-transcript-mobile` and select the Android APK. The application ID is `io.github.lgg.youtubetranscript`. Releases are regular stable Android releases; iOS is planned, not shipped.
+1. Share a video from YouTube, or open the app using its Quick Settings tile, home screen widget or launcher icon.
+2. Paste or confirm the video link, then choose a provider.
+3. Get the transcript, read it in the app and copy the full text.
+
+History is saved locally. The app supports Android 10+, English and Russian, and light, dark or system appearance.
 
 ## Providers
 
-| Provider | Requirements |
+| Service | Access |
 | --- | --- |
-| TubeTranscript.com | Experimental web endpoint, no key; may stop working |
+| TubeTranscript.com | Experimental, no key |
 | YouTube Transcript AI | Personal API key |
-| YTTranscript.ai | Personal API key, API-enabled plan |
+| YTTranscript.ai | Personal API key and API-enabled plan |
 
-Select and configure providers in Settings. There is no automatic fallback or hidden key. See [provider contracts](docs/providers.md).
+The app uses existing captions through the selected service. There is no project-operated server, audio extraction, local model, overlay or automatic provider fallback. Caption availability and provider terms may vary. [Provider contracts](docs/providers.md) · [Privacy](docs/privacy.md).
+
+## Installation
+
+The first stable signed APK is pending release. Once published, download it from [Releases](https://github.com/lgg/youtube-transcript-mobile/releases) or add this repository to Obtainium. Application ID: `io.github.lgg.youtubetranscript`.
 
 ## Development
 
-```text
-android/   Kotlin, Jetpack Compose, Android resources, tests
-docs/      shared documentation and contracts
-.github/   Android release workflow
-```
-
-JDK 17 and Android SDK 35 are required. From `android/`:
+JDK 17, Android SDK 35 and the included Gradle wrapper are required.
 
 ```sh
-./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+cd android
+./gradlew --continue :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-On Windows use `gradlew.bat`. The wrapper pins Gradle 8.11.1. See [contributing](CONTRIBUTING.md), [release setup](docs/releases.md) and [privacy](docs/privacy.md).
+On Windows use `gradlew.bat`. The [release workflow](docs/releases.md) is manual to avoid spending CI minutes during development. See [contributing](CONTRIBUTING.md).
 
-The desktop companion is [Flow Launcher YouTube Transcript](https://github.com/lgg/Flow.Launcher.Plugin.YouTubeTranscript).
+Desktop companion: [Flow Launcher YouTube Transcript](https://github.com/lgg/Flow.Launcher.Plugin.YouTubeTranscript).

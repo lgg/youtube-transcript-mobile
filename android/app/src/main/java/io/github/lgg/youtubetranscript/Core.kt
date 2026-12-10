@@ -36,13 +36,27 @@ object Video {
         }
         return null
     }
-    fun url(id: String) = "https://www.youtube.com/watch?v=$id"
+    fun url(id: String): String {
+        require(idPattern.matches(id))
+        return "https://www.youtube.com/watch?v=$id"
+    }
 }
 
 object Formats {
     private val paragraph = Regex("^\\[\\d+:\\d{2}(?::\\d{2})?\\][ \\t]+(?=\\S)")
     private fun bad(): Nothing = throw TranscriptException(Failure.RESPONSE)
     private fun checkText(value: String): String = value.takeIf { it.isNotBlank() && it.length <= 1_000_000 } ?: bad()
+    private fun append(output: StringBuilder, value: String, separator: String) {
+        if (output.length.toLong() + value.length + (if (output.isEmpty()) 0 else separator.length) > 1_000_000) bad()
+        if (output.isNotEmpty()) output.append(separator)
+        output.append(value)
+    }
+    private fun markdownSeconds(line: String): Double? {
+        val fields = line.substringBefore(']').removePrefix("[").split(':').map { it.toLongOrNull() ?: return null }
+        if (fields.size !in 2..3 || fields.last() !in 0..59 || (fields.size == 3 && fields[1] !in 0..59)) return null
+        val seconds = fields.fold(0.0) { total, part -> total * 60 + part }
+        return seconds.takeIf(::validTime)
+    }
     private fun validTime(s: Double) = s.isFinite() && s >= 0 && s <= 315360000
     private fun stamp(s: Double): String {
         val ms = Math.round(s * 1000)
@@ -57,23 +71,36 @@ object Formats {
                     val first = lines.indexOfFirst { paragraph.containsMatchIn(it) }
                     if(first < 0) bad()
                     val captions = lines.drop(first)
-                    Transcript(id, provider, lines.first().substringAfter(":").trim(), checkText(captions.joinToString("\n") { it.replaceFirst(paragraph,"") }.trim()), checkText(captions.joinToString("\n").trim()))
+                    var previous = -1.0
+                    var hasTimes = true
+                    val plain = StringBuilder()
+                    val timed = StringBuilder()
+                    for (line in captions) {
+                        if (paragraph.containsMatchIn(line)) {
+                            val start = markdownSeconds(line)
+                            if (start == null || start < previous) hasTimes = false
+                            else previous = start
+                        }
+                        append(plain, line.replaceFirst(paragraph, ""), "\n")
+                        append(timed, line, "\n")
+                    }
+                    Transcript(id, provider, lines.first().substringAfter(":").trim().take(500), checkText(plain.toString().trim()), if (hasTimes) checkText(timed.toString().trim()) else null)
                 }
                 Provider.TUBE -> {
                     val root = JSONObject(body)
                     if(root.optString("status") != "READY" || (!root.isNull("videoID") && ((root.opt("videoID") as? String)?.let { it.isNotEmpty() && it != id } != false))) bad()
                     val segments = root.getJSONObject("data").getJSONArray("transcripts")
                     var previous = -1.0
-                    val plain = mutableListOf<String>(); val timed = mutableListOf<String>()
+                    val plain = StringBuilder(); val timed = StringBuilder()
                     for(i in 0 until segments.length()) {
                         val seg = segments.getJSONObject(i)
                         val start = seg.getDouble("s"); val end = seg.getDouble("e")
                         if(!validTime(start) || !validTime(end) || start < previous || end < start) bad()
                         previous = start
                         val value = (seg.get("t") as? String ?: bad()).trim()
-                        if(value.isNotEmpty()) { plain += value; timed += stamp(start)+" "+value }
+                        if(value.isNotEmpty()) { append(plain,value," "); append(timed,stamp(start)+" "+value,"\n") }
                     }
-                    Transcript(id,provider,root.optString("title",""),checkText(plain.joinToString(" ")),checkText(timed.joinToString("\n")))
+                    Transcript(id,provider,(root.opt("title") as? String).orEmpty().take(500),checkText(plain.toString()),checkText(timed.toString()))
                 }
                 Provider.YT -> {
                     val root = JSONObject(body)
@@ -82,18 +109,18 @@ object Formats {
                     val matches = (0 until data.length()).map { data.getJSONObject(it) }.filter { it.optString("videoId") == id }
                     val entry = matches.singleOrNull() ?: bad()
                     val segments = entry.getJSONArray("transcript")
-                    val plain = mutableListOf<String>(); val timed = mutableListOf<String>()
+                    val plain = StringBuilder(); val timed = StringBuilder()
                     var previous = -1.0; var hasTimes = true
                     for(i in 0 until segments.length()) {
                         val seg = segments.getJSONObject(i)
                         val value = (seg.get("text") as? String ?: bad()).trim()
                         if(value.isEmpty()) continue
-                        plain += value
+                        append(plain,value,"\n")
                         val offset = (seg.opt("offset") as? Number)?.toDouble()
                         if(offset == null || !validTime(offset) || offset < previous) hasTimes = false
-                        else { previous = offset; timed += stamp(offset)+" "+value }
+                        else if(hasTimes) { previous = offset; append(timed,stamp(offset)+" "+value,"\n") }
                     }
-                    Transcript(id,provider,entry.optString("title",""),checkText(plain.joinToString("\n")),if(hasTimes) checkText(timed.joinToString("\n")) else null)
+                    Transcript(id,provider,(entry.opt("title") as? String).orEmpty().take(500),checkText(plain.toString()),if(hasTimes) checkText(timed.toString()) else null)
                 }
             }
         } catch(e: TranscriptException) { throw e } catch(e: Exception) { bad() }

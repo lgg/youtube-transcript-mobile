@@ -25,7 +25,14 @@ class TranscriptModel(app: Application): AndroidViewModel(app) {
     var ready by mutableStateOf(false); private set
     var entryVersion by mutableIntStateOf(0); private set
     fun newEntry() { entryVersion++ }
-    init { viewModelScope.launch { history = withContext(Dispatchers.IO) { storage.history() }; ready = true } }
+    init {
+        viewModelScope.launch {
+            val loaded = withContext(Dispatchers.IO) { storage.history() }
+            history = boundedHistory(loaded.getOrDefault(emptyList()))
+            historyError = loaded.isFailure
+            ready = true
+        }
+    }
     private fun persistHistory() {
         val snapshot = history
         viewModelScope.launch {
@@ -34,7 +41,7 @@ class TranscriptModel(app: Application): AndroidViewModel(app) {
     }
     fun setInputValue(value: String) {
         if(value == input) return
-        cancel(); input = value.take(32768); result = null; failure = null; historyError = false
+        cancel(); input = value.take(32768); result = null; failure = null
     }
     fun selectProvider(value: Provider) {
         if(provider == value) return
@@ -50,7 +57,7 @@ class TranscriptModel(app: Application): AndroidViewModel(app) {
         if(busy || !ready) return
         val id = Video.parse(input) ?: run { failure = Failure.INVALID; return }
         val selected = provider
-        failure = null; historyError = false
+        failure = null
         if(!refresh) history.firstOrNull { it.id == id && it.provider == selected }?.let { result = it; return }
         busy = true; result = null
         job = viewModelScope.launch {
@@ -58,7 +65,7 @@ class TranscriptModel(app: Application): AndroidViewModel(app) {
                 val key = withContext(Dispatchers.IO) { storage.key(selected) }
                 val item = client.get(selected,id,key)
                 result = item
-                history = (listOf(item) + history.filterNot { it.id == id && it.provider == selected }).take(50)
+                history = boundedHistory(listOf(item) + history.filterNot { it.id == id && it.provider == selected })
                 persistHistory()
             } catch(e: CancellationException) { throw e }
             catch(e: TranscriptException) { failure = e.reason }
@@ -67,7 +74,10 @@ class TranscriptModel(app: Application): AndroidViewModel(app) {
         }
     }
     fun delete(item: Transcript? = null) {
+        if (!ready) return
+        if (item == null) cancel()
         history = if(item == null) emptyList() else history.filterNot { it.id == item.id && it.provider == item.provider }
+        if (item == null || (result?.id == item.id && result?.provider == item.provider)) result = null
         persistHistory()
     }
 }

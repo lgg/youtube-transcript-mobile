@@ -1,8 +1,11 @@
 # Changelog
 
-## Android 1.0.0
+## Android 1.0.0 (unreleased)
 
 - Initial native Android app, share target, Quick Settings tile and home screen widget.
 - Three hosted caption providers with personal API keys where required.
 - Plain and timestamped copying, local history, caching, refresh and deletion.
 - Material 3 light/dark/system appearance and English/Russian resources.
+- Explicit history and settings navigation, consistent theme colors and system-bar contrast.
+- Strict response encoding, bounded parsing and matching in-memory/persisted history.
+- Manual release workflow with an optional dedicated Windows runner and signing verification.

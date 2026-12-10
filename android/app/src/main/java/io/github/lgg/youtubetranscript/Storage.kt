@@ -31,6 +31,7 @@ class Storage(context: Context) {
             generateKey()
         }
     }
+    @Synchronized
     fun key(provider: Provider): String = runCatching {
         val value = prefs.getString("key_"+provider.name,null) ?: return ""
         val fields = value.split(':')
@@ -38,6 +39,7 @@ class Storage(context: Context) {
         cipher.init(Cipher.DECRYPT_MODE,secret(),GCMParameterSpec(128,Base64.decode(fields[0],Base64.NO_WRAP)))
         String(cipher.doFinal(Base64.decode(fields[1],Base64.NO_WRAP)),Charsets.UTF_8)
     }.getOrDefault("")
+    @Synchronized
     fun saveKey(provider: Provider,value: String): Boolean = runCatching {
         if(value.isBlank()) return prefs.edit().remove("key_"+provider.name).commit()
         require(value.length <= 4096 && value.all { !it.isWhitespace() && it.code in 33..126 })
@@ -46,20 +48,25 @@ class Storage(context: Context) {
         val encoded = Base64.encodeToString(cipher.iv,Base64.NO_WRAP)+":"+Base64.encodeToString(cipher.doFinal(value.toByteArray()),Base64.NO_WRAP)
         prefs.edit().putString("key_"+provider.name,encoded).commit()
     }.getOrDefault(false)
-    fun history(): List<Transcript> = runCatching {
+    fun history(): Result<List<Transcript>> = runCatching {
         val array = JSONArray(records.getString("items","[]"))
         (0 until array.length()).map { array.getJSONObject(it) }.map {
             Transcript(it.getString("id"),Provider.valueOf(it.getString("provider")),it.getString("title"),it.getString("plain"),if(it.isNull("timed")) null else it.getString("timed"),it.getLong("created"))
         }
-    }.getOrDefault(emptyList())
-    fun saveHistory(items: List<Transcript>): Boolean {
+    }
+    fun saveHistory(items: List<Transcript>): Boolean = runCatching {
         val array = JSONArray()
-        var chars = 0L
-        for(item in items.take(50)) {
-            chars += item.plain.length + (item.timed?.length ?: 0) + item.title.length
-            if(chars > 4_000_000) break
+        for(item in boundedHistory(items)) {
             array.put(JSONObject().put("id",item.id).put("provider",item.provider.name).put("title",item.title).put("plain",item.plain).put("timed",item.timed ?: JSONObject.NULL).put("created",item.created))
         }
-        return records.edit().putString("items",array.toString()).commit()
+        records.edit().putString("items",array.toString()).commit()
+    }.getOrDefault(false)
+}
+
+internal fun boundedHistory(items: List<Transcript>): List<Transcript> {
+    var chars = 0L
+    return items.take(50).takeWhile {
+        chars += it.plain.length.toLong() + (it.timed?.length ?: 0) + it.title.length
+        chars <= 4_000_000
     }
 }

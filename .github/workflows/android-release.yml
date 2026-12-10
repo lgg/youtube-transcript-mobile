@@ -1,85 +1,121 @@
-name: Android — test, build and release
+name: Android
 on:
   workflow_dispatch:
-  push:
-    branches: [master]
-    paths:
-      - 'android/**'
-      - '.github/workflows/android-release.yml'
+    inputs:
+      operation:
+        description: Build verification or stable signed release
+        type: choice
+        options: [verify, release]
+        default: verify
+      runner:
+        description: Hosted Linux or dedicated trusted Windows runner
+        type: choice
+        options: [hosted, windows]
+        default: hosted
 permissions:
   contents: read
 concurrency:
-  group: android-release-${{ github.ref }}
+  group: android-${{ github.ref }}
   cancel-in-progress: false
 jobs:
-  release:
-    if: github.ref == 'refs/heads/master'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+  build:
+    if: github.ref == 'refs/heads/master' || (inputs.operation == 'verify' && inputs.runner == 'hosted')
+    runs-on: ${{ fromJSON(inputs.runner == 'windows' && '["self-hosted","Windows","X64","youtube-transcript-android"]' || '["ubuntu-latest"]') }}
+    timeout-minutes: 45
     permissions:
       contents: write
+    defaults:
+      run:
+        shell: pwsh
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v4
+      - name: Set up Java on hosted runner
+        if: inputs.runner == 'hosted'
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
-      - name: Set up Android command-line tools
+      - name: Set up Gradle on hosted runner
+        if: inputs.runner == 'hosted'
+        uses: gradle/actions/setup-gradle@v4
+      - name: Install Android SDK on hosted runner
+        if: inputs.runner == 'hosted'
         uses: android-actions/setup-android@v3
         with:
-          cmdline-tools-version: '11076708'
-      - name: Install Android SDK
-        run: sdkmanager --install 'platforms;android-35' 'build-tools;35.0.0'
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - name: Check SDK and Java
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { $env:ANDROID_SDK_ROOT }
+          if (-not $sdk -or -not (Test-Path (Join-Path $sdk 'platforms/android-35/android.jar')) -or -not (Test-Path (Join-Path $sdk 'build-tools/35.0.0'))) {
+            throw 'Android SDK 35 and build-tools 35.0.0 are required.'
+          }
+          "ANDROID_HOME=$sdk" >> $env:GITHUB_ENV
+          & java -version
+          if ($LASTEXITCODE -ne 0) { throw 'Java unavailable' }
       - name: Prepare release signing
+        if: inputs.operation == 'release'
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
-          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          STORE_PASSWORD: ${{ inputs.operation == 'release' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          KEY_ALIAS: ${{ inputs.operation == 'release' && secrets.ANDROID_KEY_ALIAS || '' }}
+          KEY_PASSWORD: ${{ inputs.operation == 'release' && secrets.ANDROID_KEY_PASSWORD || '' }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
-          if [[ -z "$KEYSTORE_B64" || -z "$STORE_PASSWORD" || -z "$KEY_ALIAS" || -z "$KEY_PASSWORD" ]]; then
-            echo "::warning::Release signing secrets are missing. Compile and tests will run; publication will be blocked."
-            exit 0
-          fi
-          umask 077
-          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/release.jks"
-          echo "ANDROID_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
-      - name: Test, lint, assemble
+          $ErrorActionPreference = 'Stop'
+          if (-not $env:KEYSTORE_B64 -or -not $env:STORE_PASSWORD -or -not $env:KEY_ALIAS -or -not $env:KEY_PASSWORD) { throw 'Configure all four release signing secrets first.' }
+          $version = ((Get-Content android/gradle.properties | Where-Object { $_ -match '^appVersion=' }) -split '=',2)[1]
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid release version' }
+          $tag = "android-v$version"
+          $releases = & gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" --paginate --jq '.[].tag_name'
+          if ($LASTEXITCODE -ne 0) { throw 'Could not list releases' }
+          if ($tag -in $releases) { throw 'Release already exists; increment version and code.' }
+          $key = Join-Path $env:RUNNER_TEMP ("youtube-transcript-" + $env:GITHUB_RUN_ID + ".jks")
+          [IO.File]::WriteAllBytes($key, [Convert]::FromBase64String($env:KEYSTORE_B64))
+          if (-not $IsWindows) { & chmod 600 $key; if ($LASTEXITCODE -ne 0) { throw 'Cannot restrict key file' } }
+          "ANDROID_KEYSTORE=$key" >> $env:GITHUB_ENV
+      - name: Test, lint and assemble
         working-directory: android
         env:
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
+          ANDROID_KEYSTORE_PASSWORD: ${{ inputs.operation == 'release' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          ANDROID_KEY_ALIAS: ${{ inputs.operation == 'release' && secrets.ANDROID_KEY_ALIAS || '' }}
+          ANDROID_KEY_PASSWORD: ${{ inputs.operation == 'release' && secrets.ANDROID_KEY_PASSWORD || '' }}
+          OPERATION: ${{ inputs.operation }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $gradle = if ($IsWindows) { './gradlew.bat' } else { './gradlew' }
+          $assemble = if ($env:OPERATION -eq 'release') { ':app:assembleRelease' } else { ':app:assembleDebug' }
+          & $gradle --no-daemon --continue :app:testDebugUnitTest :app:lintDebug $assemble
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify and publish stable APK
+        if: inputs.operation == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
-          if [[ -z "${ANDROID_KEYSTORE:-}" ]]; then
-            echo "::error::Set the four release signing secrets documented in docs/releases.md. Unsigned APK will not be published."
-            exit 1
-          fi
-          version=$(sed -n 's/^appVersion=//p' android/gradle.properties)
-          code=$(sed -n 's/^appVersionCode=//p' android/gradle.properties)
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$code" =~ ^[1-9][0-9]*$ ]]
-          tag="android-v$version"
-          apk=android/app/build/outputs/apk/release/app-release.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | head -n 1 > "$RUNNER_TEMP/apk-info" || true
-          grep -F "name='io.github.lgg.youtubetranscript' versionCode='$code' versionName='$version'" "$RUNNER_TEMP/apk-info"
-          mkdir -p dist
-          cp "$apk" dist/YouTubeTranscript-Android.apk
-          (cd dist && sha256sum YouTubeTranscript-Android.apk > YouTubeTranscript-Android.apk.sha256)
-          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "::error::Release already exists. Increment appVersion and appVersionCode; existing assets are immutable."
-            exit 1
-          fi
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Android $version" --notes "Android stable release $version. See CHANGELOG.md." --latest dist/YouTubeTranscript-Android.apk dist/YouTubeTranscript-Android.apk.sha256
+          $ErrorActionPreference = 'Stop'
+          $version = ((Get-Content android/gradle.properties | Where-Object { $_ -match '^appVersion=' }) -split '=',2)[1]
+          $code = ((Get-Content android/gradle.properties | Where-Object { $_ -match '^appVersionCode=' }) -split '=',2)[1]
+          if ($version -notmatch '^\d+\.\d+\.\d+$' -or $code -notmatch '^[1-9]\d*$') { throw 'Invalid version' }
+          $tag = "android-v$version"
+          $apk = 'android/app/build/outputs/apk/release/app-release.apk'
+          $tools = Join-Path $env:ANDROID_HOME 'build-tools/35.0.0'
+          $signer = Join-Path $tools $(if ($IsWindows) { 'apksigner.bat' } else { 'apksigner' })
+          $aapt = Join-Path $tools $(if ($IsWindows) { 'aapt.exe' } else { 'aapt' })
+          & $signer verify --verbose --print-certs $apk
+          if ($LASTEXITCODE -ne 0) { throw 'APK signature verification failed' }
+          $badging = & $aapt dump badging $apk
+          if ($LASTEXITCODE -ne 0 -or -not (($badging -join " ") -like "*name='io.github.lgg.youtubetranscript' versionCode='$code' versionName='$version'*")) { throw 'APK identity or version mismatch' }
+          New-Item -ItemType Directory -Force dist | Out-Null
+          $name = "YouTubeTranscript-Android-$version.apk"
+          Copy-Item $apk "dist/$name"
+          $hash = (Get-FileHash "dist/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $name" | Set-Content -Encoding ascii "dist/$name.sha256"
+          & gh release create $tag --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "Android $version" --notes "Android stable release $version. See CHANGELOG.md." --latest "dist/$name" "dist/$name.sha256"
+          if ($LASTEXITCODE -ne 0) { throw 'Release publication failed' }
       - name: Remove signing file
-        if: always()
-        run: rm -f "$RUNNER_TEMP/release.jks"
+        if: always() && inputs.operation == 'release'
+        run: |
+          $key = Join-Path $env:RUNNER_TEMP ("youtube-transcript-" + $env:GITHUB_RUN_ID + ".jks")
+          if (Test-Path $key) { Remove-Item -Force $key }

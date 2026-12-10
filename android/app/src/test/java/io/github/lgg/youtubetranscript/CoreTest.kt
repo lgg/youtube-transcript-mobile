@@ -34,4 +34,26 @@ class CoreTest {
         assertEquals("Bearer personal",c.request(Provider.AI,id,"personal").header("Authorization"))
         assertEquals("yttranscript.ai",c.request(Provider.YT,id,"personal").url.host)
     }
+
+    @Test fun invalidMarkdownTimingKeepsPlainText() {
+        val item = Formats.parse(Provider.AI,id,"# Transcript: Test\nSource video: "+Video.url(id)+"\n[00:99] Hello\n[00:02] World")
+        assertEquals("Hello\nWorld",item.plain)
+        assertNull(item.timed)
+    }
+    @Test fun descendingMarkdownTimingKeepsPlainText() {
+        val item = Formats.parse(Provider.AI,id,"# Transcript: Test\nSource video: "+Video.url(id)+"\n[00:10] Hello\n[00:02] World")
+        assertNull(item.timed)
+    }
+    @Test(expected=TranscriptException::class) fun invalidTubeTiming() {
+        Formats.parse(Provider.TUBE,id,"""{"status":"READY","data":{"transcripts":[{"t":"hello","s":2,"e":1}]}}""")
+    }
+    @Test(expected=TranscriptException::class) fun ambiguousYtIdentity() {
+        Formats.parse(Provider.YT,id,"""{"success":true,"data":[{"videoId":"$id"},{"videoId":"$id"}]}""")
+    }
+    @Test(expected=IllegalArgumentException::class) fun invalidCanonicalId() { Video.url("bad") }
+    @Test fun historyLimitMatchesStorage() {
+        val item = Transcript(id,Provider.TUBE,"", "x".repeat(900_000),null)
+        assertEquals(4,boundedHistory(List(7) { item }).size)
+        assertEquals(50,boundedHistory(List(100) { item.copy(plain="x") }).size)
+    }
 }

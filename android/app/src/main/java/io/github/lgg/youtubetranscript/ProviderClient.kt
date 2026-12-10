@@ -7,6 +7,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import org.json.JSONArray
 import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -41,7 +43,16 @@ class ProviderClient(private val http: OkHttpClient = OkHttpClient.Builder().fol
                         val body = it.body ?: throw TranscriptException(Failure.RESPONSE)
                         val source = body.source()
                         if(source.request(8L*1024*1024+1)) throw TranscriptException(Failure.RESPONSE)
-                        Formats.parse(provider,id,source.readUtf8())
+                        val bytes = source.readByteArray()
+                        val text = try {
+                            Charsets.UTF_8.newDecoder()
+                                .onMalformedInput(CodingErrorAction.REPORT)
+                                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                                .decode(ByteBuffer.wrap(bytes)).toString().trimStart('\uFEFF')
+                        } catch (_: java.nio.charset.CharacterCodingException) {
+                            throw TranscriptException(Failure.RESPONSE)
+                        }
+                        Formats.parse(provider,id,text)
                     }
                     if(continuation.isActive) continuation.resume(result)
                 } catch(e: Exception) {
