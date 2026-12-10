@@ -1,8 +1,5 @@
 name: Android
 on:
-  pull_request:
-    branches: [master]
-    types: [ready_for_review]
   workflow_dispatch:
     inputs:
       operation:
@@ -10,11 +7,10 @@ on:
         type: choice
         options: [verify, release]
         default: verify
-      runner:
-        description: Hosted Linux or dedicated trusted Windows runner
-        type: choice
-        options: [hosted, windows]
-        default: hosted
+      confirm:
+        description: Explicitly authorize execution on the dedicated self-hosted runner
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -24,10 +20,9 @@ jobs:
   verify:
     name: Verify
     if: >-
-      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
-      (github.event_name == 'workflow_dispatch' && inputs.operation == 'verify' &&
-        (inputs.runner != 'windows' || github.ref == 'refs/heads/master'))
-    runs-on: ${{ fromJSON(inputs.runner == 'windows' && '["self-hosted","Windows","X64","youtube-transcript-android"]' || '["ubuntu-latest"]') }}
+      github.event_name == 'workflow_dispatch' && inputs.operation == 'verify' &&
+      inputs.confirm && vars.ANDROID_CI_ENABLED == 'true' && github.ref_type == 'branch'
+    runs-on: [self-hosted, Windows, X64, youtube-transcript-android]
     timeout-minutes: 45
     defaults:
       run:
@@ -35,19 +30,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-java@v4
-        if: inputs.runner != 'windows'
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
-        if: inputs.runner != 'windows'
       - name: Check Android SDK
-        env:
-          CI_HOSTED: ${{ inputs.runner != 'windows' }}
-        run: ./scripts/android-ci.ps1 -Operation sdk -Hosted:($env:CI_HOSTED -eq 'true')
+        run: ./scripts/android-ci.ps1 -Operation sdk
       - name: Unit tests, lint and APK assembly
         run: ./scripts/android-ci.ps1 -Operation verify
       - name: Test and lint reports
@@ -70,8 +56,10 @@ jobs:
 
   release:
     name: Release
-    if: github.event_name == 'workflow_dispatch' && inputs.operation == 'release' && github.ref == 'refs/heads/master'
-    runs-on: ${{ fromJSON(inputs.runner == 'windows' && '["self-hosted","Windows","X64","youtube-transcript-android"]' || '["ubuntu-latest"]') }}
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.operation == 'release' &&
+      inputs.confirm && vars.ANDROID_CI_ENABLED == 'true' && github.ref == 'refs/heads/master'
+    runs-on: [self-hosted, Windows, X64, youtube-transcript-android]
     timeout-minutes: 45
     permissions:
       contents: write
@@ -83,17 +71,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v4
-        if: inputs.runner == 'hosted'
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
-        if: inputs.runner == 'hosted'
       - name: Check Android SDK
-        env:
-          CI_HOSTED: ${{ inputs.runner != 'windows' }}
-        run: ./scripts/android-ci.ps1 -Operation sdk -Hosted:($env:CI_HOSTED -eq 'true')
+        run: ./scripts/android-ci.ps1 -Operation sdk
       - name: Preflight release and prepare signing
         env:
           GH_TOKEN: ${{ github.token }}

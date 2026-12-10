@@ -37,6 +37,6 @@ cd android
 ./gradlew --continue :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-On Windows use `gradlew.bat`. The [release workflow](docs/releases.md) runs only on an explicit verification request or when a draft PR is deliberately marked ready. See [contributing](CONTRIBUTING.md).
+On Windows use `gradlew.bat`. The [release workflow](docs/releases.md) is paused by default and supports only explicitly authorized runs on a dedicated self-hosted Windows runner. See [contributing](CONTRIBUTING.md).
 
 Desktop companion: [Flow Launcher YouTube Transcript](https://github.com/lgg/Flow.Launcher.Plugin.YouTubeTranscript).
