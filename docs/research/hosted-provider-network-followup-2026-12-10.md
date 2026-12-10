@@ -18,14 +18,14 @@ Follow-up to [the original 54-candidate screening](hosted-provider-validation.md
 | New cookie-free short-video HTTP successes, long video also returned substantial timed data | 3 |
 | New cookie-free short-video HTTP successes, long video failed, timed out or had inconsistent timing | 6 |
 | New cookie-free short-video success, long video access challenge | 1 |
-| New network routes observed, test responses failed | 4 |
+| New network routes observed, test responses failed (including metadata 401) | 6 |
 | Web request requires Turnstile | 1 |
 | Previously identified published API key/plan/length/ASR barriers | 10 |
 | Automation/permission restrictions or material ambiguity | 11 |
 | Out of scope (file/audio transcription rather than hosted caption extraction) | 1 |
 | Parked domain | 1 |
 | Browser connectivity failure | 1 |
-| Other unresolved: UI/navigation, network stages or no verified transcript endpoint | 10 |
+| Other unresolved: UI/navigation, network stages or no verified transcript endpoint | 8 |
 | Total | 54 |
 
 Ten newly demonstrated positive short-video responses are **not ten confirmed production adapters**. Three have substantial long-RU coverage; six have weaker long-video results; one has an access challenge. Only CleanTranscript's documented programmatic interface has been established in this new group. Additional native-device testing and operator/terms review remain necessary. None of these ten is shipped by this research change.
@@ -58,6 +58,8 @@ Ten newly demonstrated positive short-video responses are **not ten confirmed pr
 | A49 | [YTTranscript by Sivaramp](https://yttranscript.sivaramp.com/) | UI GET /api/transcript?url=... 404 success=false; alternate direct EN request also 404. Hosted route exists, successful format not demonstrated. [Terms](https://yttranscript.sivaramp.com/terms). |
 | A75 | [TranscriptPicked](https://transcriptpicked.com/en/) | UI GET /api/yt?v=...&hl=... returned 503. UI itself repeated requests; no additional manual retries. [Terms](https://transcriptpicked.com/en/terms/). |
 | A84 | [UpTube](https://www.uptube.io/tools/youtube-transcript-extractor) | UI POST /api/tools/transcript body field video, 404 code/error. [Terms](https://www.uptube.io/terms). |
+| A61 | [NoteLM](https://notelm.ai/youtube-transcript-generator) | Normal form POST /api/youtube-video-info body {url} returned 401 Unauthorized before caption stage. No authenticated access attempted. [Terms](https://notelm.ai/terms). |
+| A90 | [YTSDownloader](https://ytsdownloader.com/ru/youtube-transcript-downloader) | Normal form POST /api/transcript body {url} returned 422 error/retry, upstream did not answer. No extra retry. [Terms](https://ytsdownloader.com/terms). |
 | A77 | [YTToTranscript](https://yttotranscript.com/) | Normal web UI returned 200; request includes Turnstile token. No token captured/replayed. Not admitted as keyless native adapter. [Terms](https://yttotranscript.com/terms). |
 
 ## Existing published API restrictions (retained; not proof that no web interface exists)
@@ -95,7 +97,7 @@ No attempt to bypass published API fees or quotas. A public web route could be r
 
 These are operational permission gates, not technical claims that no HTTP endpoint exists. Where terms restrict only bulk or harmful use, ordinary personal native-client permission remains ambiguous rather than definitively forbidden.
 
-## Other ten unresolved leads
+## Other eight unresolved leads
 
 | ID | Candidate | Follow-up evidence / missing gate |
 |---|---|---|
@@ -104,11 +106,9 @@ These are operational permission gates, not technical claims that no HTTP endpoi
 | A25 | [SkipBait](https://www.skipbait.app/tools/youtube-transcript-downloader) | UI POSTs chapters and transcript/languages endpoints, then fetches YouTube timedtext via a temporary signed URL. Not a standalone hosted transcript JSON service in observed flow. No signed URL/token retained or replayed. [Terms](https://www.skipbait.app/terms). |
 | A43 | [CopyYouTubeTranscript](https://copyyoutubetranscript.com/) | Public archive/form; attempted form interaction produced no captured transcript fetch. API advertising not a verified contract. [Terms](https://copyyoutubetranscript.com/terms/). |
 | A52 | [Brevyd](https://brevyd.com/) | Ordinary UI navigation uses Next.js RSC /transcript?url=...; standalone transcript endpoint not captured. No RSC/internal token replay. [Terms](https://brevyd.com/terms). |
-| A61 | [NoteLM](https://notelm.ai/faq/youtube-transcript-generator/api-integration) | FAQ points to external APIs/libraries; no own direct contract confirmed; live form/network not tested in this pass. |
 | A64 | [Mediacube](https://mediacube.io/en/app/youtube-transcript-generator) | Normal form submitted, no transcript fetch captured and sign-in link visible; not proof of mandatory sign-in. |
 | A71 | [YouTubeTranscriptFree](https://youtubetranscriptfree.com/) | Form produced RSC navigation and site session/config calls only; no standalone transcript result contract captured. |
 | A86 | [YouTuTranscript](https://yoututranscript.com/) | Normal form navigated to /transcript/{id}, RSC 200, Copy transcript visible. No standalone transcript JSON route identified. Possible overlap with sister services; independence not proven. [Terms](https://yoututranscript.com/terms). |
-| A90 | [YTSDownloader](https://ytsdownloader.com/ru/youtube-transcript-downloader) | Website tool exists; [terms](https://ytsdownloader.com/terms) disclaim API guarantees. No live network contract verified in this pass. |
 
 ## Other dispositions
 
