@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.2
+
+- Keep complete plain text when only timestamped output exceeds the size limit in the ten additional adapters; keep validating all later cues.
+- Reject inconsistent aggregate/cue responses and embedded NUL data; validate timing end bounds.
+- Honor per-provider HTTP 503 Retry-After cooldowns without blocking other sources; record HTTP 429 cooldown before reading the error body.
+- Regression coverage for long/exact-boundary transcripts, mismatch-driven fallback, malformed data and provider-specific cooldowns.
+
 ## 1.4.1
 
 - Rank all 18 providers consistently: ten recommended keyless sources, six additional keyless sources, then two personal-key services.

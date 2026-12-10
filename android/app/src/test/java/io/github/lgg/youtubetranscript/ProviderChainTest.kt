@@ -131,6 +131,33 @@ class ProviderChainTest {
     @Test(expected=TranscriptException::class) fun mismatchedNewProviderIdentityRejected() {
         Formats.parse(Provider.TRANSCRIPTION,"jNQXAC9IVRw","""{"videoId":"aircAruvnKk","language":"en","cueCount":1,"cues":[{"text":"hello","startMs":0,"durationMs":1000}],"text":"hello"}""")
     }
+    @Test fun aggregateMismatchNeverStopsFallbackAsSuccess() = runBlocking {
+        val id="jNQXAC9IVRw"
+        val first="""{"videoId":"$id","language":"en","cueCount":1,"cues":[{"text":"First","startMs":0,"durationMs":1000}],"text":"First Second"}"""
+        val second="""{"language":"en","transcript":[{"text":"First Second","start":0,"duration":2}]}"""
+        val failures=mutableListOf<Failure>()
+        val r=firstSuccessful(listOf(Provider.TRANSCRIPTION,Provider.FREE),onFailure={_,reason->failures.add(reason)}) { source ->
+            Formats.parse(source,id,if(source==Provider.TRANSCRIPTION) first else second)
+        }
+        assertEquals(listOf(Failure.RESPONSE),failures)
+        assertEquals(Provider.FREE,r?.provider)
+        assertEquals("First Second",r?.plain)
+    }
+    @Test fun inconsistentExperimentalAggregatesAndNulRejected() {
+        val id="jNQXAC9IVRw"
+        val dig="""{"video_id":"$id","text":"hello world","segment_count":1,"segments":[{"text":"hello","start":0,"duration":1}]}"""
+        val dat="""{"preview":true,"charged":false,"extractor":"youtube_transcript_intel","count":1,"items":[{"video_id":"$id","video_url":"https://www.youtube.com/watch?v=$id","is_live":false,"transcript_text":"hello world","segment_count":1,"segments":[{"text":"hello","start_ms":0,"duration_ms":1000}]}]}"""
+        val nul="""{"language":"en","transcript":[{"text":"hello\u0000world","start":0,"duration":1}]}"""
+        for((p,body) in listOf(Provider.DIGUARDIA to dig,Provider.DATATOLL to dat,Provider.FREE to nul)) {
+            val failure=runCatching { Formats.parse(p,id,body) }.exceptionOrNull() as TranscriptException
+            assertEquals(Failure.RESPONSE,failure.reason)
+        }
+    }
+    @Test fun timingEndOutsideLimitKeepsPlain() {
+        val result=Formats.parse(Provider.FREE,"jNQXAC9IVRw","""{"language":"en","transcript":[{"text":"hello","start":315360000,"duration":1}]}""")
+        assertEquals("hello",result.plain)
+        assertNull(result.timed)
+    }
     @Test fun freeContract() {
         val id="dQw4w9WgXcQ"
         val req=ProviderClient().request(Provider.FREE,id,"unused")

@@ -45,6 +45,7 @@ internal object AdditionalFormats {
     private class Output(val provider: Provider,val id: String,val title: String?,val language: String?) {
         val plain=StringBuilder(); val timed=StringBuilder()
         private var previous=-1.0
+        private var hasTimes=true
         fun add(text: String,start: Double,end: Double?=null) {
             if(!start.isFinite() || start !in 0.0..MAX_TIME || start<previous ||
                 (end!=null && (!end.isFinite() || end !in start..MAX_TIME))) bad()
@@ -52,16 +53,28 @@ internal object AdditionalFormats {
             val v=text.trim()
             if(v.isEmpty()) return
             checkText(v)
-            val line=stamp(start)+" "+v
-            if(plain.length.toLong()+v.length+1>LIMIT || timed.length.toLong()+line.length+1>LIMIT) bad()
-            if(plain.isNotEmpty()) { plain.append('\n'); timed.append('\n') }
-            plain.append(v); timed.append(line)
+            val separator=if(plain.isEmpty()) 0 else 1
+            if(plain.length.toLong()+v.length+separator>LIMIT) bad()
+            if(separator!=0) plain.append('\n')
+            plain.append(v)
+            // Timestamp overhead must not discard an otherwise complete plain transcript.
+            // Keep validating later cue timings and text even after the timed buffer is full.
+            if(hasTimes) {
+                val line=stamp(start)+" "+v
+                if(timed.length.toLong()+line.length+separator>LIMIT) {
+                    hasTimes=false
+                    timed.clear()
+                } else {
+                    if(separator!=0) timed.append('\n')
+                    timed.append(line)
+                }
+            }
         }
         fun finish(expected: String?=null): Transcript {
             if(plain.isEmpty()) missing()
             val p=checkText(plain.toString())
             if(expected!=null && normalized(checkText(expected))!=normalized(p)) bad()
-            return Transcript(id,provider,normalizedVideoTitle(title,id).orEmpty(),p,checkText(timed.toString()),language=language)
+            return Transcript(id,provider,normalizedVideoTitle(title,id).orEmpty(),p,if(hasTimes) checkText(timed.toString()) else null,language=language)
         }
     }
     private fun string(o: JSONObject,key: String): String = o.opt(key) as? String ?: bad()

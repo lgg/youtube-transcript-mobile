@@ -100,9 +100,15 @@ internal val timestampPrefix = Regex("""^\[\d+:\d{2}(?::\d{2})?(?:\.\d{3})?]""",
 object Formats {
     private val paragraph = Regex("^\\[\\d+:\\d{2}(?::\\d{2})?\\][ \\t]+(?=\\S)")
     private fun bad(): Nothing = throw TranscriptException(Failure.RESPONSE)
-    private fun checkText(value: String): String = value.takeIf { it.isNotBlank() && it.length <= 1_000_000 } ?: bad()
+    private fun checkText(value: String): String = value.takeIf { it.isNotBlank() && it.length <= 1_000_000 && '\u0000' !in it } ?: bad()
+    private fun verifyAggregate(result: Transcript, value: Any?): Transcript {
+        val aggregate=checkText(value as? String ?: bad())
+        fun normalized(s: String) = s.filterNot { it.isWhitespace() || it=='\u00a0' }
+        if(normalized(aggregate)!=normalized(result.plain)) bad()
+        return result
+    }
     private fun append(output: StringBuilder, value: String, separator: String) {
-        if (output.length.toLong() + value.length + (if (output.isEmpty()) 0 else separator.length) > 1_000_000) bad()
+        if ('\u0000' in value || output.length.toLong() + value.length + (if (output.isEmpty()) 0 else separator.length) > 1_000_000) bad()
         if (output.isNotEmpty()) output.append(separator)
         output.append(value)
     }
@@ -139,7 +145,7 @@ object Formats {
             append(plain,value,"\n")
             val start = (seg.opt(startField) as? Number)?.toDouble()?.div(scale)
             val duration = (seg.opt(durationField) as? Number)?.toDouble()?.div(scale)
-            if (start == null || !validTime(start) || start < previous || duration == null || !validTime(duration)) hasTimes = false
+            if (start == null || !validTime(start) || start < previous || duration == null || !validTime(duration) || !validTime(start+duration)) hasTimes = false
             else if (hasTimes) {
                 previous = start
                 val line = stamp(start) + " " + value
@@ -152,6 +158,7 @@ object Formats {
     fun parse(provider: Provider, id: String, body: String, checkCancelled: () -> Unit = {}): Transcript {
         if (Video.parse(id) != id) throw TranscriptException(Failure.INVALID)
         try {
+            if(body.length>8*1024*1024 || '\u0000' in body) bad()
             return when(provider) {
                 Provider.CLEAN, Provider.NOTE, Provider.CO, Provider.YOUTU, Provider.SCRIBECUE,
                 Provider.CHATZAM, Provider.TUBESCRIBE, Provider.YTTOOLS, Provider.TRANSCRIPTWEB, Provider.COPYARCHIVE ->
@@ -218,8 +225,7 @@ object Formats {
                     rejectPartial(root)
                     val cues=root.getJSONArray("cues")
                     verifyCount(root,"cueCount",cues.length())
-                    checkText(root.opt("text") as? String ?: bad())
-                    standardSegments(provider,id,root.opt("title") as? String,cues,"startMs","durationMs",1000.0,checkCancelled,language)
+                    verifyAggregate(standardSegments(provider,id,root.opt("title") as? String,cues,"startMs","durationMs",1000.0,checkCancelled,language),root.opt("text"))
                 }
                 Provider.TRANSCRIBE -> {
                     val root=JSONObject(body)
@@ -241,8 +247,7 @@ object Formats {
                     rejectPartial(root)
                     val segments = root.getJSONArray("segments")
                     verifyCount(root,"segment_count",segments.length())
-                    checkText(root.opt("text") as? String ?: bad())
-                    standardSegments(provider,id,root.opt("title") as? String,segments,"start","duration",1.0,checkCancelled,captionLanguage(root.opt("language")) ?: captionLanguage(root.opt("lang")))
+                    verifyAggregate(standardSegments(provider,id,root.opt("title") as? String,segments,"start","duration",1.0,checkCancelled,captionLanguage(root.opt("language")) ?: captionLanguage(root.opt("lang"))),root.opt("text"))
                 }
                 Provider.DATATOLL -> {
                     val root = JSONObject(body)
@@ -256,8 +261,7 @@ object Formats {
                     rejectPartial(item)
                     val segments = item.getJSONArray("segments")
                     verifyCount(item,"segment_count",segments.length())
-                    checkText(item.opt("transcript_text") as? String ?: bad())
-                    standardSegments(provider,id,item.opt("title") as? String,segments,"start_ms","duration_ms",1000.0,checkCancelled,captionLanguage(item.opt("language_code")))
+                    verifyAggregate(standardSegments(provider,id,item.opt("title") as? String,segments,"start_ms","duration_ms",1000.0,checkCancelled,captionLanguage(item.opt("language_code"))),item.opt("transcript_text"))
                 }
                 Provider.YT -> {
                     val root = JSONObject(body)

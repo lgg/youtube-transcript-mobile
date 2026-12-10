@@ -150,6 +150,28 @@ class AdditionalFormatsTest {
         assertEquals(htmlResult.plain,result.plain)
         assertEquals(htmlResult.timed,result.timed)
     }
+    @Test fun timestampOverheadKeepsCompletePlainTextButNotPartialTimedOutput() {
+        val rows=org.json.JSONArray()
+        val caption="x".repeat(90)
+        repeat(10_000) { i -> rows.put(JSONObject().put("text",caption).put("start",i)) }
+        val root=JSONObject().put("videoId",id).put("segments",rows)
+        val r=parsed(Provider.NOTE,root.toString())
+        assertEquals(909999,r.plain.length)
+        assertEquals(10_000,r.plain.lines().size)
+        assertNull(r.timed)
+        // The entire result must still be validated after dropping the timed buffer.
+        rows.getJSONObject(9999).put("start",-1)
+        assertEquals(Failure.RESPONSE,failure(Provider.NOTE,root.toString()))
+        rows.getJSONObject(9999).put("start",9999).put("text","x".repeat(100_000))
+        assertEquals(Failure.RESPONSE,failure(Provider.NOTE,root.toString()))
+    }
+    @Test fun exactPlainTextLimitIsAccepted() {
+        val text="x".repeat(1_000_000)
+        val root=JSONObject().put("videoId",id).put("segments",org.json.JSONArray().put(JSONObject().put("text",text).put("start",0)))
+        val r=parsed(Provider.NOTE,root.toString())
+        assertEquals(text,r.plain)
+        assertNull(r.timed)
+    }
     @Test fun parserCancellationStopsProcessing() {
         var calls=0
         val error=runCatching { Formats.parse(Provider.CLEAN,id,clean()) { if(++calls==2) throw kotlinx.coroutines.CancellationException("cancel") } }.exceptionOrNull()
