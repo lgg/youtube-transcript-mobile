@@ -44,6 +44,9 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
         if (validChainTimeout(value)) updateProfiles(chainProfiles.replace(activeChain.copy(timeoutSeconds=value)))
     }
     fun selectChainProfile(id: String) { updateProfiles(chainProfiles.select(id)) }
+    fun useRecommendedChain(label: String) {
+        updateProfiles(chainProfiles.withRecommendedProfile(label,java.util.UUID.randomUUID().toString()))
+    }
     fun addChainProfile(name: String): Boolean {
         val cleaned=cleanChainName(name)
         if(cleaned.isBlank() || chainProfiles.items.size>=MAX_CHAIN_PROFILES ||

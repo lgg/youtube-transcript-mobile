@@ -176,4 +176,11 @@
     <string name="archive_only">Только архив: работает для уже сохранённых видео; не создаёт новый транскрипт.</string>
     <string name="chatzam_language">Экспериментальный: запрашивает английские субтитры; другие языки не проверены.</string>
     <string name="archive_only_short">Только архив</string>
+    <string name="recommended_chain">Рекомендуемая цепочка</string>
+    <string name="use_recommended_chain">Выбрать рекомендуемую цепочку</string>
+    <string name="recommended_chain_hint">Десять источников без ключа в порядке предварительной оценки. Доступность не гарантируется. Ваши цепочки сохраняются.</string>
+    <string name="recommended_keyless">Рекомендуемые · без API-ключа</string>
+    <string name="additional_keyless">Дополнительные · без API-ключа</string>
+    <string name="personal_key_providers">Требуется личный API-ключ</string>
+    <string name="recommended_chain_limit">Достигнут лимит профилей. Удалите ненужную цепочку, чтобы добавить рекомендуемую.</string>
 </resources>

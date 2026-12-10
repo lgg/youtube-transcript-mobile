@@ -18,26 +18,26 @@ History is saved locally and can be searched by title, video ID, provider or tra
 
 | Service | Access |
 | --- | --- |
-| TubeTranscript.com | Experimental, no key |
 | FreeTranscriptAPI | Experimental, no key; browser smoke passed |
-| DataToll | Experimental, no key; last live probe HTTP 503 |
-| YouTube2Text | Experimental, no key; last live probe HTTP 503 |
-| YouTubeToTranscription | Experimental, no key; short browser smoke passed |
-| TranscribeYouTube | Experimental, no key; short browser smoke passed |
 | CleanTranscript | Documented TXT |
-| TranscriptNote | Experimental JSON |
+| TubeTranscript.com | Experimental, no key |
 | YouTubeTranscript.co | Experimental JSON |
+| TranscriptNote | Experimental JSON |
 | YouTuTranscript | Experimental HTML |
+| TranscribeYouTube | Experimental, no key; short browser smoke passed |
+| YouTubeToTranscription | Experimental, no key; short browser smoke passed |
 | ScribeCue | Experimental, short probe |
-| Chatzam | Experimental, EN request |
-| TubeScribeAI | Experimental, short probe |
 | YTTools.pro | Experimental, short probe |
 | TranscriptYouTube | Experimental HTML |
+| TubeScribeAI | Experimental, short probe |
+| Chatzam | Experimental, EN request |
 | CopyYouTubeTranscript | Archive only, SRT |
+| DataToll | Experimental, no key; last live probe HTTP 503 |
+| YouTube2Text | Experimental, no key; last live probe HTTP 503 |
 | YouTube Transcript AI | Personal API key |
 | YTTranscript.ai | Personal API key and API-enabled plan |
 
-The app uses existing captions through the selected service. There is no project-operated server, audio extraction, local model or overlay; optional sequential provider fallback is available with named saved chains, per-source switches and configurable timeouts. Caption availability and provider terms may vary. [Provider contracts](docs/providers.md) · [Privacy](docs/privacy.md).
+The app uses existing captions through the selected service. There is no project-operated server, audio extraction, local model or overlay; optional sequential provider fallback is available with named saved chains, per-source switches and configurable timeouts. The recommended ten-source keyless chain is ordered as the first ten rows of the table; select it in provider settings without modifying saved profiles. Personal-key providers appear last. Caption availability and provider terms may vary. [Provider contracts](docs/providers.md) · [Privacy](docs/privacy.md).
 
 ## Installation
 

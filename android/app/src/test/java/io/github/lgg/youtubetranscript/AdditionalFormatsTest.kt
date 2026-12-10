@@ -128,7 +128,7 @@ class AdditionalFormatsTest {
         }
         assertEquals(18,Provider.entries.size)
         assertEquals(16,Provider.entries.count{!it.requiresKey})
-        assertTrue(defaultChainProviders.none { it in all })
+        assertTrue(defaultChainProviders.none { it.requiresKey || it.probeFailed || it==Provider.COPYARCHIVE })
         val profile=ChainProfile("expanded","Expanded",all.map{ChainEntry(it)},30)
         assertTrue(profile.isValid())
         assertEquals(profile,decodeChainProfiles(encodeChainProfiles(ChainProfiles(profile.id,listOf(profile))))?.active)

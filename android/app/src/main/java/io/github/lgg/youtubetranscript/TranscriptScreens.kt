@@ -220,7 +220,9 @@ private fun MainScreen(
                     Text(stringResource(R.string.choose_provider),style=MaterialTheme.typography.labelMedium)
                 }
                 DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
-                    Provider.entries.forEach { provider ->
+                    providerPriorityGroups.forEachIndexed { groupIndex, group ->
+                        ProviderGroupLabel(groupIndex)
+                        group.forEach { provider ->
                         DropdownMenuItem(
                             text={Column(verticalArrangement=Arrangement.spacedBy(2.dp)) {
                                 Text(provider.label)
@@ -228,6 +230,7 @@ private fun MainScreen(
                             }},
                             onClick={model.selectProvider(provider);expanded=false}
                         )
+                        }
                     }
                 }
             }
@@ -572,6 +575,15 @@ private fun ProviderSettings(model: TranscriptModel,open: (Provider) -> Unit) {
             Switch(checked=model.chainEnabled,onCheckedChange=model::selectChainMode,enabled=model.ready && !model.busy,modifier=Modifier.semantics { contentDescription=toggleLabel })
         }
         SupportingText(stringResource(R.string.chain_privacy))
+        val recommendedLabel=stringResource(R.string.recommended_chain)
+        val matchingRecommended=model.chainProfiles.recommendedProfile()
+        OutlinedButton(
+            enabled=editable && matchingRecommended?.id!=profile.id &&
+                (matchingRecommended!=null || model.chainProfiles.items.size<MAX_CHAIN_PROFILES),
+            onClick={model.useRecommendedChain(recommendedLabel)},modifier=Modifier.fillMaxWidth()
+        ) { Text(stringResource(R.string.use_recommended_chain)) }
+        SupportingText(stringResource(if(matchingRecommended==null && model.chainProfiles.items.size>=MAX_CHAIN_PROFILES)
+            R.string.recommended_chain_limit else R.string.recommended_chain_hint))
         Box {
             OutlinedButton(enabled=editable,onClick={profileMenu=true},modifier=Modifier.fillMaxWidth()) {
                 Text(chainProfileLabel(profile),modifier=Modifier.weight(1f))
@@ -626,23 +638,40 @@ private fun ProviderSettings(model: TranscriptModel,open: (Provider) -> Unit) {
             }
         }
         var expanded by remember { mutableStateOf(false) }
-        val choices = Provider.entries.filter { it !in profile.providers && model.chainAvailable(it) }
+        val choices = orderedProviders.filter { it !in profile.providers && model.chainAvailable(it) }
         Box {
             OutlinedButton(enabled=editable && profile.entries.size<MAX_CHAIN_ENTRIES && choices.isNotEmpty(),onClick={expanded=true},modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.add_chain_provider)) }
             DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
-                choices.forEach { source ->
-                    DropdownMenuItem(text={Column { Text(source.label); if(source.probeFailed) Text(stringResource(R.string.experimental_unavailable),style=MaterialTheme.typography.bodySmall) else if(source==Provider.COPYARCHIVE) Text(stringResource(R.string.archive_only_short),style=MaterialTheme.typography.bodySmall) }},onClick={expanded=false;model.setChainEntries(profile.entries+ChainEntry(source))})
+                providerPriorityGroups.forEachIndexed { groupIndex, group ->
+                    val available=group.filter { it in choices }
+                    if(available.isNotEmpty()) ProviderGroupLabel(groupIndex)
+                    available.forEach { source ->
+                        DropdownMenuItem(text={Column { Text(source.label); if(source.probeFailed) Text(stringResource(R.string.experimental_unavailable),style=MaterialTheme.typography.bodySmall) else if(source==Provider.COPYARCHIVE) Text(stringResource(R.string.archive_only_short),style=MaterialTheme.typography.bodySmall) }},onClick={expanded=false;model.setChainEntries(profile.entries+ChainEntry(source))})
+                    }
                 }
             }
         }
     }
     Column(Modifier.fillMaxWidth()) {
-        Provider.entries.forEachIndexed { index, provider ->
-            val detail = if(provider.probeFailed) R.string.experimental_unavailable else if(provider==Provider.COPYARCHIVE) R.string.archive_only_short else if(!provider.requiresKey) R.string.experimental else if(model.storedKeys[provider] == true) R.string.key_stored else R.string.key_not_stored
-            SettingsRow(provider.label,stringResource(detail)) { open(provider) }
-            if(index < Provider.entries.lastIndex) HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
+        providerPriorityGroups.forEachIndexed { groupIndex, group ->
+            ProviderGroupLabel(groupIndex)
+            group.forEachIndexed { index, provider ->
+                val detail = if(provider.probeFailed) R.string.experimental_unavailable else if(provider==Provider.COPYARCHIVE) R.string.archive_only_short else if(!provider.requiresKey) R.string.experimental else if(model.storedKeys[provider] == true) R.string.key_stored else R.string.key_not_stored
+                SettingsRow(provider.label,stringResource(detail)) { open(provider) }
+                if(index < group.lastIndex) HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
+            }
         }
     }
+}
+
+@Composable
+private fun ProviderGroupLabel(index: Int) {
+    Text(stringResource(when(index) {
+        0 -> R.string.recommended_keyless
+        1 -> R.string.additional_keyless
+        else -> R.string.personal_key_providers
+    }),style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier=Modifier.padding(horizontal=16.dp,vertical=10.dp).semantics { heading() })
 }
 
 private fun providerExtraInfo(provider: Provider): Int? = when(provider) {
