@@ -37,6 +37,6 @@ cd android
 ./gradlew --continue :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-On Windows use `gradlew.bat`. The [release workflow](docs/releases.md) is paused by default and supports only explicitly authorized runs on a dedicated self-hosted Windows runner. See [contributing](CONTRIBUTING.md).
+On Windows use `gradlew.bat`. The [release workflow](docs/releases.md) is paused by default and supports only explicitly authorized runs on the designated self-hosted Windows runner. CI uses existing installed tools and cached dependencies; it does not install SDKs or bootstrap Gradle. See [contributing](CONTRIBUTING.md).
 
 Desktop companion: [Flow Launcher YouTube Transcript](https://github.com/lgg/Flow.Launcher.Plugin.YouTubeTranscript).
