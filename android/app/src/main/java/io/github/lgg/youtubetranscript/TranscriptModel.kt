@@ -43,6 +43,10 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     init {
         viewModelScope.launch {
             customIcon = withContext(Dispatchers.IO) { branding.load() }
+            if (brandIcon == BrandIcon.CUSTOM && customIcon == null) {
+                brandIcon = BrandIcon.DARK
+                storage.brandIcon = BrandIcon.DARK
+            }
             val loaded = withContext(Dispatchers.IO) { storage.history() }
             history = boundedHistory(loaded.getOrDefault(emptyList()))
             historyError = loaded.isFailure

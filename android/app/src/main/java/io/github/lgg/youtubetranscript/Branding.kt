@@ -84,7 +84,7 @@ internal class Branding(private val context: Context) {
         val manager = context.packageManager
         val aliases = BrandIcon.entries.filter { it != BrandIcon.CUSTOM }
         val desired = aliases.first { it.alias == icon.alias }
-        fun component(item: BrandIcon) = ComponentName(context,MainActivity::class.java.packageName + "." + item.alias)
+        fun component(item: BrandIcon) = ComponentName(context,MainActivity::class.java.name.substringBeforeLast('.') + "." + item.alias)
         val enabled = PackageManager.COMPONENT_ENABLED_STATE_ENABLED
         val disabled = PackageManager.COMPONENT_ENABLED_STATE_DISABLED
         val flags = PackageManager.DONT_KILL_APP
@@ -110,6 +110,7 @@ internal class Branding(private val context: Context) {
         if (!manager.isRequestPinShortcutSupported) return false
         val image = if (icon == BrandIcon.CUSTOM && bitmap != null) Icon.createWithBitmap(bitmap) else Icon.createWithResource(context,icon.badge)
         val shortcut = ShortcutInfo.Builder(context,"transcript-personal")
+            .setActivity(ComponentName(context,MainActivity::class.java.name.substringBeforeLast('.') + "." + icon.alias))
             .setShortLabel(title).setLongLabel(title).setIcon(image)
             .setIntent(Intent(context,MainActivity::class.java).setAction(ACTION_OPEN_TRANSCRIPT))
             .build()

@@ -352,6 +352,14 @@ private fun AppearanceSettings(model: TranscriptModel) {
 
     Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Text(stringResource(R.string.display_title),style=MaterialTheme.typography.titleMedium,modifier=Modifier.semantics { heading() })
+        Surface(shape=MaterialTheme.shapes.medium,color=MaterialTheme.colorScheme.surfaceContainerLow,modifier=Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                val bitmap = model.customIcon
+                if(model.brandIcon == BrandIcon.CUSTOM && bitmap != null) Image(bitmap.asImageBitmap(),null,modifier=Modifier.size(40.dp))
+                else Image(painterResource(model.brandIcon.badge),null,modifier=Modifier.size(40.dp))
+                Text(model.displayTitle,style=MaterialTheme.typography.titleMedium,modifier=Modifier.weight(1f))
+            }
+        }
         listOf(DEFAULT_TITLE,FULL_TITLE,SHORT_TITLE).forEach { title ->
             ChoiceRow(title,model.displayTitle == title) { model.selectTitle(title) }
         }
