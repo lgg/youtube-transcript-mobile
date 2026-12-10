@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.xmlpull.v1.XmlPullParser
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
@@ -215,21 +216,21 @@ private fun MainScreen(
                         DropdownMenuItem(
                             text={Column(verticalArrangement=Arrangement.spacedBy(2.dp)) {
                                 Text(provider.label)
-                                Text(stringResource(if(provider.requiresKey) R.string.api_key else R.string.experimental),style=MaterialTheme.typography.bodySmall)
+                                Text(stringResource(if(provider.requiresKey) R.string.api_key else if(provider.probeFailed) R.string.experimental_unavailable else R.string.experimental),style=MaterialTheme.typography.bodySmall)
                             }},
                             onClick={model.selectProvider(provider);expanded=false}
                         )
                     }
                 }
             }
-            SupportingText(stringResource(if(!model.provider.requiresKey) R.string.experimental else R.string.provider_hint))
+            SupportingText(stringResource(if(model.provider.probeFailed) R.string.experimental_unavailable else if(!model.provider.requiresKey) R.string.experimental else R.string.provider_hint))
             if (model.ready && model.provider.requiresKey && model.storedKeys[model.provider] != true && model.result == null) {
                 TextButton(onClick=settings) { Text(stringResource(R.string.missing_key)) }
             }
             }
             if(model.busy) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
-                Text(model.attempt?.let { stringResource(R.string.chain_attempt,it.first,model.attemptTotal,it.second.label) } ?: stringResource(R.string.loading),style=MaterialTheme.typography.bodyMedium)
+                AttemptProgress(model)
                 OutlinedButton(onClick=model::cancel,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) { Text(stringResource(R.string.cancel)) }
             } else if (model.result == null) {
                 Button(
@@ -243,7 +244,7 @@ private fun MainScreen(
     }
     if (model.busy && result != null && !editSource) {
         LinearProgressIndicator(Modifier.fillMaxWidth())
-        model.attempt?.let { SupportingText(stringResource(R.string.chain_attempt,it.first,model.attemptTotal,it.second.label)) }
+        AttemptProgress(model)
         TextButton(onClick=model::cancel) { Text(stringResource(R.string.cancel)) }
     }
     model.failure?.takeUnless { it == Failure.INVALID && (result == null || editSource) }?.let { failure ->
@@ -328,6 +329,24 @@ private fun MainScreen(
         }
         if (pages.size > 1) TranscriptPager(index,pages.size,selectPage)
     }
+}
+
+@Composable
+private fun AttemptProgress(model: TranscriptModel) {
+    val attempt = model.attempt
+    if (attempt == null) {
+        SupportingText(stringResource(R.string.loading))
+        return
+    }
+    var elapsed by remember(attempt,model.attemptStartedMs) { mutableIntStateOf(0) }
+    LaunchedEffect(attempt,model.attemptStartedMs) {
+        while (true) {
+            elapsed = ((android.os.SystemClock.elapsedRealtime()-model.attemptStartedMs)/1000).coerceAtLeast(0).toInt()
+            delay(1000)
+        }
+    }
+    SupportingText(stringResource(R.string.chain_attempt,attempt.first,model.attemptTotal,attempt.second.label))
+    SupportingText(stringResource(R.string.attempt_elapsed,elapsed))
 }
 
 @Composable
@@ -513,9 +532,17 @@ private fun ProviderSettings(model: TranscriptModel,open: (Provider) -> Unit) {
             Switch(checked=model.chainEnabled,onCheckedChange=model::selectChainMode,enabled=model.ready && !model.busy)
         }
         SupportingText(stringResource(R.string.chain_privacy))
+        var timeoutMenu by remember { mutableStateOf(false) }
+        Box {
+            OutlinedButton(enabled=model.ready && !model.busy,onClick={timeoutMenu=true},modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.chain_timeout_choice,model.chainTimeoutSeconds)) }
+            DropdownMenu(expanded=timeoutMenu,onDismissRequest={timeoutMenu=false}) {
+                chainTimeoutChoices.forEach { seconds -> DropdownMenuItem(text={Text(stringResource(R.string.chain_timeout_choice,seconds))},onClick={timeoutMenu=false;model.selectChainTimeout(seconds)}) }
+            }
+        }
         model.chain.forEachIndexed { index, source ->
             key(source) {
                 Text("${index+1}. ${source.label}")
+                if(source.probeFailed) SupportingText(stringResource(R.string.experimental_unavailable))
                 if (!model.chainAvailable(source)) SupportingText(stringResource(R.string.missing_key))
                 Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                     TextButton(enabled=!model.busy && index>0,onClick={
@@ -534,14 +561,14 @@ private fun ProviderSettings(model: TranscriptModel,open: (Provider) -> Unit) {
             OutlinedButton(enabled=model.ready && !model.busy && model.chain.size<10 && choices.isNotEmpty(),onClick={expanded=true}) { Text(stringResource(R.string.add_chain_provider)) }
             DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
                 choices.forEach { source ->
-                    DropdownMenuItem(text={Text(source.label)},onClick={expanded=false;model.setChain(model.chain+source)})
+                    DropdownMenuItem(text={Column { Text(source.label); if(source.probeFailed) Text(stringResource(R.string.experimental_unavailable),style=MaterialTheme.typography.bodySmall) }},onClick={expanded=false;model.setChain(model.chain+source)})
                 }
             }
         }
     }
     Column(Modifier.fillMaxWidth()) {
         Provider.entries.forEachIndexed { index, provider ->
-            val detail = if(!provider.requiresKey) R.string.experimental else if(model.storedKeys[provider] == true) R.string.key_stored else R.string.key_not_stored
+            val detail = if(provider.probeFailed) R.string.experimental_unavailable else if(!provider.requiresKey) R.string.experimental else if(model.storedKeys[provider] == true) R.string.key_stored else R.string.key_not_stored
             SettingsRow(provider.label,stringResource(detail)) { open(provider) }
             if(index < Provider.entries.lastIndex) HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
         }
@@ -554,7 +581,7 @@ private fun ProviderDetail(model: TranscriptModel,provider: Provider) {
         SupportingText(stringResource(R.string.keys_intro))
         ProviderKeyCard(model,provider)
     } else {
-        SupportingText(stringResource(R.string.experimental))
+        SupportingText(stringResource(if(provider.probeFailed) R.string.experimental_unavailable else R.string.experimental))
         ProviderWebsite(provider)
     }
 }

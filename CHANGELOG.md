@@ -1,5 +1,11 @@
 ## 1.2.1
 
+## 1.3.0 (planned; not published)
+
+- Optional ordered fallback chain, 1–10 distinct providers as registry grows, configurable timeout, cancellation, progress and failure reasons.
+- FreeTranscriptAPI keyless adapter (browser smoke passed); experimental DataToll and YouTube2Text adapters (live probes HTTP 503; Android acceptance pending).
+- Preserve manual strategy and original package/signing policy. No local extraction or backend.
+
 - Protect unreadable history against accidental overwrite; retry and merge recoverable records.
 - Reuse known video titles across providers and refreshes.
 - Keep existing personal shortcut branding in sync; avoid redundant launcher component changes.

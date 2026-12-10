@@ -23,6 +23,8 @@ class ProviderClient(private val http: OkHttpClient = OkHttpClient.Builder().fol
             Provider.TUBE -> builder.url("https://yt-to-text.com/api/v1/Subtitles").header("Accept","application/json").header("x-app-version","1").header("x-source","tubetranscript").header("User-Agent","YouTubeTranscriptMobile/1.0").post(JSONObject().put("video_id",id).toString().toRequestBody(json))
             Provider.AI -> builder.url("https://youtube-transcript.ai/transcript/$id.txt").header("Authorization","Bearer $key")
             Provider.FREE -> builder.url(HttpUrl.Builder().scheme("https").host("api.freetranscriptapi.com").addPathSegments("v1/transcript").addQueryParameter("video_url",id).build()).header("Accept","application/json")
+            Provider.DATATOLL -> builder.url(HttpUrl.Builder().scheme("https").host("datatoll.app").addPathSegments("v1/extract/youtube-transcript-intel").addQueryParameter("video",id).addQueryParameter("max_videos","1").build()).header("Accept","application/json")
+            Provider.DIGUARDIA -> builder.url("https://youtube2text.diguardia.org/api/transcript").header("Accept","application/json").post(JSONObject().put("url",Video.url(id)).toString().toRequestBody(json))
             Provider.YT -> builder.url("https://yttranscript.ai/api/v1/transcripts").header("Authorization","Bearer $key").post(JSONObject().put("ids",JSONArray().put(id)).toString().toRequestBody(json))
         }
         return builder.build()
@@ -82,7 +84,7 @@ class ProviderClient(private val http: OkHttpClient = OkHttpClient.Builder().fol
                     }
                     if(continuation.isActive) continuation.resume(result)
                 } catch(e: Exception) {
-                    if(continuation.isActive) continuation.resumeWithException(if(e is TranscriptException) e else TranscriptException(Failure.NETWORK))
+                    if(continuation.isActive) continuation.resumeWithException(if(e is TranscriptException) e else TranscriptException(if(e is java.io.InterruptedIOException) Failure.TIMEOUT else Failure.NETWORK))
                 }
             }
         })

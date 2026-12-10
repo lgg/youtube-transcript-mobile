@@ -26,6 +26,12 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     var provider by mutableStateOf(storage.provider); private set
     var chainEnabled by mutableStateOf(storage.chainEnabled); private set
     var chain by mutableStateOf(storage.chain); private set
+    var chainTimeoutSeconds by mutableIntStateOf(storage.chainTimeoutSeconds); private set
+    var attemptStartedMs by mutableStateOf(0L); private set
+    fun selectChainTimeout(value: Int) {
+        if (!validChainTimeout(value) || busy) return
+        chainTimeoutSeconds = value; storage.chainTimeoutSeconds = value
+    }
     var attempt by mutableStateOf<Pair<Int, Provider>?>(null); private set
     var attemptTotal by mutableIntStateOf(0); private set
     var attemptFailures by mutableStateOf<List<Pair<Provider, Failure>>>(emptyList()); private set
@@ -258,6 +264,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
         val selected = provider
         val sequential = chainEnabled
         val sources = if (sequential) chain.toList() else listOf(selected)
+        val timeout = chainTimeoutSeconds.toLong()
         failure = null
         attemptFailures = emptyList()
         if (!refresh) {
@@ -274,11 +281,11 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
             try {
                 attemptTotal = sources.size
                 val fetched = if (sequential) {
-                    firstSuccessful(sources, onAttempt = { index, source -> attempt = index + 1 to source },
+                    firstSuccessful(sources, onAttempt = { index, source -> attemptStartedMs = android.os.SystemClock.elapsedRealtime(); attempt = index + 1 to source },
                         onFailure = { source, reason -> attemptFailures = attemptFailures + (source to reason) }) { source ->
                         if (!chainAvailable(source)) throw TranscriptException(Failure.KEY)
                         val key = if (source.requiresKey) withContext(Dispatchers.IO) { storage.key(source) } else ""
-                        client.get(source,id,key,30)
+                        client.get(source,id,key,timeout)
                     } ?: throw TranscriptException(Failure.EXHAUSTED)
                 } else {
                     val key = if (selected.requiresKey) withContext(Dispatchers.IO) { storage.key(selected) } else ""

@@ -34,6 +34,38 @@ class ProviderChainTest {
             assertTrue(runCatching { firstSuccessful(sources) { it } }.exceptionOrNull() is IllegalArgumentException)
         }
     }
+    @Test fun unknownFailureContinuesAndTimeoutChoicesAreBounded() = runBlocking {
+        val failures=mutableListOf<Failure>()
+        val result=firstSuccessful(listOf(1,2),onFailure={_,reason->failures.add(reason)}) { p ->
+            if(p==1) throw java.io.IOException() else "ok"
+        }
+        assertEquals("ok",result)
+        assertEquals(listOf(Failure.NETWORK),failures)
+        assertTrue(validChainTimeout(30))
+        assertFalse(validChainTimeout(0))
+        assertFalse(validChainTimeout(1000))
+    }
+    @Test fun documentedExperimentalContracts() {
+        val id="dQw4w9WgXcQ"
+        val client=ProviderClient()
+        val d=client.request(Provider.DATATOLL,id,"unused")
+        assertNull(d.header("Authorization"))
+        assertEquals("GET",d.method)
+        assertEquals(id,d.url.queryParameter("video"))
+        val data=Formats.parse(Provider.DATATOLL,id,"""{"preview":true,"charged":false,"extractor":"youtube_transcript_intel","count":1,"items":[{"video_id":"$id","video_url":"https://www.youtube.com/watch?v=$id","is_live":false,"title":"Sample","transcript_text":"hello","segment_count":1,"segments":[{"text":"hello","start_ms":1500,"duration_ms":1000}]}]}""")
+        assertEquals("[00:00:01.500] hello",data.timed)
+        val g=client.request(Provider.DIGUARDIA,id,"unused")
+        assertNull(g.header("Authorization"))
+        assertEquals("POST",g.method)
+        val dig=Formats.parse(Provider.DIGUARDIA,id,"""{"video_id":"$id","text":"hello","segment_count":1,"segments":[{"text":"hello","start":1.5,"duration":1.0}]}""")
+        assertEquals(data.timed,dig.timed)
+    }
+    @Test(expected=TranscriptException::class) fun mismatchedSegmentCountRejected() {
+        Formats.parse(Provider.DIGUARDIA,"dQw4w9WgXcQ","""{"video_id":"dQw4w9WgXcQ","text":"hello","segment_count":2,"segments":[{"text":"hello","start":0,"duration":1}]}""")
+    }
+    @Test(expected=TranscriptException::class) fun partialFreeResultRejected() {
+        Formats.parse(Provider.FREE,"dQw4w9WgXcQ","""{"truncated":true,"transcript":[{"text":"hello","start":0,"duration":1}]}""")
+    }
     @Test fun freeContract() {
         val id="dQw4w9WgXcQ"
         val req=ProviderClient().request(Provider.FREE,id,"unused")

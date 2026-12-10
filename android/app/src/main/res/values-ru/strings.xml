@@ -148,11 +148,14 @@
     <string name="chain_exhausted">Ни один провайдер не вернул транскрипт</string>
     <string name="chain_title">Последовательное переключение</string>
     <string name="chain_enable">Использовать цепочку провайдеров</string>
-    <string name="chain_privacy">ID видео отправляется каждому провайдеру по порядку до первого успеха. До 10 источников, 30 секунд на попытку.</string>
+    <string name="chain_privacy">ID видео отправляется каждому провайдеру по порядку до первого успеха. До 10 источников; время ожидания можно изменить ниже.</string>
     <string name="chain_count">Цепочка провайдеров (%1$d)</string>
     <string name="chain_attempt">Попытка %1$d/%2$d: %3$s</string>
     <string name="edit_chain">Настроить цепочку</string>
     <string name="move_up">Выше</string>
     <string name="move_down">Ниже</string>
     <string name="add_chain_provider">Добавить провайдер</string>
+    <string name="experimental_unavailable">Экспериментальный — последняя проверка не удалась</string>
+    <string name="chain_timeout_choice">Таймаут: %1$d сек.</string>
+    <string name="attempt_elapsed">Прошло: %1$d сек.</string>
 </resources>

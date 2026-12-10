@@ -4,6 +4,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
+internal val chainTimeoutChoices = listOf(10,15,30,45,60,90)
+internal fun validChainTimeout(value: Int) = value in chainTimeoutChoices
+
 /** One awaited attempt at a time; cancellation is never converted into a failed attempt. */
 internal suspend fun <P, T : Any> firstSuccessful(
     sources: List<P>,
@@ -24,6 +27,9 @@ internal suspend fun <P, T : Any> firstSuccessful(
         } catch (e: TranscriptException) {
             currentCoroutineContext().ensureActive()
             onFailure(source,e.reason)
+        } catch (_: Exception) {
+            currentCoroutineContext().ensureActive()
+            onFailure(source,Failure.NETWORK)
         }
     }
     return null

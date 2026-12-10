@@ -22,6 +22,9 @@ class Storage(context: Context) {
     var chainEnabled: Boolean
         get() = prefs.getBoolean("chainEnabled",false)
         set(value) { prefs.edit { putBoolean("chainEnabled",value) } }
+    var chainTimeoutSeconds: Int
+        get() = prefs.getInt("chainTimeoutSeconds",30).takeIf(::validChainTimeout) ?: 30
+        set(value) { require(validChainTimeout(value)); prefs.edit { putInt("chainTimeoutSeconds",value) } }
     var chain: List<Provider>
         get() = prefs.getString("providerChain","TUBE,FREE").orEmpty().split(',')
             .mapNotNull { name -> Provider.entries.firstOrNull { it.name == name } }
