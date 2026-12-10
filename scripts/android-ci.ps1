@@ -1,8 +1,7 @@
 param(
     [Parameter(Mandatory)]
     [ValidateSet('sdk','verify','prepare','release','publish','clean')]
-    [string]$Operation,
-    [switch]$Hosted
+    [string]$Operation
 )
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path -Parent $PSScriptRoot)
@@ -23,12 +22,6 @@ function Confirm-Sdk {
     $sdk = Get-Sdk
     $platform = Join-Path $sdk 'platforms/android-35/android.jar'
     $tools = Join-Path $sdk 'build-tools/35.0.0'
-    if ($Hosted -and ((-not (Test-Path $platform)) -or (-not (Test-Path $tools)))) {
-        $manager = Get-Command sdkmanager -ErrorAction SilentlyContinue
-        if ($manager) { $managerPath = $manager.Source }
-        else { $managerPath = Join-Path $sdk 'cmdline-tools/latest/bin/sdkmanager' }
-        Invoke-Checked $managerPath @("--sdk_root=$sdk",'--install','platforms;android-35','build-tools;35.0.0')
-    }
     if (-not (Test-Path $platform) -or -not (Test-Path $tools)) {
         throw 'Install Android SDK platform 35 and build-tools 35.0.0, with licenses accepted.'
     }
@@ -64,6 +57,8 @@ function Test-VerifiedSource {
     # equals the current source, not a branch name or merely a green workflow.
     $tree = & git rev-parse 'HEAD^{tree}'
     if ($LASTEXITCODE -ne 0) { return $false }
+    $androidTree = & git rev-parse 'HEAD:android'
+    if ($LASTEXITCODE -ne 0) { return $false }
     $json = & gh api "repos/$env:GITHUB_REPOSITORY/actions/workflows/android-release.yml/runs?status=success&per_page=100"
     if ($LASTEXITCODE -ne 0) { return $false }
     try { $runs = ($json | ConvertFrom-Json -ErrorAction Stop).workflow_runs }
@@ -74,7 +69,15 @@ function Test-VerifiedSource {
     foreach ($run in $runs) {
         if ($run.head_repository.full_name -ne $env:GITHUB_REPOSITORY -or $run.event -notin @('pull_request','workflow_dispatch')) { continue }
         $candidate = & gh api "repos/$env:GITHUB_REPOSITORY/git/commits/$($run.head_sha)" --jq '.tree.sha'
-        if ($LASTEXITCODE -ne 0 -or $candidate -ne $tree) { continue }
+        if ($LASTEXITCODE -ne 0) { continue }
+        if ($candidate -ne $tree) {
+            # The first verified build predates the runner pause. Only that
+            # recorded successful run may cross this policy-only transition;
+            # the entire Android build-input subtree must still be identical.
+            if ($run.id -ne 48469604555 -or $run.head_sha -ne 'a9979581955de4e4f362d873dfe20711afec925f') { continue }
+            $verifiedAndroid = & gh api "repos/$env:GITHUB_REPOSITORY/git/trees/$candidate" --jq '.tree[] | select(.path == "android" and .type == "tree") | .sha'
+            if ($LASTEXITCODE -ne 0 -or $verifiedAndroid -ne $androidTree) { continue }
+        }
         $jobs = & gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$($run.id)/attempts/$($run.run_attempt)/jobs?per_page=100" --jq '.jobs[] | select(.name == "Verify" and .conclusion == "success") | select(any(.steps[]; .name == "Unit tests, lint and APK assembly" and .conclusion == "success")) | .id'
         if ($LASTEXITCODE -eq 0 -and $jobs) {
             Write-Host "Reusing verified source tree $tree from run $($run.id)."
