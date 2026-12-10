@@ -1,14 +1,11 @@
 name: Android
 on:
-  pull_request:
-    branches: [master]
-    types: [ready_for_review, closed]
   workflow_dispatch:
     inputs:
       operation:
-        description: Check installed tools, verify, or publish a signed release
+        description: Check installed tools, verify, publish a device preview or stable release
         type: choice
-        options: [preflight, verify, release]
+        options: [preflight, verify, preview, release]
         default: preflight
       upload_artifact:
         description: Optional debug APK artifact (expires after 24 hours)
@@ -28,7 +25,7 @@ jobs:
     name: Check existing Windows environment
     if: >-
       github.event_name == 'workflow_dispatch' && inputs.operation == 'preflight' &&
-      inputs.confirm && github.ref == 'refs/heads/master'
+      inputs.confirm && github.actor == github.repository_owner && github.ref == 'refs/heads/master'
     runs-on: youtube-transcript-mobile-runner-win-ci
     timeout-minutes: 5
     steps:
@@ -43,13 +40,9 @@ jobs:
   verify:
     name: Verify
     if: >-
-      (github.event_name == 'workflow_dispatch' && inputs.operation == 'verify' &&
-      inputs.confirm && vars.ANDROID_CI_ENABLED == 'true' && github.ref_type == 'branch') ||
-      (github.event_name == 'pull_request' && github.event.action == 'ready_for_review' &&
-      github.event.pull_request.head.ref == 'release/android-1.0.0-device-ready' &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.user.login == github.repository_owner &&
-      github.actor == github.repository_owner)
+      github.event_name == 'workflow_dispatch' && inputs.operation == 'verify' &&
+      inputs.confirm && vars.ANDROID_CI_ENABLED == 'true' &&
+      github.actor == github.repository_owner && github.ref_type == 'branch'
     runs-on: youtube-transcript-mobile-runner-win-ci
     timeout-minutes: 45
     defaults:
@@ -58,7 +51,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
       - name: Validate release script syntax
         run: |
@@ -69,7 +62,7 @@ jobs:
         run: ./scripts/android-ci.ps1 -Operation sdk
       - name: Unit tests, lint and APK assembly
         env:
-          ANDROID_DEPENDENCY_DOWNLOADS_ALLOWED: ${{ github.event_name == 'pull_request' && 'true' || vars.ANDROID_DEPENDENCY_DOWNLOADS_ALLOWED }}
+          ANDROID_DEPENDENCY_DOWNLOADS_ALLOWED: ${{ vars.ANDROID_DEPENDENCY_DOWNLOADS_ALLOWED }}
         run: ./scripts/android-ci.ps1 -Operation verify
       - name: Debug APK for device acceptance (manual opt-in only)
         if: github.event_name == 'workflow_dispatch' && inputs.upload_artifact == true
@@ -84,13 +77,9 @@ jobs:
   release:
     name: Release
     if: >-
-      (github.event_name == 'workflow_dispatch' && inputs.operation == 'release' &&
-      inputs.confirm && vars.ANDROID_CI_ENABLED == 'true' && github.ref == 'refs/heads/master') ||
-      (github.event_name == 'pull_request' && github.event.action == 'closed' &&
-      github.event.pull_request.merged == true && github.event.pull_request.head.ref == 'release/android-1.0.0-device-ready' &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.user.login == github.repository_owner &&
-      github.actor == github.repository_owner)
+      github.event_name == 'workflow_dispatch' && (inputs.operation == 'release' || inputs.operation == 'preview') &&
+      inputs.confirm && vars.ANDROID_CI_ENABLED == 'true' &&
+      github.actor == github.repository_owner && github.ref == 'refs/heads/master'
     runs-on: youtube-transcript-mobile-runner-win-ci
     timeout-minutes: 45
     permissions:
@@ -102,26 +91,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
       - name: Check existing Android build environment
         run: ./scripts/android-ci.ps1 -Operation sdk
       - name: Preflight release and prepare signing
         env:
-          ANDROID_ALLOW_DEVICE_PREVIEW: ${{ github.event_name == 'pull_request' && 'true' || 'false' }}
+          ANDROID_ALLOW_DEVICE_PREVIEW: ${{ inputs.operation == 'preview' && 'true' || 'false' }}
           GH_TOKEN: ${{ github.token }}
-          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEYSTORE_B64: ${{ inputs.operation == 'release' && secrets.ANDROID_KEYSTORE_B64 || '' }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ inputs.operation == 'release' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          ANDROID_KEY_ALIAS: ${{ inputs.operation == 'release' && secrets.ANDROID_KEY_ALIAS || '' }}
+          ANDROID_KEY_PASSWORD: ${{ inputs.operation == 'release' && secrets.ANDROID_KEY_PASSWORD || '' }}
         run: ./scripts/android-ci.ps1 -Operation prepare
       - name: Build signed APK (reuse successful verification of identical source)
         env:
-          ANDROID_DEPENDENCY_DOWNLOADS_ALLOWED: ${{ github.event_name == 'pull_request' && 'true' || vars.ANDROID_DEPENDENCY_DOWNLOADS_ALLOWED }}
+          ANDROID_DEPENDENCY_DOWNLOADS_ALLOWED: ${{ vars.ANDROID_DEPENDENCY_DOWNLOADS_ALLOWED }}
           GH_TOKEN: ${{ github.token }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ inputs.operation == 'release' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          ANDROID_KEY_ALIAS: ${{ inputs.operation == 'release' && secrets.ANDROID_KEY_ALIAS || '' }}
+          ANDROID_KEY_PASSWORD: ${{ inputs.operation == 'release' && secrets.ANDROID_KEY_PASSWORD || '' }}
         run: ./scripts/android-ci.ps1 -Operation release
       - name: Verify and publish signed APK
         env:
