@@ -19,15 +19,26 @@ class Storage(context: Context) {
     var provider: Provider
         get() = runCatching { Provider.valueOf(prefs.getString("provider","TUBE")!!) }.getOrDefault(Provider.TUBE)
         set(value) { prefs.edit { putString("provider",value.name) } }
-    var chainEnabled: Boolean
+    val chainEnabled: Boolean
         get() = prefs.getBoolean("chainEnabled",false)
-        set(value) { prefs.edit { putBoolean("chainEnabled",value) } }
+    fun saveChainMode(enabled: Boolean,profiles: ChainProfiles) {
+        prefs.edit {
+            putString("chainProfilesV1",encodeChainProfiles(profiles))
+            putBoolean("chainEnabled",enabled)
+        }
+    }
     var chainProfiles: ChainProfiles
         get() {
             prefs.getString("chainProfilesV1",null)?.let { decodeChainProfiles(it)?.let { config -> return config } }
             val legacy=prefs.getString("providerChain",defaultChainProviders.joinToString(",") { it.name }).orEmpty().split(',')
                 .mapNotNull { name -> Provider.entries.firstOrNull { it.name==name } }
-            return defaultChainProfiles(legacy,prefs.getInt("chainTimeoutSeconds",30))
+            val migrated=defaultChainProfiles(legacy,prefs.getInt("chainTimeoutSeconds",30))
+            // Snapshot an already-enabled legacy/implicit chain once. Never
+            // overwrite an existing unreadable profile blob merely by reading it.
+            if(chainEnabled && !prefs.contains("chainProfilesV1")) {
+                prefs.edit { putString("chainProfilesV1",encodeChainProfiles(migrated)) }
+            }
+            return migrated
         }
         set(value) { prefs.edit { putString("chainProfilesV1",encodeChainProfiles(value)) } }
     var theme: String

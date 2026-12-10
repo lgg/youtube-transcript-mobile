@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.3
+
+- Honor the configured whole-call timeout rather than OkHttp's shorter default phase timeout; bound all attempts.
+- Save the exact active chain when toggling sequential mode, and prevent cancelled requests from publishing stale failure states.
+- Fix profile-name normalization at the length boundary and never display `auto` as detected caption language.
+- Regression tests for delayed responses, invalid deadlines, profile persistence and language metadata.
+
 ## 1.4.2
 
 - Keep complete plain text when only timestamped output exceeds the size limit in the ten additional adapters; keep validating all later cues.

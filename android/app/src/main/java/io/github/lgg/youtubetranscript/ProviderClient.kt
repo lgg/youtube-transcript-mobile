@@ -17,6 +17,7 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 private class StatusFailure(val reason: Failure): IOException()
+private const val MAX_PROVIDER_TIMEOUT_SECONDS = 90L
 
 internal fun retryDelaySeconds(retryAfter: String?, reset: String?, nowMillis: Long): Long {
     val seconds=retryAfter?.trim()?.toLongOrNull() ?: retryAfter?.let {
@@ -26,10 +27,15 @@ internal fun retryDelaySeconds(retryAfter: String?, reset: String?, nowMillis: L
     return maxOf(seconds ?: 0,resetSeconds ?: 0,1).coerceAtMost(7*24*60*60L)
 }
 
-class ProviderClient(http: OkHttpClient = OkHttpClient.Builder().callTimeout(90,TimeUnit.SECONDS).build()) {
+class ProviderClient(http: OkHttpClient = OkHttpClient.Builder().callTimeout(MAX_PROVIDER_TIMEOUT_SECONDS,TimeUnit.SECONDS).build()) {
     // OkHttp otherwise follows HTTP 503 with Retry-After: 0 even when
     // retryOnConnectionFailure is false. Expose one result to the chain instead.
     private val http=http.newBuilder().cookieJar(CookieJar.NO_COOKIES).followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
+        // The per-call deadline below is authoritative. OkHttp's default 10-second
+        // phase deadlines otherwise cut off a configured 30–90 second attempt.
+        .connectTimeout(MAX_PROVIDER_TIMEOUT_SECONDS,TimeUnit.SECONDS)
+        .readTimeout(MAX_PROVIDER_TIMEOUT_SECONDS,TimeUnit.SECONDS)
+        .writeTimeout(MAX_PROVIDER_TIMEOUT_SECONDS,TimeUnit.SECONDS)
         .addNetworkInterceptor { chain ->
             val response=chain.proceed(chain.request())
             if(response.code==421 || (response.code==503 && response.header("Retry-After")?.trim()?.toLongOrNull()==0L)) {
@@ -106,6 +112,7 @@ class ProviderClient(http: OkHttpClient = OkHttpClient.Builder().callTimeout(90,
     }
 
     suspend fun get(provider: Provider,id: String,key: String,timeoutSeconds: Long = 90): Transcript = suspendCancellableCoroutine { continuation ->
+        require(timeoutSeconds in 1..MAX_PROVIDER_TIMEOUT_SECONDS)
         val request=request(provider,id,key)
         val cooldown=cooldowns[provider]
         if(cooldown!=null && cooldown.deadline-System.nanoTime()>0) {

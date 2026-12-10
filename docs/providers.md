@@ -22,3 +22,7 @@ See [hosted provider research and next-release plan](research/hosted-transcript-
 ## 1.4.0 additional hosted adapters
 
 See [admission decisions](research/hosted-provider-1.4.0-admission.md). All ten were opt-in in 1.4.0; 1.4.1 includes selected sources in the new recommended preset. Existing saved chains are never silently changed. CleanTranscript is the documented direct TXT endpoint; nine others use publicly observed single-user contracts, not guaranteed developer APIs. Respect service limits and only request content you have permission to use. No browser engine, scripts, cookie reuse, login or challenge bypass. Archive-only CopyYouTubeTranscript uses its published SRT export, not fresh transcription. Chatzam sends the observed lang=en request. HTML parsers accept only actual timestamped caption rows with matching video links; no hydration data. Five candidates remain held for concrete contract, completeness or access barriers.
+
+## 1.4.3 request lifecycle
+
+The selected attempt timeout is a whole-call deadline (10–90 seconds in the profile, 90 seconds in manual mode). Connect/read/write phase deadlines no longer silently cut off a longer configured attempt. Shorter call deadlines still apply. Enabling or disabling chain mode saves the exact selected profile together with the mode, so a future default change cannot silently change an enabled chain. Cancelled requests cannot publish stale failures. `auto` is a language-selection instruction, not a detected transcript language.

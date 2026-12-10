@@ -78,5 +78,12 @@ class ChainProfilesTest {
     @Test fun boundedNameDoesNotSplitSurrogate() {
         assertEquals("a".repeat(59),cleanChainName("a".repeat(59)+"😀"))
         assertEquals("abc",cleanChainName("  a\nbc  "))
+        val boundary=cleanChainName("a".repeat(59)+" remaining")
+        assertEquals("a".repeat(59),boundary)
+        assertEquals(boundary,cleanChainName(boundary))
+        val profile=ChainProfile("boundary",boundary,listOf(ChainEntry(Provider.FREE)))
+        assertTrue(profile.isValid())
+        val config=ChainProfiles(profile.id,listOf(profile))
+        assertEquals(config,decodeChainProfiles(encodeChainProfiles(config)))
     }
 }

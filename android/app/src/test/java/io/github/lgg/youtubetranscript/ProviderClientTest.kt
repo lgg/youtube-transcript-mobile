@@ -142,6 +142,31 @@ class ProviderClientTest {
         }
     }
 
+    @Test fun selectedCallDeadlineIsNotCutShortByPhaseTimeout() {
+        MockWebServer().use { server ->
+            server.start()
+            server.enqueue(MockResponse().setHeadersDelay(250,java.util.concurrent.TimeUnit.MILLISECONDS)
+                .setBodyDelay(250,java.util.concurrent.TimeUnit.MILLISECONDS)
+                .setBody("""{"language":"en","transcript":[{"text":"complete","start":0,"duration":1}]}"""))
+            val http=OkHttpClient.Builder()
+                .readTimeout(50,java.util.concurrent.TimeUnit.MILLISECONDS)
+                .addInterceptor { chain ->
+                    chain.proceed(chain.request().newBuilder().url(server.url("/fixture")).build())
+                }.build()
+            val client=ProviderClient(http)
+            val result=runBlocking { client.get(Provider.FREE,id,"",5) }
+            assertEquals("complete",result.plain)
+            assertEquals(1,server.requestCount)
+        }
+    }
+    @Test fun invalidCallTimeoutCannotSendRequest() {
+        serve(MockResponse().setResponseCode(500)) { client,server ->
+            for(seconds in listOf(0L,-1L,91L)) {
+                assertTrue(runCatching { client.get(Provider.FREE,id,"",seconds) }.exceptionOrNull() is IllegalArgumentException)
+            }
+            assertEquals(0,server.requestCount)
+        }
+    }
     @Test fun retryAfterParsing() {
         assertEquals(60L,retryDelaySeconds("60",null,0))
         assertEquals(120L,retryDelaySeconds("1","120",0))

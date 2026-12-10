@@ -30,7 +30,7 @@ enum class Failure { INVALID, KEY, KEY_STORAGE, NETWORK, RESPONSE, AUTH, QUOTA, 
 class TranscriptException(val reason: Failure): Exception()
 
 internal fun captionLanguage(value: Any?): String? =
-    (value as? String)?.takeIf { it.length<=35 && it.matches(Regex("[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*")) }
+    (value as? String)?.takeIf { !it.equals("auto",ignoreCase=true) && it.length<=35 && it.matches(Regex("[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*")) }
 
 internal fun validApiKey(value: String): Boolean = value.isNotEmpty() && value.length <= 4096 && value.all { it.code in 33..126 }
 
