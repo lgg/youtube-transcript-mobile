@@ -39,6 +39,7 @@ class MainActivity: AppCompatActivity() {
     private fun handle(intent: Intent) {
         if(intent.action == Intent.ACTION_SEND) {
             suggestClipboard = false
+            explicitQuickEntry = false
             model.newEntry()
             val shared = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty()
             model.acceptShared(shared)

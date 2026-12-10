@@ -247,7 +247,7 @@ switch ($Operation) {
         if ($LASTEXITCODE -ne 0) { throw 'APK signature invalid.' }
         $signature | Write-Host
         $expected = '1c4df3c77a263156defcb09a283f1febab00349520b347d54b67fcbf9aa7442c'
-        if (($signature -join " ") -notmatch ("(?i)Signer #1 certificate SHA-256 digest:s*" + $expected)) { throw 'APK signing certificate differs from the installed version.' }
+        if (($signature -join " ") -notmatch ("(?i)Signer #1 certificate SHA-256 digest:\s*" + $expected)) { throw 'APK signing certificate differs from the installed version.' }
         $badging = & $aapt dump badging $apk
         if ($LASTEXITCODE -ne 0 -or -not (($badging -join " ") -like "*name='$package' versionCode='$($version.Code)' versionName='$($version.Name)'*")) {
             throw 'APK identity or version mismatch.'

@@ -329,6 +329,7 @@ private fun SettingsMenu(open: (String) -> Unit) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AppearanceSettings(model: TranscriptModel) {
+    val context = LocalContext.current
     val chooser = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> uri?.let(model::importIcon) }
     SectionCard {
         Text(stringResource(R.string.theme),style=MaterialTheme.typography.titleMedium)
@@ -559,28 +560,30 @@ private fun History(model: TranscriptModel,open: (Transcript) -> Unit) {
             TextButton(onClick={confirmClear=true}) { Text(stringResource(R.string.clear_history)) }
         }
         if(items.isEmpty()) SupportingText(stringResource(R.string.history_no_match))
-        items.forEach { item ->
-            key(item.id,item.provider) {
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Column(
-                        Modifier.weight(1f).clickable(role=Role.Button,onClickLabel=stringResource(R.string.open_transcript)) { open(item) }.padding(vertical=10.dp),
-                        verticalArrangement=Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(item.title.ifBlank { item.id },style=MaterialTheme.typography.titleMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
-                        Text(item.provider.label + " · " + dateFormat.format(Date(item.created)),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(item.plain.take(180),style=MaterialTheme.typography.bodyMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
-                    }
-                    var menu by remember { mutableStateOf(false) }
-                    Box {
-                        IconButton(onClick={menu=true}) {
-                            Icon(painterResource(R.drawable.ic_more),stringResource(R.string.history_actions))
+        Column(Modifier.fillMaxWidth()) {
+            items.forEach { item ->
+                key(item.id,item.provider) {
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        Column(
+                            Modifier.weight(1f).clickable(role=Role.Button,onClickLabel=stringResource(R.string.open_transcript)) { open(item) }.padding(vertical=10.dp),
+                            verticalArrangement=Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(item.title.ifBlank { item.id },style=MaterialTheme.typography.titleMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
+                            Text(item.provider.label + " · " + dateFormat.format(Date(item.created)),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(item.plain.take(180),style=MaterialTheme.typography.bodyMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
                         }
-                        DropdownMenu(expanded=menu,onDismissRequest={menu=false}) {
-                            DropdownMenuItem(text={Text(stringResource(R.string.delete))},onClick={menu=false;pendingDelete=item})
+                        var menu by remember { mutableStateOf(false) }
+                        Box {
+                            IconButton(onClick={menu=true}) {
+                                Icon(painterResource(R.drawable.ic_more),stringResource(R.string.history_actions))
+                            }
+                            DropdownMenu(expanded=menu,onDismissRequest={menu=false}) {
+                                DropdownMenuItem(text={Text(stringResource(R.string.delete))},onClick={menu=false;pendingDelete=item})
+                            }
                         }
                     }
+                    if (item != items.last()) HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
                 }
-                HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
             }
         }
     }
