@@ -42,6 +42,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.selection.toggleable
@@ -92,7 +98,16 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Uni
         var screen by rememberSaveable { mutableStateOf("main") }
         var seenEntry by rememberSaveable { mutableIntStateOf(model.entryVersion) }
         LaunchedEffect(model.entryVersion) { if(seenEntry != model.entryVersion) { screen = "main"; seenEntry = model.entryVersion } }
-        val back = { screen = if (screen in listOf("appearance","quick","providers","about")) "settings" else "main" }
+        var providerReturn by rememberSaveable { mutableStateOf("settings") }
+        val back = {
+            screen = when {
+                screen == "name" || screen == "icon" -> "appearance"
+                screen.startsWith("provider/") -> "providers"
+                screen == "providers" -> providerReturn
+                screen in listOf("appearance","quick","permissions","about") -> "settings"
+                else -> "main"
+            }
+        }
         BackHandler(screen != "main",onBack=back)
         val snackbar = remember { SnackbarHostState() }
         LaunchedEffect(model.brandingMessage) {
@@ -102,7 +117,7 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Uni
             }
         }
         Scaffold(containerColor=MaterialTheme.colorScheme.background,snackbarHost={SnackbarHost(snackbar)}, topBar = {
-            TopAppBar(colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.background), title = { Text(if(screen=="main") model.displayTitle else stringResource(when(screen) {"settings" -> R.string.settings; "history" -> R.string.history; "appearance" -> R.string.appearance; "quick" -> R.string.quick_access; "providers" -> R.string.providers; "about" -> R.string.about; else -> R.string.app_name}),style=MaterialTheme.typography.titleLarge,maxLines=1,overflow=TextOverflow.Ellipsis) },
+            TopAppBar(colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.background), title = { Text(if(screen=="main") model.displayTitle else if(screen.startsWith("provider/")) Provider.entries.firstOrNull { it.name == screen.substringAfter("/") }?.label ?: stringResource(R.string.providers) else stringResource(when(screen) {"settings" -> R.string.settings; "history" -> R.string.history; "appearance" -> R.string.appearance; "name" -> R.string.display_title; "icon" -> R.string.app_icon; "permissions" -> R.string.permissions; "quick" -> R.string.quick_access; "providers" -> R.string.providers; "about" -> R.string.about; else -> R.string.app_name}),style=MaterialTheme.typography.titleLarge,maxLines=1,overflow=TextOverflow.Ellipsis) },
                 navigationIcon = { if(screen != "main") IconButton(onClick=back) { Icon(painterResource(R.drawable.ic_back),stringResource(R.string.back)) } },
                 actions = { if(screen=="main") {
                     IconButton(onClick={screen="history"}) { Icon(painterResource(R.drawable.ic_history),stringResource(R.string.history)) }
@@ -111,15 +126,20 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Uni
         }) { padding ->
             Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(),contentAlignment=Alignment.TopCenter) {
                 val scroll = key(screen, model.entryVersion) { rememberScrollState() }
-                Column(Modifier.widthIn(max=680.dp).fillMaxWidth().verticalScroll(scroll).padding(horizontal=20.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(24.dp)) {
+                Column(Modifier.widthIn(max=680.dp).fillMaxWidth().verticalScroll(scroll).padding(horizontal=20.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
                     when(screen) {
-                        "settings" -> SettingsMenu { screen=it }
-                        "appearance" -> AppearanceSettings(model)
-                        "quick" -> QuickSettings(model)
-                        "providers" -> ProviderSettings(model)
+                        "settings" -> SettingsMenu { providerReturn="settings"; screen=it }
+                        "appearance" -> AppearanceSettings(model) { screen=it }
+                        "name" -> NameSettings(model)
+                        "icon" -> IconSettings(model)
+                        "permissions" -> PermissionsScreen(model)
+                        "quick" -> QuickSettings(model) { screen="permissions" }
+                        "providers" -> ProviderSettings(model) { screen="provider/" + it.name }
                         "about" -> AboutSettings()
                         "history" -> History(model) { model.open(it); screen="main" }
-                        else -> MainScreen(model,paste,copy,export,share,scroll) { screen="providers" }
+                        else -> if(screen.startsWith("provider/")) {
+                            Provider.entries.firstOrNull { it.name == screen.substringAfter("/") }?.let { ProviderDetail(model,it) }
+                        } else MainScreen(model,paste,copy,export,share,scroll) { providerReturn="main"; screen="providers" }
                     }
                 }
             }
@@ -170,6 +190,7 @@ private fun MainScreen(
             OutlinedTextField(
                 value=model.input,onValueChange=model::setInputValue,label={Text(stringResource(R.string.url))},
                 isError=model.failure==Failure.INVALID,
+                supportingText=if(model.failure==Failure.INVALID) ({ Text(stringResource(R.string.invalid)) }) else null,
                 singleLine=true,modifier=Modifier.fillMaxWidth(),
                 trailingIcon={TextButton(onClick=paste) { Text(stringResource(R.string.paste)) }},
                 keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Uri,imeAction=ImeAction.Go),
@@ -217,7 +238,7 @@ private fun MainScreen(
         LinearProgressIndicator(Modifier.fillMaxWidth())
         TextButton(onClick=model::cancel) { Text(stringResource(R.string.cancel)) }
     }
-    model.failure?.let { failure ->
+    model.failure?.takeUnless { it == Failure.INVALID && (result == null || editSource) }?.let { failure ->
         Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.errorContainer),modifier=Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(failure.resource()),color=MaterialTheme.colorScheme.onErrorContainer)
@@ -241,7 +262,7 @@ private fun MainScreen(
             scope.launch { scroll.scrollTo(readerTop.coerceIn(0,scroll.maxValue)) }
         }
         Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
-            Text(result.title.ifBlank { result.id },modifier=Modifier.semantics { heading() },style=MaterialTheme.typography.headlineSmall.copy(fontWeight=FontWeight.SemiBold))
+            Text(displayVideoTitle(result),modifier=Modifier.semantics { heading() },style=MaterialTheme.typography.headlineSmall.copy(fontWeight=FontWeight.SemiBold))
             SupportingText(result.provider.label)
             FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 if(!editSource) TextButton(onClick={editSource=true;scope.launch { scroll.scrollTo(0) }}) {
@@ -279,7 +300,17 @@ private fun MainScreen(
         }
         Card(modifier=Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceContainerLow)) {
             SelectionContainer {
-                Text(pages[index],modifier=Modifier.padding(18.dp),style=MaterialTheme.typography.bodyLarge.copy(lineHeight=26.sp))
+                val timestampColor = MaterialTheme.colorScheme.onSurfaceVariant
+                val pageText = pages[index]
+                val styled = remember(pageText,timed,timestampColor) {
+                    buildAnnotatedString {
+                        append(pageText)
+                        if (timed) timestampPrefix.findAll(pageText).forEach { match ->
+                            addStyle(SpanStyle(color=timestampColor,fontFamily=FontFamily.Monospace,fontSize=13.sp,fontWeight=FontWeight.Medium),match.range.first,match.range.last+1)
+                        }
+                    }
+                }
+                Text(styled,modifier=Modifier.padding(16.dp),style=MaterialTheme.typography.bodyLarge.copy(lineHeight=25.sp))
             }
         }
         if (pages.size > 1) TranscriptPager(index,pages.size,selectPage)
@@ -307,6 +338,7 @@ private fun SettingsMenu(open: (String) -> Unit) {
         Triple("appearance",R.string.appearance,R.string.appearance_hint),
         Triple("quick",R.string.quick_access,R.string.quick_hint),
         Triple("providers",R.string.providers,R.string.providers_hint),
+        Triple("permissions",R.string.permissions,R.string.permissions_hint),
         Triple("about",R.string.about,R.string.about_hint)
     )
     Column(Modifier.fillMaxWidth()) {
@@ -328,9 +360,8 @@ private fun SettingsMenu(open: (String) -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AppearanceSettings(model: TranscriptModel) {
+private fun AppearanceSettings(model: TranscriptModel, open: (String) -> Unit) {
     val context = LocalContext.current
-    val chooser = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> uri?.let(model::importIcon) }
     SectionCard {
         Text(stringResource(R.string.theme),style=MaterialTheme.typography.titleMedium)
         FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -351,8 +382,28 @@ private fun AppearanceSettings(model: TranscriptModel) {
         }
     }
 
+    Column(Modifier.fillMaxWidth()) {
+        SettingsRow(stringResource(R.string.display_title),model.displayTitle) { open("name") }
+        HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
+        SettingsRow(stringResource(R.string.app_icon),stringResource(model.brandIcon.title)) { open("icon") }
+    }
+}
+
+@Composable
+private fun SettingsRow(title: String, detail: String, open: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min=64.dp).clickable(role=Role.Button,onClick=open).padding(vertical=10.dp),
+        horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically) {
+        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+            Text(title,style=MaterialTheme.typography.titleMedium)
+            SupportingText(detail)
+        }
+        Icon(painterResource(R.drawable.ic_chevron),null,tint=MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun NameSettings(model: TranscriptModel) {
     Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
-        Text(stringResource(R.string.display_title),style=MaterialTheme.typography.titleMedium,modifier=Modifier.semantics { heading() })
         Surface(shape=MaterialTheme.shapes.medium,color=MaterialTheme.colorScheme.surfaceContainerLow,modifier=Modifier.fillMaxWidth()) {
             Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                 val bitmap = model.customIcon
@@ -370,12 +421,17 @@ private fun AppearanceSettings(model: TranscriptModel) {
             Text(stringResource(R.string.save))
         }
     }
-    HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
+}
+
+@Composable
+private fun IconSettings(model: TranscriptModel) {
+    val chooser = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> uri?.let(model::importIcon) }
     Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
-        Text(stringResource(R.string.app_icon),style=MaterialTheme.typography.titleMedium,modifier=Modifier.semantics { heading() })
+        var pending by remember { mutableStateOf<BrandIcon?>(null) }
+        pending?.let { icon -> AlertDialog(onDismissRequest={pending=null},title={Text(stringResource(R.string.change_icon))},text={Text(stringResource(R.string.icon_restart_hint))},confirmButton={TextButton(onClick={pending=null;model.selectIcon(icon)}){Text(stringResource(R.string.apply_change))}},dismissButton={TextButton(onClick={pending=null}){Text(stringResource(R.string.cancel))}}) }
         BrandIcon.entries.forEach { icon ->
             if(icon != BrandIcon.CUSTOM || model.customIcon != null) {
-                Row(Modifier.fillMaxWidth().heightIn(min=56.dp).selectable(selected=model.brandIcon==icon,enabled=!model.brandingBusy,role=Role.RadioButton,onClick={model.selectIcon(icon)}),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth().heightIn(min=56.dp).selectable(selected=model.brandIcon==icon,enabled=!model.brandingBusy,role=Role.RadioButton,onClick={if(icon != model.brandIcon) pending=icon}),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                     val bitmap = model.customIcon
                     if(icon == BrandIcon.CUSTOM && bitmap != null) {
                         Image(bitmap.asImageBitmap(),null,modifier=Modifier.size(44.dp))
@@ -404,7 +460,7 @@ private fun ChoiceRow(label: String,selected: Boolean,onClick: () -> Unit) {
 }
 
 @Composable
-private fun QuickSettings(model: TranscriptModel) {
+private fun QuickSettings(model: TranscriptModel, openPermissions: () -> Unit) {
     val context = LocalContext.current
     SectionCard {
         Row(
@@ -421,7 +477,7 @@ private fun QuickSettings(model: TranscriptModel) {
             Switch(checked=model.autoPaste,onCheckedChange=null)
         }
         HorizontalDivider()
-        SupportingText(stringResource(R.string.tile_help))
+        SupportingText(stringResource(R.string.quick_actions_hint))
         if(android.os.Build.VERSION.SDK_INT >= 33) OutlinedButton(
             onClick={
                 val status = context.getSystemService(android.app.StatusBarManager::class.java)
@@ -440,26 +496,87 @@ private fun QuickSettings(model: TranscriptModel) {
             },modifier=Modifier.fillMaxWidth()
         ) { Text(stringResource(R.string.add_tile),textAlign=TextAlign.Center) }
         val widgets = android.appwidget.AppWidgetManager.getInstance(context)
-        if(widgets.isRequestPinAppWidgetSupported) OutlinedButton(onClick={
+        OutlinedButton(enabled=widgets.isRequestPinAppWidgetSupported,onClick={
             val requested = runCatching { widgets.requestPinAppWidget(android.content.ComponentName(context,TranscriptWidget::class.java),null,null) }.getOrDefault(false)
             if (!requested) Toast.makeText(context,R.string.widget_not_added,Toast.LENGTH_SHORT).show()
         },modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.add_widget),textAlign=TextAlign.Center) }
     }
-
+    SettingsRow(stringResource(R.string.permissions),stringResource(R.string.permissions_hint),openPermissions)
 }
 
 @Composable
-private fun ProviderSettings(model: TranscriptModel) {
-    SupportingText(stringResource(R.string.keys_intro))
-    SectionCard {
-        Text(Provider.TUBE.label,style=MaterialTheme.typography.titleMedium)
-        SupportingText(stringResource(R.string.experimental))
-        ProviderWebsite(Provider.TUBE)
-    }
-    Provider.entries.filter { it.requiresKey }.forEach { provider ->
-        key(provider) { ProviderKeyCard(model,provider) }
+private fun ProviderSettings(model: TranscriptModel,open: (Provider) -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        Provider.entries.forEachIndexed { index, provider ->
+            val detail = if(!provider.requiresKey) R.string.experimental else if(model.storedKeys[provider] == true) R.string.key_stored else R.string.key_not_stored
+            SettingsRow(provider.label,stringResource(detail)) { open(provider) }
+            if(index < Provider.entries.lastIndex) HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
+        }
     }
 }
+
+@Composable
+private fun ProviderDetail(model: TranscriptModel,provider: Provider) {
+    if(provider.requiresKey) {
+        SupportingText(stringResource(R.string.keys_intro))
+        ProviderKeyCard(model,provider)
+    } else {
+        SupportingText(stringResource(R.string.experimental))
+        ProviderWebsite(provider)
+    }
+}
+
+@Composable
+private fun PermissionsScreen(model: TranscriptModel) {
+    val context = LocalContext.current
+    val owner = context.findActivity() as? LifecycleOwner
+    var snapshot by remember { mutableStateOf(accessSnapshot(context)) }
+    DisposableEffect(owner,context) {
+        val observer = LifecycleEventObserver { _,event -> if(event == Lifecycle.Event.ON_RESUME) snapshot = accessSnapshot(context) }
+        owner?.lifecycle?.addObserver(observer)
+        onDispose { owner?.lifecycle?.removeObserver(observer) }
+    }
+    fun status(supported: Boolean?): Int = when(supported) {
+        true -> R.string.supported
+        false -> R.string.unsupported
+        null -> R.string.unknown_status
+    }
+    SupportingText(stringResource(R.string.access_intro))
+    SectionCard {
+        Text(stringResource(R.string.internet_access),style=MaterialTheme.typography.titleMedium)
+        SupportingText(stringResource(if(snapshot.internet) R.string.access_granted else R.string.access_unavailable))
+        HorizontalDivider()
+        Text(stringResource(R.string.pin_shortcut),style=MaterialTheme.typography.titleMedium)
+        SupportingText(stringResource(status(snapshot.shortcuts)))
+        snapshot.pinned?.let { SupportingText(stringResource(R.string.pinned_count,it)) }
+        OutlinedButton(onClick=model::pinPersonalShortcut,enabled=snapshot.shortcuts == true,modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.test_shortcut)) }
+        HorizontalDivider()
+        Text(stringResource(R.string.add_widget),style=MaterialTheme.typography.titleMedium)
+        SupportingText(stringResource(status(snapshot.widgets)))
+        snapshot.widgetCount?.let { SupportingText(stringResource(R.string.widget_count,it)) }
+        OutlinedButton(enabled=snapshot.widgets==true,onClick={
+            val requested=runCatching { android.appwidget.AppWidgetManager.getInstance(context).requestPinAppWidget(android.content.ComponentName(context,TranscriptWidget::class.java),null,null) }.getOrDefault(false)
+            if(!requested) Toast.makeText(context,R.string.widget_not_added,Toast.LENGTH_SHORT).show()
+        },modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.test_widget)) }
+        HorizontalDivider()
+        Text(stringResource(R.string.add_tile),style=MaterialTheme.typography.titleMedium)
+        SupportingText(stringResource(R.string.tile_manual_check))
+    }
+    if(snapshot.xiaomi) {
+        Text(stringResource(R.string.miui_permissions),style=MaterialTheme.typography.titleMedium)
+        SupportingText(stringResource(R.string.miui_help))
+        SupportingText(stringResource(R.string.miui_widget_help))
+    }
+    OutlinedButton(onClick={
+        if(!openAppPermissions(context,snapshot.xiaomi)) Toast.makeText(context,R.string.settings_open_error,Toast.LENGTH_SHORT).show()
+    },modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.open_app_permissions)) }
+    TextButton(onClick={snapshot=accessSnapshot(context)},modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.refresh)) }
+    SupportingText(stringResource(R.string.no_extra_permissions))
+}
+
+@Composable
+private fun displayVideoTitle(item: Transcript): String =
+    normalizedVideoTitle(item.title,item.id) ?: stringResource(R.string.video_fallback,item.id)
 
 @Composable
 private fun ProviderWebsite(provider: Provider) {
@@ -532,7 +649,7 @@ private fun History(model: TranscriptModel,open: (Transcript) -> Unit) {
     pendingDelete?.let { item ->
         AlertDialog(
             onDismissRequest={pendingDelete=null},title={Text(stringResource(R.string.confirm_delete_item))},
-            text={Text(item.title.ifBlank { item.id })},
+            text={Text(displayVideoTitle(item))},
             confirmButton={TextButton(onClick={model.delete(item);pendingDelete=null}){Text(stringResource(R.string.delete))}},
             dismissButton={TextButton(onClick={pendingDelete=null}){Text(stringResource(R.string.cancel))}}
         )
@@ -568,7 +685,7 @@ private fun History(model: TranscriptModel,open: (Transcript) -> Unit) {
                             Modifier.weight(1f).clickable(role=Role.Button,onClickLabel=stringResource(R.string.open_transcript)) { open(item) }.padding(vertical=10.dp),
                             verticalArrangement=Arrangement.spacedBy(4.dp)
                         ) {
-                            Text(item.title.ifBlank { item.id },style=MaterialTheme.typography.titleMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
+                            Text(displayVideoTitle(item),style=MaterialTheme.typography.titleMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
                             Text(item.provider.label + " · " + dateFormat.format(Date(item.created)),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(item.plain.take(180),style=MaterialTheme.typography.bodyMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
                         }

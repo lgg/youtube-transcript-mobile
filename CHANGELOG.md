@@ -1,3 +1,10 @@
+## 1.2.0
+
+- Dedicated permissions and launcher diagnostics, including MIUI/HyperOS guidance
+- Compact appearance and provider submenus, inline link errors, clearer timestamps
+- Best-effort public video title lookup for new and reopened transcripts
+- Separate launcher entry activity and explicit icon change confirmation
+
 ## 1.1.0
 
 - Neutral monochrome light and dark themes
