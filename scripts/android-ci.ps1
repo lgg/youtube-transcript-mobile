@@ -66,12 +66,16 @@ function Test-VerifiedSource {
     if ($LASTEXITCODE -ne 0) { return $false }
     $json = & gh api "repos/$env:GITHUB_REPOSITORY/actions/workflows/android-release.yml/runs?status=success&per_page=100"
     if ($LASTEXITCODE -ne 0) { return $false }
-    $runs = ($json | ConvertFrom-Json).workflow_runs
+    try { $runs = ($json | ConvertFrom-Json -ErrorAction Stop).workflow_runs }
+    catch {
+        Write-Warning 'Verification history unavailable; running complete checks.'
+        return $false
+    }
     foreach ($run in $runs) {
         if ($run.head_repository.full_name -ne $env:GITHUB_REPOSITORY -or $run.event -notin @('pull_request','workflow_dispatch')) { continue }
         $candidate = & gh api "repos/$env:GITHUB_REPOSITORY/git/commits/$($run.head_sha)" --jq '.tree.sha'
         if ($LASTEXITCODE -ne 0 -or $candidate -ne $tree) { continue }
-        $jobs = & gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$($run.id)/attempts/$($run.run_attempt)/jobs?per_page=100" --jq '.jobs[] | select(.name == "Verify" and .conclusion == "success") | .id'
+        $jobs = & gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$($run.id)/attempts/$($run.run_attempt)/jobs?per_page=100" --jq '.jobs[] | select(.name == "Verify" and .conclusion == "success") | select(any(.steps[]; .name == "Unit tests, lint and APK assembly" and .conclusion == "success")) | .id'
         if ($LASTEXITCODE -eq 0 -and $jobs) {
             Write-Host "Reusing verified source tree $tree from run $($run.id)."
             return $true
@@ -132,6 +136,15 @@ switch ($Operation) {
         "$hash  $name" | Set-Content -Encoding ascii "dist/$name.sha256"
         $notes = "Android $($version.Name). See CHANGELOG.md."
         Invoke-Checked gh @('release','create',$version.Tag,'--repo',$env:GITHUB_REPOSITORY,'--target',$env:GITHUB_SHA,'--title',"Android $($version.Name)",'--notes',$notes,'--latest',"dist/$name","dist/$name.sha256")
+        $published = & gh release view $version.Tag --repo $env:GITHUB_REPOSITORY --json tagName,isDraft,isPrerelease,assets
+        if ($LASTEXITCODE -ne 0) { throw 'Could not verify the published release.' }
+        $release = $published | ConvertFrom-Json
+        if ($release.tagName -ne $version.Tag -or $release.isDraft -or $release.isPrerelease) { throw 'Published release metadata mismatch.' }
+        foreach ($asset in @($name,"$name.sha256")) {
+            $local = Get-Item "dist/$asset"
+            $remote = @($release.assets | Where-Object { $_.name -eq $asset -and $_.state -eq 'uploaded' -and $_.size -eq $local.Length })
+            if ($remote.Count -ne 1) { throw "Published asset missing or size mismatch: $asset" }
+        }
     }
     'clean' {
         $key = Get-KeyPath

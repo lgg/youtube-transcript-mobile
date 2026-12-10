@@ -50,7 +50,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
         }
     }
 
-    private fun setResult(value: Transcript?) {
+    private fun updateTranscriptResult(value: Transcript?) {
         result = value
         state["resultId"] = value?.id
         state["resultProvider"] = value?.provider?.name
@@ -78,7 +78,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
         if (id == null) {
             setInputValue("")
             cancel()
-            setResult(null)
+            updateTranscriptResult(null)
             failure = Failure.INVALID
         } else {
             setInputValue(Video.url(id))
@@ -91,7 +91,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
         cancel()
         input = bounded
         state["input"] = Video.parse(input)?.let(Video::url).orEmpty()
-        setResult(null)
+        updateTranscriptResult(null)
         failure = null
     }
 
@@ -100,7 +100,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
         cancel()
         provider = value
         storage.provider = value
-        setResult(null)
+        updateTranscriptResult(null)
         failure = null
     }
 
@@ -119,7 +119,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
         storage.provider = provider
         input = Video.url(item.id)
         state["input"] = input
-        setResult(item)
+        updateTranscriptResult(item)
         failure = null
     }
 
@@ -130,17 +130,17 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
         failure = null
         if (!refresh) {
             history.firstOrNull { it.id == id && it.provider == selected }?.let {
-                setResult(it)
+                updateTranscriptResult(it)
                 return
             }
         }
         busy = true
-        if (!refresh) setResult(null)
+        if (!refresh) updateTranscriptResult(null)
         job = viewModelScope.launch {
             try {
                 val key = withContext(Dispatchers.IO) { storage.key(selected) }
                 val item = client.get(selected, id, key)
-                setResult(item)
+                updateTranscriptResult(item)
                 history = boundedHistory(listOf(item) + history.filterNot {
                     it.id == id && it.provider == selected
                 })
@@ -163,7 +163,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
         history = if (item == null) emptyList() else history.filterNot {
             it.id == item.id && it.provider == item.provider
         }
-        if (item == null || (result?.id == item.id && result?.provider == item.provider)) setResult(null)
+        if (item == null || (result?.id == item.id && result?.provider == item.provider)) updateTranscriptResult(null)
         persistHistory()
     }
 
