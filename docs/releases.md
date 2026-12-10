@@ -16,4 +16,4 @@ Permissions acceptance: open diagnostics, verify launcher support and counts, re
 
 The 1.2.0 Verify and Release jobs completed on the designated runner. Manual-only CI has been restored.
 
-For this explicit 1.2.1 maintenance release only, the owner-controlled internal release/android-1.2.1 branch may trigger Verify on ready-for-review and Release on merge. The same verified tree is required for publication. Remove this exception after publication. No system installations or dependency downloads requested.
+The 1.2.1 Verify and Release jobs completed on the designated runner. Manual-only CI has been restored.
