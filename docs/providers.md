@@ -9,3 +9,7 @@ The Android client ports the three hosted caption adapters from [Flow Launcher Y
 Programmatic access may require a paid plan. Live availability and user-specific API credentials must be verified on a device; fixture tests validate parsing and request construction only. Never commit or distribute personal keys. Provider terms and availability may change independently of this app.
 
 Timestamped text is omitted if it would exceed the per-transcript limit while the plain text remains usable. The client never invents missing timestamps.
+
+## Provider expansion research
+
+See [hosted provider research and next-release plan](research/hosted-transcript-providers.md), including the A-tier integration queue and proposed sequential fallback mode. These are planned capabilities, not current app behavior. Tracking: [#13](https://github.com/lgg/youtube-transcript-mobile/issues/13), [#14](https://github.com/lgg/youtube-transcript-mobile/issues/14).
