@@ -34,7 +34,7 @@ class ProviderChainTest {
             assertTrue(runCatching { firstSuccessful(sources) { it } }.exceptionOrNull() is IllegalArgumentException)
         }
     }
-    @Test fun noOverlapAndCancellationBetweenAttempts() = runBlocking {
+    @Test fun noOverlapAndStopAfterSuccess() = runBlocking {
         var active=0
         val order=mutableListOf<Int>()
         val result=firstSuccessful(listOf(1,2,3)) { p ->

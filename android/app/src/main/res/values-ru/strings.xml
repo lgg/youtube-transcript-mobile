@@ -158,4 +158,11 @@
     <string name="experimental_unavailable">Экспериментальный — последняя проверка не удалась</string>
     <string name="chain_timeout_choice">Таймаут: %1$d сек.</string>
     <string name="attempt_elapsed">Прошло: %1$d сек.</string>
+    <string name="default_chain">Основная цепочка</string>
+    <string name="new_chain">Новая цепочка</string>
+    <string name="rename_chain">Переименовать</string>
+    <string name="delete_chain">Удалить цепочку</string>
+    <string name="chain_name">Название цепочки</string>
+    <string name="chain_name_invalid">Введите уникальное непустое название</string>
+    <string name="chain_enabled_count">Включено: %1$d из %2$d</string>
 </resources>

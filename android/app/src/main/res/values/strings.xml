@@ -158,4 +158,11 @@
     <string name="experimental_unavailable">Experimental — last live probe failed</string>
     <string name="chain_timeout_choice">Timeout: %1$d sec</string>
     <string name="attempt_elapsed">Elapsed: %1$d sec</string>
+    <string name="default_chain">Default chain</string>
+    <string name="new_chain">New chain</string>
+    <string name="rename_chain">Rename</string>
+    <string name="delete_chain">Delete chain</string>
+    <string name="chain_name">Chain name</string>
+    <string name="chain_name_invalid">Choose a unique non-empty name</string>
+    <string name="chain_enabled_count">Enabled: %1$d of %2$d</string>
 </resources>

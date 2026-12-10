@@ -75,6 +75,17 @@ Anonymous public HTTP calls from BrowserOS Neo (not Android), within stated quot
 
 DataToll GET contract and nested timed-segment fields are documented by the operator. YouTube2Text POST contract includes video_id, text, segments and segment_count; the adapter sends documented lang=en. Other languages remain unverified. Both implemented as explicitly labeled experimental candidates, not default chain sources. Their response fixtures are synthetic and live success remains a release gate. No API credentials, private endpoints, scraping or bypass.
 
+## Follow-up contract audit
+
+- [FreeTranscriptAPI](https://freetranscriptapi.com/docs): verified documented JSON format, required language, numeric timing, anonymous hourly and global quotas; explicitly request JSON.
+- [DataToll actor segment schema](https://apify.com/tokenkite/youtube-transcript-intel/output-schema): confirms start_ms, duration_ms and text.
+- A44 [YouTubeTranscript.co](https://youtubetranscript.co/youtube-transcript-api/): operator says direct REST API is in development; no contract to implement.
+- [GetYouTubeTranscript](https://getyoutubetranscript.com/docs) (B): account key required.
+- [TubeToTranscript remote MCP](https://github.com/TubeToTranscript/tubetotranscript-mcp) (B): remote endpoint requires key; anonymous implementation is local, out of scope.
+- [vid2context](https://vid2context.com/docs/how-to/free-youtube-transcript-api/) (B): hosted endpoint explicitly a demo, self-host recommended; not included.
+- [Scrape Everything](https://scrapeeverything.com/scrapers/youtube/transcript): anonymous web demo, paid production API. No new adapter.
+- No additional documented authorized anonymous production HTTP contract identified in this follow-up. Unresolved leads remain eligible for a later research pass, not treated as disproven.
+
 ## Remaining release gates
 
 - Actual Android build/lint/unit tests and device smoke; validate complete transcript, cancellation, error/timeout fallback and UI, no caption and long-video cases.

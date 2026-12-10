@@ -1,6 +1,6 @@
 ## 1.3.0 (planned; not published)
 
-- Optional ordered fallback chain, 1–10 distinct providers as registry grows, configurable timeout, cancellation, progress and failure reasons.
+- Optional ordered fallback, up to 10 distinct providers per named saved chain, per-source switches, configurable timeout, cancellation, progress and failure reasons.
 - FreeTranscriptAPI keyless adapter (browser smoke passed); experimental DataToll and YouTube2Text adapters (live probes HTTP 503; Android acceptance pending).
 - Preserve manual strategy and original package/signing policy. No local extraction or backend.
 

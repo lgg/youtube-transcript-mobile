@@ -25,7 +25,7 @@ History is saved locally and can be searched by title, video ID, provider or tra
 | YouTube Transcript AI | Personal API key |
 | YTTranscript.ai | Personal API key and API-enabled plan |
 
-The app uses existing captions through the selected service. There is no project-operated server, audio extraction, local model or overlay; optional sequential provider fallback is available. Caption availability and provider terms may vary. [Provider contracts](docs/providers.md) · [Privacy](docs/privacy.md).
+The app uses existing captions through the selected service. There is no project-operated server, audio extraction, local model or overlay; optional sequential provider fallback is available with named saved chains, per-source switches and configurable timeouts. Caption availability and provider terms may vary. [Provider contracts](docs/providers.md) · [Privacy](docs/privacy.md).
 
 ## Installation
 

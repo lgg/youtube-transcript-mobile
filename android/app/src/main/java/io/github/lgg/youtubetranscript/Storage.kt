@@ -22,17 +22,14 @@ class Storage(context: Context) {
     var chainEnabled: Boolean
         get() = prefs.getBoolean("chainEnabled",false)
         set(value) { prefs.edit { putBoolean("chainEnabled",value) } }
-    var chainTimeoutSeconds: Int
-        get() = prefs.getInt("chainTimeoutSeconds",30).takeIf(::validChainTimeout) ?: 30
-        set(value) { require(validChainTimeout(value)); prefs.edit { putInt("chainTimeoutSeconds",value) } }
-    var chain: List<Provider>
-        get() = prefs.getString("providerChain","TUBE,FREE").orEmpty().split(',')
-            .mapNotNull { name -> Provider.entries.firstOrNull { it.name == name } }
-            .distinct().take(10).ifEmpty { listOf(Provider.TUBE) }
-        set(value) {
-            require(value.size in 1..10 && value.distinct() == value)
-            prefs.edit { putString("providerChain",value.joinToString(",") { it.name }) }
+    var chainProfiles: ChainProfiles
+        get() {
+            prefs.getString("chainProfilesV1",null)?.let { decodeChainProfiles(it)?.let { config -> return config } }
+            val legacy=prefs.getString("providerChain","TUBE,FREE").orEmpty().split(',')
+                .mapNotNull { name -> Provider.entries.firstOrNull { it.name==name } }
+            return defaultChainProfiles(legacy,prefs.getInt("chainTimeoutSeconds",30))
         }
+        set(value) { prefs.edit { putString("chainProfilesV1",encodeChainProfiles(value)) } }
     var theme: String
         get() = prefs.getString("theme","system") ?: "system"
         set(value) { prefs.edit { putString("theme",value) } }

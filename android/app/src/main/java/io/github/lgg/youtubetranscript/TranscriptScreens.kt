@@ -201,7 +201,14 @@ private fun MainScreen(
                 keyboardActions=KeyboardActions(onGo={ if(canGet) { focus.clearFocus(); model.get() } })
             )
             if (model.chainEnabled) {
-                OutlinedButton(onClick=settings,modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.chain_count,model.chain.size)) }
+                OutlinedButton(onClick=settings,modifier=Modifier.fillMaxWidth()) {
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                        Text(chainProfileLabel(model.activeChain))
+                        Text(stringResource(R.string.chain_count,model.chain.size),style=MaterialTheme.typography.labelMedium)
+                    }
+                    Icon(painterResource(R.drawable.ic_chevron),contentDescription=null)
+                }
+                SupportingText(model.chain.joinToString(" → ") { it.label })
             } else {
             Text(stringResource(R.string.provider),style=MaterialTheme.typography.labelLarge)
             var expanded by remember { mutableStateOf(false) }
@@ -524,7 +531,38 @@ private fun QuickSettings(model: TranscriptModel, openPermissions: () -> Unit) {
 }
 
 @Composable
+private fun chainProfileLabel(profile: ChainProfile): String =
+    if(profile.name.isBlank()) stringResource(R.string.default_chain) else profile.name
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
 private fun ProviderSettings(model: TranscriptModel,open: (Provider) -> Unit) {
+    var profileMenu by remember { mutableStateOf(false) }
+    var nameDialog by rememberSaveable { mutableStateOf("") }
+    var nameInput by rememberSaveable { mutableStateOf("") }
+    var nameError by rememberSaveable { mutableStateOf(false) }
+    var confirmRemove by rememberSaveable { mutableStateOf(false) }
+    val editable = model.ready && !model.busy
+    val profile = model.activeChain
+    if(nameDialog.isNotEmpty()) AlertDialog(
+        onDismissRequest={nameDialog=""},
+        title={Text(stringResource(if(nameDialog=="new") R.string.new_chain else R.string.rename_chain))},
+        text={OutlinedTextField(value=nameInput,onValueChange={nameInput=it.take(MAX_CHAIN_NAME);nameError=false},
+            label={Text(stringResource(R.string.chain_name))},singleLine=true,isError=nameError,
+            supportingText=if(nameError) ({Text(stringResource(R.string.chain_name_invalid))}) else null)},
+        confirmButton={TextButton(enabled=editable && nameInput.isNotBlank(),onClick={
+            val ok=if(nameDialog=="new") model.addChainProfile(nameInput) else model.renameChainProfile(nameInput)
+            if(ok) nameDialog="" else nameError=true
+        }) { Text(stringResource(R.string.save)) }},
+        dismissButton={TextButton(onClick={nameDialog=""}) {Text(stringResource(R.string.cancel))}}
+    )
+    if(confirmRemove) AlertDialog(
+        onDismissRequest={confirmRemove=false},
+        title={Text(stringResource(R.string.delete_chain))},
+        text={Text(chainProfileLabel(profile))},
+        confirmButton={TextButton(enabled=editable,onClick={model.removeChainProfile();confirmRemove=false}){Text(stringResource(R.string.delete))}},
+        dismissButton={TextButton(onClick={confirmRemove=false}){Text(stringResource(R.string.cancel))}}
+    )
     SectionCard {
         Text(stringResource(R.string.chain_title),style=MaterialTheme.typography.titleMedium)
         Row(verticalAlignment=Alignment.CenterVertically) {
@@ -532,6 +570,24 @@ private fun ProviderSettings(model: TranscriptModel,open: (Provider) -> Unit) {
             Switch(checked=model.chainEnabled,onCheckedChange=model::selectChainMode,enabled=model.ready && !model.busy)
         }
         SupportingText(stringResource(R.string.chain_privacy))
+        Box {
+            OutlinedButton(enabled=editable,onClick={profileMenu=true},modifier=Modifier.fillMaxWidth()) {
+                Text(chainProfileLabel(profile),modifier=Modifier.weight(1f))
+                Icon(painterResource(R.drawable.ic_chevron),contentDescription=null)
+            }
+            DropdownMenu(expanded=profileMenu,onDismissRequest={profileMenu=false}) {
+                model.chainProfiles.items.forEach { candidate ->
+                    DropdownMenuItem(text={Text(chainProfileLabel(candidate))},
+                        onClick={profileMenu=false;model.selectChainProfile(candidate.id)})
+                }
+            }
+        }
+        FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            TextButton(enabled=editable && model.chainProfiles.items.size<MAX_CHAIN_PROFILES,onClick={nameInput="";nameError=false;nameDialog="new"}) {Text(stringResource(R.string.new_chain))}
+            TextButton(enabled=editable,onClick={nameInput=profile.name;nameError=false;nameDialog="rename"}) {Text(stringResource(R.string.rename_chain))}
+            TextButton(enabled=editable && model.chainProfiles.items.size>1,onClick={confirmRemove=true}) {Text(stringResource(R.string.delete_chain))}
+        }
+        SupportingText(stringResource(R.string.chain_enabled_count,profile.enabledProviders.size,profile.entries.size))
         var timeoutMenu by remember { mutableStateOf(false) }
         Box {
             OutlinedButton(enabled=model.ready && !model.busy,onClick={timeoutMenu=true},modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.chain_timeout_choice,model.chainTimeoutSeconds)) }
@@ -539,29 +595,38 @@ private fun ProviderSettings(model: TranscriptModel,open: (Provider) -> Unit) {
                 chainTimeoutChoices.forEach { seconds -> DropdownMenuItem(text={Text(stringResource(R.string.chain_timeout_choice,seconds))},onClick={timeoutMenu=false;model.selectChainTimeout(seconds)}) }
             }
         }
-        model.chain.forEachIndexed { index, source ->
-            key(source) {
-                Text("${index+1}. ${source.label}")
-                if(source.probeFailed) SupportingText(stringResource(R.string.experimental_unavailable))
-                if (!model.chainAvailable(source)) SupportingText(stringResource(R.string.missing_key))
-                Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                    TextButton(enabled=!model.busy && index>0,onClick={
-                        model.setChain(model.chain.toMutableList().apply { add(index-1,removeAt(index)) })
+        profile.entries.forEachIndexed { index, entry ->
+            key(entry.provider) {
+                val source=entry.provider
+                if(index>0) HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                        Text("${index+1}. ${source.label}",style=MaterialTheme.typography.titleSmall)
+                        if(source.probeFailed) SupportingText(stringResource(R.string.experimental_unavailable))
+                        if (!model.chainAvailable(source)) SupportingText(stringResource(R.string.missing_key))
+                    }
+                    Switch(checked=entry.enabled,enabled=editable && (!entry.enabled || profile.enabledProviders.size>1),
+                        onCheckedChange={enabled->model.setChainEntries(profile.entries.map { if(it.provider==source) it.copy(enabled=enabled) else it })})
+                }
+                FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                    TextButton(enabled=editable && index>0,onClick={
+                        model.setChainEntries(profile.entries.toMutableList().apply { add(index-1,removeAt(index)) })
                     }) { Text(stringResource(R.string.move_up)) }
-                    TextButton(enabled=!model.busy && index<model.chain.lastIndex,onClick={
-                        model.setChain(model.chain.toMutableList().apply { add(index+1,removeAt(index)) })
+                    TextButton(enabled=editable && index<profile.entries.lastIndex,onClick={
+                        model.setChainEntries(profile.entries.toMutableList().apply { add(index+1,removeAt(index)) })
                     }) { Text(stringResource(R.string.move_down)) }
-                    TextButton(enabled=!model.busy && model.chain.size>1,onClick={model.setChain(model.chain-source)}) { Text(stringResource(R.string.delete)) }
+                    TextButton(enabled=editable && profile.entries.size>1 && (!entry.enabled || profile.enabledProviders.size>1),
+                        onClick={model.setChainEntries(profile.entries.filterNot { it.provider==source })}) { Text(stringResource(R.string.delete)) }
                 }
             }
         }
         var expanded by remember { mutableStateOf(false) }
-        val choices = Provider.entries.filter { it !in model.chain && model.chainAvailable(it) }
+        val choices = Provider.entries.filter { it !in profile.providers && model.chainAvailable(it) }
         Box {
-            OutlinedButton(enabled=model.ready && !model.busy && model.chain.size<10 && choices.isNotEmpty(),onClick={expanded=true}) { Text(stringResource(R.string.add_chain_provider)) }
+            OutlinedButton(enabled=editable && profile.entries.size<MAX_CHAIN_ENTRIES && choices.isNotEmpty(),onClick={expanded=true},modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.add_chain_provider)) }
             DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
                 choices.forEach { source ->
-                    DropdownMenuItem(text={Column { Text(source.label); if(source.probeFailed) Text(stringResource(R.string.experimental_unavailable),style=MaterialTheme.typography.bodySmall) }},onClick={expanded=false;model.setChain(model.chain+source)})
+                    DropdownMenuItem(text={Column { Text(source.label); if(source.probeFailed) Text(stringResource(R.string.experimental_unavailable),style=MaterialTheme.typography.bodySmall) }},onClick={expanded=false;model.setChainEntries(profile.entries+ChainEntry(source))})
                 }
             }
         }

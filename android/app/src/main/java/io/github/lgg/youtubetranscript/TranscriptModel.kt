@@ -25,24 +25,47 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     var input by mutableStateOf(state.get<String>("input").orEmpty()); private set
     var provider by mutableStateOf(storage.provider); private set
     var chainEnabled by mutableStateOf(storage.chainEnabled); private set
-    var chain by mutableStateOf(storage.chain); private set
-    var chainTimeoutSeconds by mutableIntStateOf(storage.chainTimeoutSeconds); private set
+    var chainProfiles by mutableStateOf(storage.chainProfiles); private set
+    val activeChain: ChainProfile get() = chainProfiles.active
+    val chain: List<Provider> get() = activeChain.enabledProviders
+    val chainTimeoutSeconds: Int get() = activeChain.timeoutSeconds
     var attemptStartedMs by mutableStateOf(0L); private set
+    private fun updateProfiles(value: ChainProfiles): Boolean {
+        if (!ready || busy || !value.isValid()) return false
+        if (value==chainProfiles) return true
+        cancel()
+        chainProfiles=value
+        storage.chainProfiles=value
+        if(chainEnabled) updateTranscriptResult(null)
+        failure=null
+        return true
+    }
     fun selectChainTimeout(value: Int) {
-        if (!validChainTimeout(value) || busy) return
-        chainTimeoutSeconds = value; storage.chainTimeoutSeconds = value
+        if (validChainTimeout(value)) updateProfiles(chainProfiles.replace(activeChain.copy(timeoutSeconds=value)))
+    }
+    fun selectChainProfile(id: String) { updateProfiles(chainProfiles.select(id)) }
+    fun addChainProfile(name: String): Boolean {
+        val cleaned=cleanChainName(name)
+        if(cleaned.isBlank() || chainProfiles.items.size>=MAX_CHAIN_PROFILES ||
+            chainProfiles.items.any { it.name.equals(cleaned,ignoreCase=true) }) return false
+        val profile=activeChain.copy(id=java.util.UUID.randomUUID().toString(),name=cleaned)
+        return updateProfiles(ChainProfiles(profile.id,chainProfiles.items+profile))
+    }
+    fun renameChainProfile(name: String): Boolean {
+        val cleaned=cleanChainName(name)
+        if(cleaned.isBlank() || chainProfiles.items.any { it.id!=activeChain.id && it.name.equals(cleaned,ignoreCase=true) }) return false
+        return updateProfiles(chainProfiles.replace(activeChain.copy(name=cleaned)))
+    }
+    fun removeChainProfile() { updateProfiles(chainProfiles.remove(activeChain.id)) }
+    fun setChainEntries(value: List<ChainEntry>) {
+        updateProfiles(chainProfiles.replace(activeChain.copy(entries=value.toList())))
     }
     var attempt by mutableStateOf<Pair<Int, Provider>?>(null); private set
     var attemptTotal by mutableIntStateOf(0); private set
     var attemptFailures by mutableStateOf<List<Pair<Provider, Failure>>>(emptyList()); private set
     fun selectChainMode(value: Boolean) {
-        if (chainEnabled == value) return
+        if (!ready || busy || chainEnabled == value) return
         cancel(); chainEnabled = value; storage.chainEnabled = value
-        updateTranscriptResult(null); failure = null
-    }
-    fun setChain(value: List<Provider>) {
-        if (value.size !in 1..10 || value.distinct() != value) return
-        cancel(); chain = value.toList(); storage.chain = chain
         updateTranscriptResult(null); failure = null
     }
     fun chainAvailable(value: Provider) = !value.requiresKey || (storedKeys[value] == true && keyStatuses[value] != KeyStatus.SAVING)
@@ -263,7 +286,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
         val id = Video.parse(input) ?: run { failure = Failure.INVALID; return }
         val selected = provider
         val sequential = chainEnabled
-        val sources = if (sequential) chain.toList() else listOf(selected)
+        val sources = if (sequential) activeChain.enabledProviders else listOf(selected)
         val timeout = chainTimeoutSeconds.toLong()
         failure = null
         attemptFailures = emptyList()
@@ -296,6 +319,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
                     client.get(selected,id,key)
                 }
                 ensureActive()
+                attemptFailures = emptyList()
                 val item = if (normalizedVideoTitle(fetched.title,id) == null) fetched.copy(title=knownVideoTitle(history,id).orEmpty()) else fetched
                 updateTranscriptResult(item)
                 history = boundedHistory(listOf(item) + history.filterNot {

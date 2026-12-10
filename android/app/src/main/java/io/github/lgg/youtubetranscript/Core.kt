@@ -187,6 +187,7 @@ object Formats {
                     val root = JSONObject(body)
                     verifyOptionalIdentity(root,id)
                     rejectPartial(root)
+                    if(root.opt("language") !is String || root.optString("language").isBlank()) bad()
                     standardSegments(provider,id,root.opt("title") as? String,root.getJSONArray("transcript"),"start","duration",1.0,checkCancelled)
                 }
                 Provider.DIGUARDIA -> {
