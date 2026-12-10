@@ -12,6 +12,11 @@ import androidx.core.os.LocaleListCompat
 import androidx.core.view.WindowCompat
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.ScrollState
@@ -87,10 +92,18 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Uni
         var screen by rememberSaveable { mutableStateOf("main") }
         var seenEntry by rememberSaveable { mutableIntStateOf(model.entryVersion) }
         LaunchedEffect(model.entryVersion) { if(seenEntry != model.entryVersion) { screen = "main"; seenEntry = model.entryVersion } }
-        BackHandler(screen != "main") { screen = "main" }
-        Scaffold(containerColor=MaterialTheme.colorScheme.background, topBar = {
-            TopAppBar(colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.background), title = { Text(stringResource(when(screen) {"settings" -> R.string.settings; "history" -> R.string.history; else -> R.string.app_name}),style=MaterialTheme.typography.titleLarge,maxLines=1,overflow=TextOverflow.Ellipsis) },
-                navigationIcon = { if(screen != "main") IconButton(onClick={screen="main"}) { Icon(painterResource(R.drawable.ic_back),stringResource(R.string.back)) } },
+        val back = { screen = if (screen in listOf("appearance","quick","providers","about")) "settings" else "main" }
+        BackHandler(screen != "main",onBack=back)
+        val snackbar = remember { SnackbarHostState() }
+        LaunchedEffect(model.brandingMessage) {
+            model.brandingMessage?.let { message ->
+                snackbar.showSnackbar(context.getString(message))
+                model.clearBrandingMessage()
+            }
+        }
+        Scaffold(containerColor=MaterialTheme.colorScheme.background,snackbarHost={SnackbarHost(snackbar)}, topBar = {
+            TopAppBar(colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.background), title = { Text(if(screen=="main") model.displayTitle else stringResource(when(screen) {"settings" -> R.string.settings; "history" -> R.string.history; "appearance" -> R.string.appearance; "quick" -> R.string.quick_access; "providers" -> R.string.providers; "about" -> R.string.about; else -> R.string.app_name}),style=MaterialTheme.typography.titleLarge,maxLines=1,overflow=TextOverflow.Ellipsis) },
+                navigationIcon = { if(screen != "main") IconButton(onClick=back) { Icon(painterResource(R.drawable.ic_back),stringResource(R.string.back)) } },
                 actions = { if(screen=="main") {
                     IconButton(onClick={screen="history"}) { Icon(painterResource(R.drawable.ic_history),stringResource(R.string.history)) }
                     IconButton(onClick={screen="settings"}) { Icon(painterResource(R.drawable.ic_settings),stringResource(R.string.settings)) }
@@ -98,11 +111,15 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Uni
         }) { padding ->
             Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(),contentAlignment=Alignment.TopCenter) {
                 val scroll = key(screen, model.entryVersion) { rememberScrollState() }
-                Column(Modifier.widthIn(max=680.dp).fillMaxWidth().verticalScroll(scroll).padding(horizontal=20.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(20.dp)) {
+                Column(Modifier.widthIn(max=680.dp).fillMaxWidth().verticalScroll(scroll).padding(horizontal=20.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(24.dp)) {
                     when(screen) {
-                        "settings" -> Settings(model)
+                        "settings" -> SettingsMenu { screen=it }
+                        "appearance" -> AppearanceSettings(model)
+                        "quick" -> QuickSettings(model)
+                        "providers" -> ProviderSettings(model)
+                        "about" -> AboutSettings()
                         "history" -> History(model) { model.open(it); screen="main" }
-                        else -> MainScreen(model,paste,copy,export,share,scroll) { screen="settings" }
+                        else -> MainScreen(model,paste,copy,export,share,scroll) { screen="providers" }
                     }
                 }
             }
@@ -284,10 +301,35 @@ private fun TranscriptPager(index: Int, count: Int, select: (Int) -> Unit, modif
     }
 }
 
+@Composable
+private fun SettingsMenu(open: (String) -> Unit) {
+    val rows = listOf(
+        Triple("appearance",R.string.appearance,R.string.appearance_hint),
+        Triple("quick",R.string.quick_access,R.string.quick_hint),
+        Triple("providers",R.string.providers,R.string.providers_hint),
+        Triple("about",R.string.about,R.string.about_hint)
+    )
+    Column(Modifier.fillMaxWidth()) {
+        rows.forEachIndexed { index, (route,title,hint) ->
+            Row(
+                Modifier.fillMaxWidth().heightIn(min=64.dp).clickable(role=Role.Button) { open(route) }.padding(vertical=14.dp),
+                horizontalArrangement=Arrangement.spacedBy(16.dp),verticalAlignment=Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                    Text(stringResource(title),style=MaterialTheme.typography.titleMedium)
+                    SupportingText(stringResource(hint))
+                }
+                Icon(painterResource(R.drawable.ic_chevron),null,tint=MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if(index < rows.lastIndex) HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Settings(model: TranscriptModel) {
-    val context = LocalContext.current
+private fun AppearanceSettings(model: TranscriptModel) {
+    val chooser = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> uri?.let(model::importIcon) }
     SectionCard {
         Text(stringResource(R.string.theme),style=MaterialTheme.typography.titleMedium)
         FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -307,12 +349,54 @@ private fun Settings(model: TranscriptModel) {
             }
         }
     }
-    Text(stringResource(R.string.keys),modifier=Modifier.semantics { heading() },style=MaterialTheme.typography.titleMedium)
-    SupportingText(stringResource(R.string.keys_intro))
-    Provider.entries.filter { it.requiresKey }.forEach { provider ->
-        key(provider) { ProviderKeyCard(model,provider) }
+
+    Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
+        Text(stringResource(R.string.display_title),style=MaterialTheme.typography.titleMedium,modifier=Modifier.semantics { heading() })
+        listOf(DEFAULT_TITLE,FULL_TITLE,SHORT_TITLE).forEach { title ->
+            ChoiceRow(title,model.displayTitle == title) { model.selectTitle(title) }
+        }
+        var custom by rememberSaveable(model.displayTitle) { mutableStateOf(if(model.displayTitle in listOf(DEFAULT_TITLE,FULL_TITLE,SHORT_TITLE)) "" else model.displayTitle) }
+        OutlinedTextField(custom,{ custom=it.take(MAX_TITLE_LENGTH) },label={Text(stringResource(R.string.custom_title))},singleLine=true,modifier=Modifier.fillMaxWidth(),supportingText={ Text(stringResource(R.string.title_hint)) })
+        OutlinedButton(onClick={model.selectTitle(custom)},enabled=custom.isNotBlank() && cleanTitle(custom)!=model.displayTitle) {
+            Text(stringResource(R.string.save))
+        }
     }
-    Text(stringResource(R.string.quick_access),modifier=Modifier.semantics { heading() },style=MaterialTheme.typography.titleMedium)
+    HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
+    Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
+        Text(stringResource(R.string.app_icon),style=MaterialTheme.typography.titleMedium,modifier=Modifier.semantics { heading() })
+        BrandIcon.entries.forEach { icon ->
+            if(icon != BrandIcon.CUSTOM || model.customIcon != null) {
+                Row(Modifier.fillMaxWidth().heightIn(min=56.dp).selectable(selected=model.brandIcon==icon,enabled=!model.brandingBusy,role=Role.RadioButton,onClick={model.selectIcon(icon)}),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                    val bitmap = model.customIcon
+                    if(icon == BrandIcon.CUSTOM && bitmap != null) {
+                        Image(bitmap.asImageBitmap(),null,modifier=Modifier.size(44.dp))
+                    } else {
+                        Image(painterResource(icon.badge),null,modifier=Modifier.size(44.dp))
+                    }
+                    Text(stringResource(icon.title),modifier=Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge)
+                    RadioButton(selected=model.brandIcon==icon,onClick=null)
+                }
+            }
+        }
+        if(model.brandingBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        OutlinedButton(onClick={chooser.launch("image/*")},enabled=!model.brandingBusy,modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.import_icon)) }
+        SupportingText(stringResource(R.string.icon_hint))
+        OutlinedButton(onClick=model::pinPersonalShortcut,modifier=Modifier.fillMaxWidth(),enabled=!model.brandingBusy) { Text(stringResource(R.string.pin_shortcut)) }
+    }
+}
+
+@Composable
+private fun ChoiceRow(label: String,selected: Boolean,onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min=48.dp).selectable(selected=selected,role=Role.RadioButton,onClick=onClick),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+        Text(label,modifier=Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge)
+        RadioButton(selected=selected,onClick=null)
+    }
+}
+
+@Composable
+private fun QuickSettings(model: TranscriptModel) {
+    val context = LocalContext.current
     SectionCard {
         Row(
             Modifier.fillMaxWidth().heightIn(min=48.dp).toggleable(
@@ -333,7 +417,7 @@ private fun Settings(model: TranscriptModel) {
             onClick={
                 val status = context.getSystemService(android.app.StatusBarManager::class.java)
                 try {
-                    status.requestAddTileService(android.content.ComponentName(context,TranscriptTile::class.java),context.getString(R.string.app_name),android.graphics.drawable.Icon.createWithResource(context,R.drawable.ic_tile),context.mainExecutor) { result ->
+                    status.requestAddTileService(android.content.ComponentName(context,TranscriptTile::class.java),model.displayTitle,android.graphics.drawable.Icon.createWithResource(context,R.drawable.ic_tile),context.mainExecutor) { result ->
                         val message = when (result) {
                             android.app.StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> R.string.tile_added
                             android.app.StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> R.string.tile_already_added
@@ -352,17 +436,43 @@ private fun Settings(model: TranscriptModel) {
             if (!requested) Toast.makeText(context,R.string.widget_not_added,Toast.LENGTH_SHORT).show()
         },modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.add_widget),textAlign=TextAlign.Center) }
     }
+
+}
+
+@Composable
+private fun ProviderSettings(model: TranscriptModel) {
+    SupportingText(stringResource(R.string.keys_intro))
     SectionCard {
-        Text(stringResource(R.string.privacy_title),style=MaterialTheme.typography.titleMedium)
-        SupportingText(stringResource(R.string.privacy))
-        Text(stringResource(R.string.app_version,BuildConfig.VERSION_NAME),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(Provider.TUBE.label,style=MaterialTheme.typography.titleMedium)
+        SupportingText(stringResource(R.string.experimental))
+        ProviderWebsite(Provider.TUBE)
     }
+    Provider.entries.filter { it.requiresKey }.forEach { provider ->
+        key(provider) { ProviderKeyCard(model,provider) }
+    }
+}
+
+@Composable
+private fun ProviderWebsite(provider: Provider) {
+    val context = LocalContext.current
+    TextButton(onClick={
+        val opened = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(provider.website))) }.isSuccess
+        if (!opened) Toast.makeText(context,R.string.browser_error,Toast.LENGTH_SHORT).show()
+    }) { Text(stringResource(R.string.provider_website)) }
+}
+
+@Composable
+private fun AboutSettings() {
+    Text(stringResource(R.string.app_name),style=MaterialTheme.typography.headlineSmall)
+    SupportingText(stringResource(R.string.app_version,BuildConfig.VERSION_NAME))
+    HorizontalDivider()
+    Text(stringResource(R.string.privacy_title),style=MaterialTheme.typography.titleMedium)
+    SupportingText(stringResource(R.string.privacy))
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ProviderKeyCard(model: TranscriptModel,provider: Provider) {
-    val context = LocalContext.current
     var key by remember { mutableStateOf("") }
     var confirmRemove by remember { mutableStateOf(false) }
     val status = model.keyStatuses[provider] ?: KeyStatus.IDLE
@@ -393,10 +503,7 @@ private fun ProviderKeyCard(model: TranscriptModel,provider: Provider) {
         FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick={model.saveProviderKey(provider,key)},enabled=model.ready && !saving && validApiKey(key.trim())) { Text(stringResource(R.string.save)) }
             if (stored) TextButton(onClick={confirmRemove=true},enabled=!saving) { Text(stringResource(R.string.delete)) }
-            TextButton(onClick={
-                val opened = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(provider.website))) }.isSuccess
-                if (!opened) Toast.makeText(context,R.string.browser_error,Toast.LENGTH_SHORT).show()
-            }) { Text(stringResource(R.string.provider_website)) }
+            ProviderWebsite(provider)
         }
     }
 }

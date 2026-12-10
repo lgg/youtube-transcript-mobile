@@ -41,4 +41,5 @@ On Windows use `gradlew.bat`. The [release workflow](docs/releases.md) is paused
 
 Desktop companion: [Flow Launcher YouTube Transcript](https://github.com/lgg/Flow.Launcher.Plugin.YouTubeTranscript).
 
-Device test previews use a separate Android package and a prerelease tag; enable prereleases in Obtainium for the preview. Production signing is required for stable APKs.
+
+Appearance settings provide neutral light/dark themes, display names, alternate launcher icons and local custom-image shortcuts. The installed package ID is retained for seamless updates.
