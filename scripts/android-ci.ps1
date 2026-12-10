@@ -168,10 +168,10 @@ function Test-VerifiedSource {
         $candidate = & gh api "repos/$env:GITHUB_REPOSITORY/git/commits/$($run.head_sha)" --jq '.tree.sha'
         if ($LASTEXITCODE -ne 0) { continue }
         if ($candidate -ne $tree) {
-            # The first verified build predates the runner pause. Only that
-            # recorded successful run may cross this policy-only transition;
-            # the entire Android build-input subtree must still be identical.
-            if ($run.id -ne 48469604555 -or $run.head_sha -ne 'a9979581955de4e4f362d873dfe20711afec925f') { continue }
+            # The published preview's verified build predates removal of its
+            # one-time workflow trigger. Reuse that recorded run only when
+            # the entire Android build-input subtree is still identical.
+            if ($run.id -ne 48479142748 -or $run.head_sha -ne 'adcd4e3a8f445a30defe4fb852a19391f129f1cd') { continue }
             $verifiedAndroid = & gh api "repos/$env:GITHUB_REPOSITORY/git/trees/$candidate" --jq '.tree[] | select(.path == "android" and .type == "tree") | .sha'
             if ($LASTEXITCODE -ne 0 -or $verifiedAndroid -ne $androidTree) { continue }
         }
