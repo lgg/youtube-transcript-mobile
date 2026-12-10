@@ -32,7 +32,13 @@ class Storage(context: Context) {
             prefs.getString("chainProfilesV1",null)?.let { decodeChainProfiles(it)?.let { config -> return config } }
             val legacy=prefs.getString("providerChain",defaultChainProviders.joinToString(",") { it.name }).orEmpty().split(',')
                 .mapNotNull { name -> Provider.entries.firstOrNull { it.name==name } }
-            return defaultChainProfiles(legacy,prefs.getInt("chainTimeoutSeconds",30))
+            val migrated=defaultChainProfiles(legacy,prefs.getInt("chainTimeoutSeconds",30))
+            // Snapshot an already-enabled legacy/implicit chain once. Never
+            // overwrite an existing unreadable profile blob merely by reading it.
+            if(chainEnabled && !prefs.contains("chainProfilesV1")) {
+                prefs.edit { putString("chainProfilesV1",encodeChainProfiles(migrated)) }
+            }
+            return migrated
         }
         set(value) { prefs.edit { putString("chainProfilesV1",encodeChainProfiles(value)) } }
     var theme: String

@@ -40,7 +40,7 @@ internal object AdditionalFormats {
         for(field in listOf("videoId","video_id")) if(root.has(field)) identity(root,id,field)
     }
     private fun lang(root: JSONObject, field: String): String? =
-        captionLanguage(root.opt(field))?.takeUnless { it.equals("auto",true) }
+        captionLanguage(root.opt(field))
     private fun normalized(s: String): String = s.filterNot { it.isWhitespace() || it=='\u00a0' }
     private class Output(val provider: Provider,val id: String,val title: String?,val language: String?) {
         val plain=StringBuilder(); val timed=StringBuilder()
