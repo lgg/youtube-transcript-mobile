@@ -88,6 +88,7 @@ internal class Branding(private val context: Context) {
         val enabled = PackageManager.COMPONENT_ENABLED_STATE_ENABLED
         val disabled = PackageManager.COMPONENT_ENABLED_STATE_DISABLED
         val flags = PackageManager.DONT_KILL_APP
+        if (manager.getComponentEnabledSetting(component(desired)) == enabled && aliases.filterNot { it == desired }.all { manager.getComponentEnabledSetting(component(it)) == disabled }) return
         if (Build.VERSION.SDK_INT >= 33) {
             manager.setComponentEnabledSettings(aliases.map {
                 PackageManager.ComponentEnabledSetting(component(it),if(it == desired) enabled else disabled,flags)

@@ -38,6 +38,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     var exportStatus by mutableStateOf(ExportStatus.IDLE); private set
     private var pendingExport: String? = null
     private var job: Job? = null
+    private var titleJob: Job? = null
     private val writes = Mutex()
 
     init {
@@ -58,6 +59,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
                     it.provider.name == restoredProvider && it.provider == provider
             }
             ready = true
+            result?.let(::enrichTitle)
         }
     }
 
@@ -125,12 +127,15 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
 
     fun selectIcon(value: BrandIcon) {
         if (brandingBusy || (value == BrandIcon.CUSTOM && customIcon == null)) return
+        val previous = brandIcon
+        brandIcon = value
+        storage.brandIcon = value
         if (runCatching { branding.applyLauncher(value) }.isFailure) {
+            brandIcon = previous
+            storage.brandIcon = previous
             brandingMessage = R.string.icon_error
             return
         }
-        brandIcon = value
-        storage.brandIcon = value
         refreshBranding()
     }
 
@@ -164,6 +169,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
 
     fun cancel() {
         job?.cancel()
+        titleJob?.cancel()
         job = null
         busy = false
     }
@@ -176,6 +182,21 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
         state["input"] = input
         updateTranscriptResult(item)
         failure = null
+        enrichTitle(item)
+    }
+
+    private fun enrichTitle(item: Transcript) {
+        if (normalizedVideoTitle(item.title,item.id) != null) return
+        titleJob?.cancel()
+        titleJob = viewModelScope.launch {
+            val title = client.title(item.id) ?: return@launch
+            val updated = item.copy(title=title)
+            if (result?.id == item.id && result?.provider == item.provider && result?.created == item.created) updateTranscriptResult(updated)
+            if (history.any { it.id == item.id && it.provider == item.provider && it.created == item.created }) {
+                history = boundedHistory(history.map { if(it.id == item.id && it.provider == item.provider && it.created == item.created) updated else it })
+                persistHistory()
+            }
+        }
     }
 
     fun get(refresh: Boolean = false) {
@@ -186,9 +207,11 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
         if (!refresh) {
             history.firstOrNull { it.id == id && it.provider == selected }?.let {
                 updateTranscriptResult(it)
+                enrichTitle(it)
                 return
             }
         }
+        titleJob?.cancel()
         busy = true
         if (!refresh) updateTranscriptResult(null)
         job = viewModelScope.launch {
@@ -200,6 +223,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
                     it.id == id && it.provider == selected
                 })
                 persistHistory()
+                enrichTitle(item)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: TranscriptException) {
