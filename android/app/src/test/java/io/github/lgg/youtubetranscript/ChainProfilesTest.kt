@@ -16,6 +16,40 @@ class ChainProfilesTest {
         assertEquals(a,config.remove("b").active)
         assertEquals(config,config.select("unknown"))
     }
+    @Test fun providerPriorityIsCompleteAndStable() {
+        assertEquals(listOf(Provider.FREE,Provider.CLEAN,Provider.TUBE,Provider.CO,Provider.NOTE,
+            Provider.YOUTU,Provider.TRANSCRIBE,Provider.TRANSCRIPTION,Provider.SCRIBECUE,Provider.YTTOOLS),defaultChainProviders)
+        assertEquals(Provider.entries.size,orderedProviders.size)
+        assertEquals(Provider.entries.toSet(),orderedProviders.toSet())
+        assertEquals(16,orderedProviders.takeWhile { !it.requiresKey }.size)
+        assertEquals(listOf(Provider.AI,Provider.YT),orderedProviders.takeLast(2))
+        assertEquals(defaultChainProviders,defaultChainProfiles(emptyList(),30).active.enabledProviders)
+        assertEquals(defaultChainProviders.size,MAX_CHAIN_ENTRIES)
+    }
+    @Test fun recommendedSelectionPreservesExistingProfilesAndDoesNotDuplicate() {
+        val old=defaultChainProfiles(listOf(Provider.TUBE,Provider.FREE,Provider.TRANSCRIBE,Provider.TRANSCRIPTION),45)
+        val custom=ChainProfile("custom","Recommended",listOf(ChainEntry(Provider.CLEAN,false),ChainEntry(Provider.TUBE)),15)
+        val saved=ChainProfiles(custom.id,old.items+custom)
+        val restored=decodeChainProfiles(encodeChainProfiles(saved))!!
+        assertEquals(saved,restored)
+        val updated=restored.withRecommendedProfile("Recommended","new")
+        assertEquals(saved.items,updated.items.dropLast(1))
+        assertEquals("new",updated.activeId)
+        assertEquals("Recommended (2)",updated.active.name)
+        assertEquals(defaultChainProviders,updated.active.enabledProviders)
+        assertEquals(30,updated.active.timeoutSeconds)
+        assertEquals(updated,updated.withRecommendedProfile("Recommended","other"))
+        assertEquals(updated,decodeChainProfiles(encodeChainProfiles(updated)))
+        assertEquals(updated,updated.select("custom").withRecommendedProfile("Recommended","other"))
+    }
+    @Test fun recommendedAtProfileLimitDoesNotOverwrite() {
+        val profiles=(1..MAX_CHAIN_PROFILES).map { ChainProfile("p$it","P$it",listOf(ChainEntry(Provider.TUBE))) }
+        val full=ChainProfiles(profiles.first().id,profiles)
+        assertEquals(full,full.withRecommendedProfile("Recommended","new"))
+        val recommended=profiles.last().copy(entries=defaultChainProviders.map { ChainEntry(it) })
+        val withExisting=full.replace(recommended)
+        assertEquals(recommended,withExisting.withRecommendedProfile("Recommended","new").active)
+    }
     @Test fun invalidSettingsAreRejected() {
         val default=defaultChainProfiles(emptyList(),999)
         assertTrue(default.isValid())

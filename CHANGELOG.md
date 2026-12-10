@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.1
+
+- Rank all 18 providers consistently: ten recommended keyless sources, six additional keyless sources, then two personal-key services.
+- Fresh optional chains use the recommended ten-source preset. Select it from settings without overwriting existing profiles, keys or manual selection; preserve custom order, timeout and enabled flags.
+- Regression tests for complete registry ordering, profile limit, persistence and non-destructive preset selection. Ranking is preliminary, based on browser evidence rather than production telemetry.
+
 ## 1.4.0
 
 - Ten additional opt-in hosted caption adapters (18 total, 16 keyless), including documented CleanTranscript TXT, observed JSON/HTML and archive-only SRT.

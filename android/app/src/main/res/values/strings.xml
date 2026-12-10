@@ -176,4 +176,10 @@
     <string name="archive_only">Archive only: works for already archived videos; does not create a new transcript.</string>
     <string name="chatzam_language">Experimental: requests English captions; other language behavior is not verified.</string>
     <string name="archive_only_short">Archive only</string>
+    <string name="recommended_chain">Recommended chain</string>
+    <string name="use_recommended_chain">Use recommended chain</string>
+    <string name="recommended_chain_hint">Ten suggested keyless sources, ordered by available evidence, not guaranteed availability. Existing profiles are preserved.</string>
+    <string name="recommended_keyless">Recommended · no API key</string>
+    <string name="additional_keyless">Additional · no API key</string>
+    <string name="personal_key_providers">Personal API key required</string>
 </resources>
