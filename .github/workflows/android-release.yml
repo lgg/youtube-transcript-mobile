@@ -60,6 +60,11 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+      - name: Validate release script syntax
+        run: |
+          $tokens = $null; $parseErrors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'scripts/android-ci.ps1').Path,[ref]$tokens,[ref]$parseErrors) | Out-Null
+          if ($parseErrors.Count) { $parseErrors | ForEach-Object { Write-Host $_.Message }; throw 'Invalid release script syntax' }
       - name: Check existing Android build environment
         run: ./scripts/android-ci.ps1 -Operation sdk
       - name: Unit tests, lint and APK assembly

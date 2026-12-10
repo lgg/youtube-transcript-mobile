@@ -209,6 +209,7 @@ switch ($Operation) {
             break
         }
         $key = Get-KeyPath
+        Write-Output "::add-mask::$key"
         if (Test-Path $key) { throw 'Signing file already exists.' }
         $bytes = [Convert]::FromBase64String($env:KEYSTORE_B64)
         $stream = [IO.File]::Open($key, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
@@ -233,7 +234,7 @@ switch ($Operation) {
         }
     }
     'publish' {
-        if ($env:GITHUB_REF -ne 'refs/heads/master') { throw 'Stable releases must use master.' }
+        if ($env:GITHUB_REF -ne 'refs/heads/master') { throw 'Releases must use master.' }
         $version = Get-Version
         $preview = $env:ANDROID_DEVICE_PREVIEW -eq 'true'
         $package = 'io.github.lgg.youtubetranscript'
@@ -245,8 +246,8 @@ switch ($Operation) {
             $apk = 'android/app/build/outputs/apk/debug/app-debug.apk'
         }
         $tools = Join-Path (Get-Sdk) 'build-tools/36.0.0'
-        $signer = Join-Path $tools $(if ($IsWindows) { 'apksigner.bat' } else { 'apksigner' })
-        $aapt = Join-Path $tools $(if ($IsWindows) { 'aapt.exe' } else { 'aapt' })
+        $signer = Join-Path $tools 'apksigner.bat'
+        $aapt = Join-Path $tools 'aapt.exe'
         Invoke-Checked $signer @('verify','--verbose','--print-certs',$apk)
         $badging = & $aapt dump badging $apk
         if ($LASTEXITCODE -ne 0 -or -not (($badging -join " ") -like "*name='$package' versionCode='$($version.Code)' versionName='$($version.Name)'*")) {
@@ -254,7 +255,7 @@ switch ($Operation) {
         }
         New-Item -ItemType Directory -Force dist | Out-Null
         $name = "YouTubeTranscript-Android-$($version.Name).apk"
-        Copy-Item $apk "dist/$name"
+        Copy-Item $apk "dist/$name" -Force
         $hash = (Get-FileHash "dist/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
         "$hash  $name" | Set-Content -Encoding ascii "dist/$name.sha256"
         $notes = "Android $($version.Name). See CHANGELOG.md."
@@ -264,28 +265,12 @@ switch ($Operation) {
             $releaseFlag = '--prerelease'
         }
         $source = (& git rev-parse HEAD).Trim()
-        if ($LASTEXITCODE -ne 0 -or $source -notmatch '^[0-9a-f]{40}
-        $published = & gh release view $version.Tag --repo $env:GITHUB_REPOSITORY --json tagName,isDraft,isPrerelease,assets
-        if ($LASTEXITCODE -ne 0) { throw 'Could not verify the published release.' }
-        $release = $published | ConvertFrom-Json
-        if ($release.tagName -ne $version.Tag -or $release.isDraft -or ([bool]$release.isPrerelease -ne $preview)) { throw 'Published release metadata mismatch.' }
-        foreach ($asset in @($name,"$name.sha256")) {
-            $local = Get-Item "dist/$asset"
-            $remote = @($release.assets | Where-Object { $_.name -eq $asset -and $_.state -eq 'uploaded' -and $_.size -eq $local.Length })
-            if ($remote.Count -ne 1) { throw "Published asset missing or size mismatch: $asset" }
-        }
-    }
-    'clean' {
-        $key = Get-KeyPath
-        if (Test-Path $key) { Remove-Item -Force $key }
-    }
-}
-) { throw 'Cannot identify release source.' }
+        if ($LASTEXITCODE -ne 0 -or $source -notmatch '^[0-9a-f]{40}$') { throw 'Cannot identify release source.' }
         Invoke-Checked gh @('release','create',$version.Tag,'--repo',$env:GITHUB_REPOSITORY,'--target',$source,'--title',"Android $($version.Name)",'--notes',$notes,$releaseFlag,"dist/$name","dist/$name.sha256")
-        $published = & gh release view $version.Tag --repo $env:GITHUB_REPOSITORY --json tagName,isDraft,isPrerelease,assets
+        $published = & gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/$($version.Tag)"
         if ($LASTEXITCODE -ne 0) { throw 'Could not verify the published release.' }
         $release = $published | ConvertFrom-Json
-        if ($release.tagName -ne $version.Tag -or $release.isDraft -or $release.isPrerelease) { throw 'Published release metadata mismatch.' }
+        if ($release.tag_name -ne $version.Tag -or $release.draft -or ([bool]$release.prerelease -ne $preview)) { throw 'Published release metadata mismatch.' }
         foreach ($asset in @($name,"$name.sha256")) {
             $local = Get-Item "dist/$asset"
             $remote = @($release.assets | Where-Object { $_.name -eq $asset -and $_.state -eq 'uploaded' -and $_.size -eq $local.Length })

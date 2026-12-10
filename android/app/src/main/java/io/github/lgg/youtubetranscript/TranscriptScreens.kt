@@ -150,50 +150,50 @@ private fun MainScreen(
             SupportingText(stringResource(R.string.input_help))
         }
         Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-        OutlinedTextField(
-            value=model.input,onValueChange=model::setInputValue,label={Text(stringResource(R.string.url))},
-            isError=model.failure==Failure.INVALID,
-            singleLine=true,modifier=Modifier.fillMaxWidth(),
-            trailingIcon={TextButton(onClick=paste) { Text(stringResource(R.string.paste)) }},
-            keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Uri,imeAction=ImeAction.Go),
-            keyboardActions=KeyboardActions(onGo={ if(canGet) { focus.clearFocus(); model.get() } })
-        )
-        Text(stringResource(R.string.provider),style=MaterialTheme.typography.labelLarge)
-        var expanded by remember { mutableStateOf(false) }
-        Box(Modifier.fillMaxWidth()) {
-            OutlinedButton(onClick={expanded=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) {
-                Text(model.provider.label,modifier=Modifier.weight(1f))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.choose_provider),style=MaterialTheme.typography.labelMedium)
-            }
-            DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
-                Provider.entries.forEach { provider ->
-                    DropdownMenuItem(
-                        text={Column(verticalArrangement=Arrangement.spacedBy(2.dp)) {
-                            Text(provider.label)
-                            Text(stringResource(if(provider.requiresKey) R.string.api_key else R.string.experimental),style=MaterialTheme.typography.bodySmall)
-                        }},
-                        onClick={model.selectProvider(provider);expanded=false}
-                    )
+            OutlinedTextField(
+                value=model.input,onValueChange=model::setInputValue,label={Text(stringResource(R.string.url))},
+                isError=model.failure==Failure.INVALID,
+                singleLine=true,modifier=Modifier.fillMaxWidth(),
+                trailingIcon={TextButton(onClick=paste) { Text(stringResource(R.string.paste)) }},
+                keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Uri,imeAction=ImeAction.Go),
+                keyboardActions=KeyboardActions(onGo={ if(canGet) { focus.clearFocus(); model.get() } })
+            )
+            Text(stringResource(R.string.provider),style=MaterialTheme.typography.labelLarge)
+            var expanded by remember { mutableStateOf(false) }
+            Box(Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick={expanded=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) {
+                    Text(model.provider.label,modifier=Modifier.weight(1f))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.choose_provider),style=MaterialTheme.typography.labelMedium)
+                }
+                DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
+                    Provider.entries.forEach { provider ->
+                        DropdownMenuItem(
+                            text={Column(verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                                Text(provider.label)
+                                Text(stringResource(if(provider.requiresKey) R.string.api_key else R.string.experimental),style=MaterialTheme.typography.bodySmall)
+                            }},
+                            onClick={model.selectProvider(provider);expanded=false}
+                        )
+                    }
                 }
             }
-        }
-        SupportingText(stringResource(if(model.provider == Provider.TUBE) R.string.experimental else R.string.provider_hint))
-        if (model.ready && model.provider.requiresKey && model.storedKeys[model.provider] != true && model.result == null) {
-            TextButton(onClick=settings) { Text(stringResource(R.string.missing_key)) }
-        }
-        if(model.busy) {
-            LinearProgressIndicator(Modifier.fillMaxWidth())
-            Text(stringResource(R.string.loading),style=MaterialTheme.typography.bodyMedium)
-            OutlinedButton(onClick=model::cancel,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) { Text(stringResource(R.string.cancel)) }
-        } else if (model.result == null) {
-            Button(
-                onClick={focus.clearFocus(); model.get()},
-                modifier=Modifier.fillMaxWidth().heightIn(min=52.dp),enabled=canGet
-            ) { Text(stringResource(R.string.get)) }
-        } else if (videoId != null) {
-            TextButton(onClick={editSource=false;focus.clearFocus()},modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.done_editing)) }
-        }
+            SupportingText(stringResource(if(model.provider == Provider.TUBE) R.string.experimental else R.string.provider_hint))
+            if (model.ready && model.provider.requiresKey && model.storedKeys[model.provider] != true && model.result == null) {
+                TextButton(onClick=settings) { Text(stringResource(R.string.missing_key)) }
+            }
+            if(model.busy) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                Text(stringResource(R.string.loading),style=MaterialTheme.typography.bodyMedium)
+                OutlinedButton(onClick=model::cancel,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) { Text(stringResource(R.string.cancel)) }
+            } else if (model.result == null) {
+                Button(
+                    onClick={focus.clearFocus(); model.get()},
+                    modifier=Modifier.fillMaxWidth().heightIn(min=52.dp),enabled=canGet
+                ) { Text(stringResource(R.string.get)) }
+            } else if (videoId != null) {
+                TextButton(onClick={editSource=false;focus.clearFocus()},modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.done_editing)) }
+            }
         }
     }
     if (model.busy && result != null && !editSource) {
