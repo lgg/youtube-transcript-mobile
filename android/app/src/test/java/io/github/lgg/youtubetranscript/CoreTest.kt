@@ -1,0 +1,37 @@
+package io.github.lgg.youtubetranscript
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class CoreTest {
+    private val id = "dQw4w9WgXcQ"
+    @Test fun links() {
+        listOf(id,"https://youtu.be/$id?si=abc","https://www.youtube.com/watch?v=$id","https://youtube.com/shorts/$id","https://m.youtube.com/live/$id","Shared https://youtu.be/$id").forEach { assertEquals(id,Video.parse(it)) }
+        listOf("https://youtube.com.evil/watch?v=$id","https://evil@youtube.com/watch?v=$id","https://youtube.com/playlist?list=$id","bad","https://youtu.be/$id/extra").forEach { assertNull(Video.parse(it)) }
+    }
+    @Test fun tube() {
+        val result = Formats.parse(Provider.TUBE,id,"""{"status":"READY","videoID":"","data":{"transcripts":[{"t":"hello","s":0,"e":1},{"t":"world","s":"1.5","e":3}]}}""")
+        assertEquals("hello world",result.plain)
+        assertEquals("[00:00:00.000] hello\n[00:00:01.500] world",result.timed)
+    }
+    @Test fun markdown() {
+        val result = Formats.parse(Provider.AI,id,"# Transcript: Test\nSource video: "+Video.url(id)+"\n\n[00:01] Hello\ncontinued\n[00:02] World")
+        assertEquals("Hello\ncontinued\nWorld",result.plain)
+        assertTrue(result.timed!!.startsWith("[00:01]"))
+    }
+    @Test fun partialTimings() {
+        val result = Formats.parse(Provider.YT,id,"""{"success":true,"data":[{"videoId":"$id","transcript":[{"text":"hello","offset":0},{"text":"world"}]}]}""")
+        assertEquals("hello\nworld",result.plain)
+        assertNull(result.timed)
+    }
+    @Test(expected=TranscriptException::class) fun mismatchedId() {
+        Formats.parse(Provider.TUBE,id,"""{"status":"READY","videoID":"different","data":{"transcripts":[]}}""")
+    }
+    @Test(expected=TranscriptException::class) fun missingKey() { ProviderClient().request(Provider.AI,id,"") }
+    @Test fun requests() {
+        val c=ProviderClient()
+        assertNull(c.request(Provider.TUBE,id,"secret").header("Authorization"))
+        assertEquals("Bearer personal",c.request(Provider.AI,id,"personal").header("Authorization"))
+        assertEquals("yttranscript.ai",c.request(Provider.YT,id,"personal").url.host)
+    }
+}

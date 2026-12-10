@@ -1,0 +1,65 @@
+package io.github.lgg.youtubetranscript
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import org.json.JSONArray
+import org.json.JSONObject
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+class Storage(context: Context) {
+    private val prefs = context.getSharedPreferences("settings",Context.MODE_PRIVATE)
+    private val records = context.getSharedPreferences("history",Context.MODE_PRIVATE)
+    var provider: Provider
+        get() = runCatching { Provider.valueOf(prefs.getString("provider","TUBE")!!) }.getOrDefault(Provider.TUBE)
+        set(value) { prefs.edit().putString("provider",value.name).apply() }
+    var theme: String
+        get() = prefs.getString("theme","system") ?: "system"
+        set(value) { prefs.edit().putString("theme",value).apply() }
+    var autoPaste: Boolean
+        get() = prefs.getBoolean("autoPaste",true)
+        set(value) { prefs.edit().putBoolean("autoPaste",value).apply() }
+    private fun secret(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        return (store.getKey("transcript_api",null) as? SecretKey) ?: KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES,"AndroidKeyStore").run {
+            init(KeyGenParameterSpec.Builder("transcript_api",KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT).setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
+            generateKey()
+        }
+    }
+    fun key(provider: Provider): String = runCatching {
+        val value = prefs.getString("key_"+provider.name,null) ?: return ""
+        val fields = value.split(':')
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE,secret(),GCMParameterSpec(128,Base64.decode(fields[0],Base64.NO_WRAP)))
+        String(cipher.doFinal(Base64.decode(fields[1],Base64.NO_WRAP)),Charsets.UTF_8)
+    }.getOrDefault("")
+    fun saveKey(provider: Provider,value: String): Boolean = runCatching {
+        if(value.isBlank()) return prefs.edit().remove("key_"+provider.name).commit()
+        require(value.length <= 4096 && value.all { !it.isWhitespace() && it.code in 33..126 })
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE,secret())
+        val encoded = Base64.encodeToString(cipher.iv,Base64.NO_WRAP)+":"+Base64.encodeToString(cipher.doFinal(value.toByteArray()),Base64.NO_WRAP)
+        prefs.edit().putString("key_"+provider.name,encoded).commit()
+    }.getOrDefault(false)
+    fun history(): List<Transcript> = runCatching {
+        val array = JSONArray(records.getString("items","[]"))
+        (0 until array.length()).map { array.getJSONObject(it) }.map {
+            Transcript(it.getString("id"),Provider.valueOf(it.getString("provider")),it.getString("title"),it.getString("plain"),if(it.isNull("timed")) null else it.getString("timed"),it.getLong("created"))
+        }
+    }.getOrDefault(emptyList())
+    fun saveHistory(items: List<Transcript>): Boolean {
+        val array = JSONArray()
+        var chars = 0L
+        for(item in items.take(50)) {
+            chars += item.plain.length + (item.timed?.length ?: 0) + item.title.length
+            if(chars > 4_000_000) break
+            array.put(JSONObject().put("id",item.id).put("provider",item.provider.name).put("title",item.title).put("plain",item.plain).put("timed",item.timed ?: JSONObject.NULL).put("created",item.created))
+        }
+        return records.edit().putString("items",array.toString()).commit()
+    }
+}

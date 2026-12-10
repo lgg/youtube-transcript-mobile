@@ -1,0 +1,17 @@
+name: Bug report
+description: Report a reproducible Android issue
+title: "[Bug]: "
+body:
+  - type: input
+    id: version
+    attributes:
+      label: App version and Android version
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce, expected and actual behavior
+      description: Do not include API keys, private transcripts or credentials.
+    validations:
+      required: true
