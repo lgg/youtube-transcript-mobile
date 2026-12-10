@@ -99,12 +99,14 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Uni
         var seenEntry by rememberSaveable { mutableIntStateOf(model.entryVersion) }
         LaunchedEffect(model.entryVersion) { if(seenEntry != model.entryVersion) { screen = "main"; seenEntry = model.entryVersion } }
         var providerReturn by rememberSaveable { mutableStateOf("settings") }
+        var permissionsReturn by rememberSaveable { mutableStateOf("settings") }
         val back = {
             screen = when {
                 screen == "name" || screen == "icon" -> "appearance"
                 screen.startsWith("provider/") -> "providers"
                 screen == "providers" -> providerReturn
-                screen in listOf("appearance","quick","permissions","about") -> "settings"
+                screen == "permissions" -> permissionsReturn
+                screen in listOf("appearance","quick","about") -> "settings"
                 else -> "main"
             }
         }
@@ -128,12 +130,12 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Uni
                 val scroll = key(screen, model.entryVersion) { rememberScrollState() }
                 Column(Modifier.widthIn(max=680.dp).fillMaxWidth().verticalScroll(scroll).padding(horizontal=20.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
                     when(screen) {
-                        "settings" -> SettingsMenu { providerReturn="settings"; screen=it }
+                        "settings" -> SettingsMenu { providerReturn="settings"; permissionsReturn="settings"; screen=it }
                         "appearance" -> AppearanceSettings(model) { screen=it }
                         "name" -> NameSettings(model)
                         "icon" -> IconSettings(model)
                         "permissions" -> PermissionsScreen(model)
-                        "quick" -> QuickSettings(model) { screen="permissions" }
+                        "quick" -> QuickSettings(model) { permissionsReturn="quick"; screen="permissions" }
                         "providers" -> ProviderSettings(model) { screen="provider/" + it.name }
                         "about" -> AboutSettings()
                         "history" -> History(model) { model.open(it); screen="main" }

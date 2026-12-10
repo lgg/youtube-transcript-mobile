@@ -22,6 +22,22 @@ class ProviderClientTest {
         }
     }
 
+    @Test fun metadataDoesNotTransmitProviderKey() {
+        serve(MockResponse().setBody("""{"title":"Example video"}""")) { client, server ->
+            assertEquals("Example video",client.title(id))
+            val req = server.takeRequest()
+            assertNull(req.getHeader("Authorization"))
+            assertNull(req.getHeader("Cookie"))
+            assertEquals("GET",req.method)
+        }
+    }
+
+    @Test fun metadataFailureDoesNotFailTranscript() {
+        serve(MockResponse().setResponseCode(404)) { client, _ ->
+            assertNull(client.title(id))
+        }
+    }
+
     @Test fun freeProviderUsesNoKey() {
         serve(MockResponse().setBody("""{"status":"READY","data":{"transcripts":[{"t":"hello","s":0,"e":1}]}}""")) { client, server ->
             assertEquals("hello",client.get(Provider.TUBE,id,"unused").plain)
