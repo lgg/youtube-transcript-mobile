@@ -10,3 +10,5 @@ Cloud backup and device transfer exclude app data, including history and encrypt
 When you explicitly share a transcript, the app creates a temporary TXT file in its private cache and grants read access to the selected receiving app. Files older than 24 hours are cleaned on the next launch or share; Android may clear the cache earlier. The receiving app controls its own copy. No transcript is sent automatically.
 
 Custom icon images are read only after the user selects one, reduced to a 192-pixel private PNG, and stored locally. No image is transmitted to transcript providers. The Android launcher receives the selected image only when the user requests a personal shortcut.
+
+If a provider does not return a usable video title, the app requests public metadata from YouTube oEmbed for that video ID only, without sending provider credentials. This lookup runs separately from transcript retrieval; failure does not block the transcript. Existing records are enriched when opened.

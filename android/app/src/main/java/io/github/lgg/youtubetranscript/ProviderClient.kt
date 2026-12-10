@@ -26,6 +26,29 @@ class ProviderClient(private val http: OkHttpClient = OkHttpClient.Builder().fol
         }
         return builder.build()
     }
+    // Public metadata only. Never include a transcript provider key or cookies.
+    private val metadataHttp = http.newBuilder().callTimeout(5,TimeUnit.SECONDS).build()
+    suspend fun title(id: String): String? = suspendCancellableCoroutine { continuation ->
+        if (Video.parse(id) != id) { continuation.resume(null); return@suspendCancellableCoroutine }
+        val url = HttpUrl.Builder().scheme("https").host("www.youtube.com").addPathSegment("oembed")
+            .addQueryParameter("url",Video.url(id)).addQueryParameter("format","json").build()
+        val call = metadataHttp.newCall(Request.Builder().url(url).header("Accept","application/json").build())
+        continuation.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call,e: IOException) { if(continuation.isActive) continuation.resume(null) }
+            override fun onResponse(call: Call,response: Response) {
+                val title = runCatching {
+                    response.use {
+                        val body = it.body ?: return@use null
+                        if (!it.isSuccessful || body.contentLength() > 65536 || body.source().request(65537)) return@use null
+                        parseVideoTitle(body.string(),id)
+                    }
+                }.getOrNull()
+                if(continuation.isActive) continuation.resume(title)
+            }
+        })
+    }
+
     suspend fun get(provider: Provider,id: String,key: String): Transcript = suspendCancellableCoroutine { continuation ->
         val call = http.newCall(request(provider,id,key))
         continuation.invokeOnCancellation { call.cancel() }

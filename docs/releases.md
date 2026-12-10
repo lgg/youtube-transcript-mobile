@@ -11,3 +11,7 @@ If all four signing secrets are configured, their certificate must still match t
 For Obtainium use the repository URL, stable releases, and APK regex `^YouTubeTranscript-Android-[0-9]+\.[0-9]+\.[0-9]+\.apk$`. Remove the old release title and preview-only APK filters.
 
 Device acceptance: inspect phones/tablets, both themes, large font, TalkBack, English/Russian, appearance submenus, title and icon persistence, native Share, clipboard, tile, widget, pinned shortcut, provider keys, history, cancellation and exports. The user must verify launcher-specific icon refresh and live provider availability.
+
+Permissions acceptance: open diagnostics, verify launcher support and counts, request pinning and check launcher confirmation; open Xiaomi Other permissions and return, verify refresh. No broad runtime permissions are required. Check title lookup, inline validation, name/icon routes and provider details on device.
+
+For the explicitly requested 1.2.0 release only, the owner-controlled internal release/android-1.2.0 branch can start Verify on ready-for-review and Release on merge. Remove this exception after publication. No dependency or system-tool installation is authorized.

@@ -62,6 +62,16 @@ internal fun filterHistory(items: List<Transcript>, query: String): List<Transcr
     }
 }
 
+internal fun normalizedVideoTitle(value: String?, id: String): String? =
+    value?.filterNot { Character.isISOControl(it) || Character.getType(it) == Character.FORMAT.toInt() }
+        ?.trim()?.take(500)?.let { if (it.lastOrNull()?.isHighSurrogate() == true) it.dropLast(1) else it }
+        ?.takeIf { it.isNotBlank() && it != id }
+
+internal fun parseVideoTitle(body: String, id: String): String? =
+    runCatching { normalizedVideoTitle(JSONObject(body).opt("title") as? String,id) }.getOrNull()
+
+internal val timestampPrefix = Regex("""^\[\d+:\d{2}(?::\d{2})?(?:\.\d{3})?]""", RegexOption.MULTILINE)
+
 object Formats {
     private val paragraph = Regex("^\\[\\d+:\\d{2}(?::\\d{2})?\\][ \\t]+(?=\\S)")
     private fun bad(): Nothing = throw TranscriptException(Failure.RESPONSE)
@@ -130,7 +140,7 @@ object Formats {
                             else hasTimes = false
                         }
                     }
-                    Transcript(id,provider,(root.opt("title") as? String).orEmpty().take(500),checkText(plain.toString()),if (hasTimes) checkText(timed.toString()) else null)
+                    Transcript(id,provider,normalizedVideoTitle(root.opt("title") as? String,id) ?: normalizedVideoTitle(root.optJSONObject("data")?.opt("title") as? String,id).orEmpty(),checkText(plain.toString()),if (hasTimes) checkText(timed.toString()) else null)
                 }
                 Provider.YT -> {
                     val root = JSONObject(body)
