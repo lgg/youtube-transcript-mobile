@@ -91,9 +91,9 @@ function Get-ExistingGradle {
             }
         }
     }
-    foreach ($home in ($homes | Select-Object -Unique)) {
-        $candidate = Join-Path $home 'bin/gradle.bat'
-        if ((Test-Path -LiteralPath $candidate -PathType Leaf) -and (Test-Path (Join-Path $home "lib/gradle-launcher-$requiredVersion.jar"))) {
+    foreach ($gradleDirectory in ($homes | Select-Object -Unique)) {
+        $candidate = Join-Path $gradleDirectory 'bin/gradle.bat'
+        if ((Test-Path -LiteralPath $candidate -PathType Leaf) -and (Test-Path (Join-Path $gradleDirectory "lib/gradle-launcher-$requiredVersion.jar"))) {
             return $candidate
         }
     }
