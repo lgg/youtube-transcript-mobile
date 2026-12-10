@@ -174,4 +174,6 @@
     <string name="observed_contract">Experimental public web contract; long-video browser probe passed. Native compatibility and availability may vary.</string>
     <string name="short_probe_only">Experimental: short-video probe passed; long-video availability is unconfirmed or failed.</string>
     <string name="archive_only">Archive only: works for already archived videos; does not create a new transcript.</string>
+    <string name="chatzam_language">Experimental: requests English captions; other language behavior is not verified.</string>
+    <string name="archive_only_short">Archive only</string>
 </resources>

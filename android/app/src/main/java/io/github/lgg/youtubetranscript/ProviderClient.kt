@@ -29,7 +29,7 @@ internal fun retryDelaySeconds(retryAfter: String?, reset: String?, nowMillis: L
 class ProviderClient(http: OkHttpClient = OkHttpClient.Builder().callTimeout(90,TimeUnit.SECONDS).build()) {
     // OkHttp otherwise follows HTTP 503 with Retry-After: 0 even when
     // retryOnConnectionFailure is false. Expose one result to the chain instead.
-    private val http=http.newBuilder().followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
+    private val http=http.newBuilder().cookieJar(CookieJar.NO_COOKIES).followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
         .addNetworkInterceptor { chain ->
             val response=chain.proceed(chain.request())
             if(response.code==421 || (response.code==503 && response.header("Retry-After")?.trim()?.toLongOrNull()==0L)) {

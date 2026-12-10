@@ -95,7 +95,7 @@ internal object AdditionalFormats {
         val head=lines.take(first)
         if(head.none { it=="# URL: "+Video.url(id) } ||
             head.any { !it.startsWith("#") && it.isNotBlank() } ||
-            head.any { Regex("""(?i)\b(truncated|partial|preview only)\b""").containsMatchIn(it) && !it.startsWith("# URL:") }) bad()
+            head.drop(1).any { Regex("""(?i)^#\s*(truncated|partial|preview only)(?:\s*[:=]|\s*$)""").containsMatchIn(it) }) bad()
         val title=head.firstOrNull()?.removePrefix("#")?.trim()
         val out=Output(Provider.CLEAN,id,title,null)
         for(line in lines.drop(first)) {
@@ -115,6 +115,7 @@ internal object AdditionalFormats {
     private val anchor=Regex("""(?is)^\s*<a\b([^>]{1,2048})>([^<]{1,32})</a>\s*<(p|div)\b[^>]{0,2048}>(.*?)</\3>\s*$""")
     private val href=Regex("""(?i)\bhref\s*=\s*["']([^"']{1,2048})["']""")
     private val tag=Regex("""<[^>]*>""")
+    private val nestedParagraph=Regex("""(?is)^\s*<p\b[^>]{0,2048}>(.*?)</p>\s*$""")
     private val entity=Regex("""&(#x[0-9a-fA-F]{1,6}|#[0-9]{1,7}|[A-Za-z][A-Za-z0-9]{1,30});""")
     private val titleTag=Regex("""(?is)<title\b[^>]{0,256}>([^<]{1,1000})</title>""")
     private fun decode(s: String): String = entity.replace(s) { m ->
@@ -137,7 +138,7 @@ internal object AdditionalFormats {
         val title=titleTag.find(body)?.groupValues?.get(1)?.let(::decode)
         // Find complete ordered lists. Remove script/style/template bodies first:
         // only actual visible document markup may supply caption rows.
-        val visible=Regex("""(?is)<(script|style|template)\b[^>]*>.*?</\1\s*>""").replace(body,"")
+        val visible=Regex("""(?is)<(script|style|template)\b[^>]*>.*?</\1\s*>|<!--.*?-->""").replace(body,"")
         val results=mutableListOf<Transcript>()
         for(open in listOpen.findAll(visible)) {
             cancel()
@@ -158,7 +159,10 @@ internal object AdditionalFormats {
                 if(m==null) { invalid=true; break }
                 val url=href.find(m.groupValues[1])?.groupValues?.get(1)?.let(::decode)
                 if(url==null || Video.parse(url)!=id) { invalid=true; break }
-                val caption=m.groupValues[4].replace(Regex("""(?i)<br\s*/?>"""),"\n")
+                val raw=m.groupValues[4]
+                // TranscriptYouTube currently uses div.line-text > p.
+                val inner=if(m.groupValues[3].equals("div",true)) nestedParagraph.matchEntire(raw)?.groupValues?.get(1) ?: raw else raw
+                val caption=inner.replace(Regex("""(?i)<br\s*/?>"""),"\n")
                 if(tag.containsMatchIn(caption)) { invalid=true; break }
                 val start=timestamp(decode(m.groupValues[2]).trim())
                 val target=runCatching { java.net.URI(url).rawQuery }.getOrNull()?.split('&')
@@ -231,6 +235,14 @@ internal object AdditionalFormats {
             }
             Provider.CHATZAM -> {
                 val out=Output(provider,id,root.opt("title") as? String,lang(root,"lang"))
+                val thumbnail=root.opt("thumbnail") as? String
+                if(thumbnail!=null) {
+                    val uri=runCatching { java.net.URI(thumbnail) }.getOrNull()
+                    if(uri?.host in setOf("i.ytimg.com","img.youtube.com")) {
+                        val parts=uri?.path.orEmpty().trim('/').split('/')
+                        if(parts.size>=2 && parts[0] in setOf("vi","vi_webp") && parts[1]!=id) bad()
+                    }
+                }
                 segments(out,root.getJSONArray("segments"),"start",duration="dur",cancel=cancel)
                 out.finish(string(root,"text"))
             }

@@ -224,14 +224,14 @@ private fun MainScreen(
                         DropdownMenuItem(
                             text={Column(verticalArrangement=Arrangement.spacedBy(2.dp)) {
                                 Text(provider.label)
-                                Text(stringResource(if(provider.requiresKey) R.string.api_key else if(provider.probeFailed) R.string.experimental_unavailable else R.string.experimental),style=MaterialTheme.typography.bodySmall)
+                                Text(stringResource(if(provider.requiresKey) R.string.api_key else if(provider.probeFailed) R.string.experimental_unavailable else if(provider==Provider.COPYARCHIVE) R.string.archive_only_short else R.string.experimental),style=MaterialTheme.typography.bodySmall)
                             }},
                             onClick={model.selectProvider(provider);expanded=false}
                         )
                     }
                 }
             }
-            SupportingText(stringResource(if(model.provider.probeFailed) R.string.experimental_unavailable else if(!model.provider.requiresKey) R.string.experimental else R.string.provider_hint))
+            SupportingText(stringResource(if(model.provider.probeFailed) R.string.experimental_unavailable else if(model.provider==Provider.COPYARCHIVE) R.string.archive_only else if(!model.provider.requiresKey) R.string.experimental else R.string.provider_hint))
             if (model.ready && model.provider.requiresKey && model.storedKeys[model.provider] != true && model.result == null) {
                 TextButton(onClick=settings) { Text(stringResource(R.string.missing_key)) }
             }
@@ -605,6 +605,7 @@ private fun ProviderSettings(model: TranscriptModel,open: (Provider) -> Unit) {
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
                         Text("${index+1}. ${source.label}",style=MaterialTheme.typography.titleSmall)
                         if(source.probeFailed) SupportingText(stringResource(R.string.experimental_unavailable))
+                        if(source==Provider.COPYARCHIVE) SupportingText(stringResource(R.string.archive_only_short))
                         if (!model.chainAvailable(source)) SupportingText(stringResource(R.string.missing_key))
                     }
                     val toggleLabel=stringResource(R.string.chain_toggle_source,source.label)
@@ -630,14 +631,14 @@ private fun ProviderSettings(model: TranscriptModel,open: (Provider) -> Unit) {
             OutlinedButton(enabled=editable && profile.entries.size<MAX_CHAIN_ENTRIES && choices.isNotEmpty(),onClick={expanded=true},modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.add_chain_provider)) }
             DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
                 choices.forEach { source ->
-                    DropdownMenuItem(text={Column { Text(source.label); if(source.probeFailed) Text(stringResource(R.string.experimental_unavailable),style=MaterialTheme.typography.bodySmall) }},onClick={expanded=false;model.setChainEntries(profile.entries+ChainEntry(source))})
+                    DropdownMenuItem(text={Column { Text(source.label); if(source.probeFailed) Text(stringResource(R.string.experimental_unavailable),style=MaterialTheme.typography.bodySmall) else if(source==Provider.COPYARCHIVE) Text(stringResource(R.string.archive_only_short),style=MaterialTheme.typography.bodySmall) }},onClick={expanded=false;model.setChainEntries(profile.entries+ChainEntry(source))})
                 }
             }
         }
     }
     Column(Modifier.fillMaxWidth()) {
         Provider.entries.forEachIndexed { index, provider ->
-            val detail = if(provider.probeFailed) R.string.experimental_unavailable else if(!provider.requiresKey) R.string.experimental else if(model.storedKeys[provider] == true) R.string.key_stored else R.string.key_not_stored
+            val detail = if(provider.probeFailed) R.string.experimental_unavailable else if(provider==Provider.COPYARCHIVE) R.string.archive_only_short else if(!provider.requiresKey) R.string.experimental else if(model.storedKeys[provider] == true) R.string.key_stored else R.string.key_not_stored
             SettingsRow(provider.label,stringResource(detail)) { open(provider) }
             if(index < Provider.entries.lastIndex) HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
         }
@@ -647,7 +648,8 @@ private fun ProviderSettings(model: TranscriptModel,open: (Provider) -> Unit) {
 private fun providerExtraInfo(provider: Provider): Int? = when(provider) {
     Provider.CLEAN -> R.string.clean_limit
     Provider.NOTE, Provider.CO, Provider.YOUTU -> R.string.observed_contract
-    Provider.SCRIBECUE, Provider.CHATZAM, Provider.TUBESCRIBE, Provider.YTTOOLS, Provider.TRANSCRIPTWEB -> R.string.short_probe_only
+    Provider.CHATZAM -> R.string.chatzam_language
+    Provider.SCRIBECUE, Provider.TUBESCRIBE, Provider.YTTOOLS, Provider.TRANSCRIPTWEB -> R.string.short_probe_only
     Provider.COPYARCHIVE -> R.string.archive_only
     else -> null
 }
