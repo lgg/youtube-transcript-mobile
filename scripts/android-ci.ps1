@@ -138,6 +138,7 @@ function Get-KeyPath {
 function Invoke-Gradle {
     param([string[]]$Tasks)
     $gradle = Get-ExistingGradle
+    Protect-LocalPaths
     $arguments = @('--no-daemon','--continue','--console=plain','--no-scan','-Pandroid.builder.sdkDownload=false','-Porg.gradle.java.installations.auto-download=false')
     if ($env:ANDROID_DEPENDENCY_DOWNLOADS_ALLOWED -ne 'true') { $arguments += '--offline' }
     else { Write-Host 'Owner explicitly allowed project Maven dependency resolution. No system SDK/JDK/Gradle installation.' }
@@ -191,13 +192,22 @@ switch ($Operation) {
             throw 'GitHub CLI gh.exe is required for release. No installation attempted.'
         }
         if ($env:GITHUB_REF -ne 'refs/heads/master') { throw 'Stable releases must use master.' }
-        if (-not $env:KEYSTORE_B64 -or -not $env:ANDROID_KEYSTORE_PASSWORD -or -not $env:ANDROID_KEY_ALIAS -or -not $env:ANDROID_KEY_PASSWORD) {
-            throw 'Configure all four release signing secrets before publishing.'
-        }
         $version = Get-Version
+        $count = @(@($env:KEYSTORE_B64,$env:ANDROID_KEYSTORE_PASSWORD,$env:ANDROID_KEY_ALIAS,$env:ANDROID_KEY_PASSWORD) | Where-Object { $_ }).Count
+        if ($count -eq 0 -and $env:ANDROID_ALLOW_DEVICE_PREVIEW -eq 'true') {
+            # A preview has its own application ID and cannot replace a production-signed app.
+            Set-CiEnvironment ANDROID_DEVICE_PREVIEW 'true'
+            $version.Tag += '-preview'
+        } elseif ($count -ne 4) {
+            throw 'Configure all four production signing secrets; partial credentials are never ignored.'
+        }
         $tags = & gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" --paginate --jq '.[].tag_name'
         if ($LASTEXITCODE -ne 0) { throw 'Could not list releases' }
         if ($version.Tag -in $tags) { throw 'Release already exists; increment version and code.' }
+        if ($env:ANDROID_DEVICE_PREVIEW -eq 'true') {
+            Write-Host 'Publishing an explicitly authorized test preview, not a production release.'
+            break
+        }
         $key = Get-KeyPath
         if (Test-Path $key) { throw 'Signing file already exists.' }
         $bytes = [Convert]::FromBase64String($env:KEYSTORE_B64)
@@ -212,23 +222,34 @@ switch ($Operation) {
         "ANDROID_KEYSTORE=$key" >> $env:GITHUB_ENV
     }
     'release' {
-        if (-not $env:ANDROID_KEYSTORE -or -not (Test-Path $env:ANDROID_KEYSTORE)) { throw 'Signing file missing' }
-        if (Test-VerifiedSource) { Invoke-Gradle @(':app:assembleRelease') }
+        $preview = $env:ANDROID_DEVICE_PREVIEW -eq 'true'
+        if (-not $preview -and (-not $env:ANDROID_KEYSTORE -or -not (Test-Path $env:ANDROID_KEYSTORE))) { throw 'Signing file missing' }
+        if ($preview) { $task = ':app:assembleDebug' } else { $task = ':app:assembleRelease' }
+        if (Test-VerifiedSource) { Invoke-Gradle @($task) }
         else {
+            if ($env:GITHUB_EVENT_NAME -eq 'pull_request') { throw 'Automatic publication requires successful verification of the exact source tree.' }
             Write-Host 'No successful verification for this source tree; running complete checks.'
-            Invoke-Gradle @(':app:testDebugUnitTest',':app:lintDebug',':app:assembleRelease')
+            Invoke-Gradle @(':app:testDebugUnitTest',':app:lintDebug',$task)
         }
     }
     'publish' {
         if ($env:GITHUB_REF -ne 'refs/heads/master') { throw 'Stable releases must use master.' }
         $version = Get-Version
+        $preview = $env:ANDROID_DEVICE_PREVIEW -eq 'true'
+        $package = 'io.github.lgg.youtubetranscript'
         $apk = 'android/app/build/outputs/apk/release/app-release.apk'
+        if ($preview) {
+            $package += '.preview'
+            $version.Name += '-preview'
+            $version.Tag += '-preview'
+            $apk = 'android/app/build/outputs/apk/debug/app-debug.apk'
+        }
         $tools = Join-Path (Get-Sdk) 'build-tools/36.0.0'
         $signer = Join-Path $tools $(if ($IsWindows) { 'apksigner.bat' } else { 'apksigner' })
         $aapt = Join-Path $tools $(if ($IsWindows) { 'aapt.exe' } else { 'aapt' })
         Invoke-Checked $signer @('verify','--verbose','--print-certs',$apk)
         $badging = & $aapt dump badging $apk
-        if ($LASTEXITCODE -ne 0 -or -not (($badging -join " ") -like "*name='io.github.lgg.youtubetranscript' versionCode='$($version.Code)' versionName='$($version.Name)'*")) {
+        if ($LASTEXITCODE -ne 0 -or -not (($badging -join " ") -like "*name='$package' versionCode='$($version.Code)' versionName='$($version.Name)'*")) {
             throw 'APK identity or version mismatch.'
         }
         New-Item -ItemType Directory -Force dist | Out-Null
@@ -237,7 +258,30 @@ switch ($Operation) {
         $hash = (Get-FileHash "dist/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
         "$hash  $name" | Set-Content -Encoding ascii "dist/$name.sha256"
         $notes = "Android $($version.Name). See CHANGELOG.md."
-        Invoke-Checked gh @('release','create',$version.Tag,'--repo',$env:GITHUB_REPOSITORY,'--target',$env:GITHUB_SHA,'--title',"Android $($version.Name)",'--notes',$notes,'--latest',"dist/$name","dist/$name.sha256")
+        $releaseFlag = '--latest'
+        if ($preview) {
+            $notes = 'Device testing preview. Separate application ID and debug signature; installs alongside a future production release. Enable prereleases in Obtainium. See CHANGELOG.md.'
+            $releaseFlag = '--prerelease'
+        }
+        $source = (& git rev-parse HEAD).Trim()
+        if ($LASTEXITCODE -ne 0 -or $source -notmatch '^[0-9a-f]{40}
+        $published = & gh release view $version.Tag --repo $env:GITHUB_REPOSITORY --json tagName,isDraft,isPrerelease,assets
+        if ($LASTEXITCODE -ne 0) { throw 'Could not verify the published release.' }
+        $release = $published | ConvertFrom-Json
+        if ($release.tagName -ne $version.Tag -or $release.isDraft -or ([bool]$release.isPrerelease -ne $preview)) { throw 'Published release metadata mismatch.' }
+        foreach ($asset in @($name,"$name.sha256")) {
+            $local = Get-Item "dist/$asset"
+            $remote = @($release.assets | Where-Object { $_.name -eq $asset -and $_.state -eq 'uploaded' -and $_.size -eq $local.Length })
+            if ($remote.Count -ne 1) { throw "Published asset missing or size mismatch: $asset" }
+        }
+    }
+    'clean' {
+        $key = Get-KeyPath
+        if (Test-Path $key) { Remove-Item -Force $key }
+    }
+}
+) { throw 'Cannot identify release source.' }
+        Invoke-Checked gh @('release','create',$version.Tag,'--repo',$env:GITHUB_REPOSITORY,'--target',$source,'--title',"Android $($version.Name)",'--notes',$notes,$releaseFlag,"dist/$name","dist/$name.sha256")
         $published = & gh release view $version.Tag --repo $env:GITHUB_REPOSITORY --json tagName,isDraft,isPrerelease,assets
         if ($LASTEXITCODE -ne 0) { throw 'Could not verify the published release.' }
         $release = $published | ConvertFrom-Json

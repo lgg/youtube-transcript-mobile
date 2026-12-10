@@ -40,3 +40,5 @@ cd android
 On Windows use `gradlew.bat`. The [release workflow](docs/releases.md) is paused by default and supports only explicitly authorized runs on the designated self-hosted Windows runner. CI uses existing installed tools and cached dependencies by default; only the owner's explicit opt-in allows project dependency downloads. It never installs SDKs or bootstraps Gradle. See [contributing](CONTRIBUTING.md).
 
 Desktop companion: [Flow Launcher YouTube Transcript](https://github.com/lgg/Flow.Launcher.Plugin.YouTubeTranscript).
+
+Device test previews use a separate Android package and a prerelease tag; enable prereleases in Obtainium for the preview. Production signing is required for stable APKs.

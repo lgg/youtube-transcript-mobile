@@ -24,6 +24,10 @@ android {
         }
     }
     buildTypes {
+        debug {
+            applicationIdSuffix = ".preview"
+            versionNameSuffix = "-preview"
+        }
         release { signingConfig = signingConfigs.findByName("production") }
     }
     buildFeatures { compose = true; buildConfig = true }

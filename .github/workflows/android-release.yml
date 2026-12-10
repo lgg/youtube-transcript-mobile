@@ -64,7 +64,7 @@ jobs:
         run: ./scripts/android-ci.ps1 -Operation sdk
       - name: Unit tests, lint and APK assembly
         env:
-          ANDROID_DEPENDENCY_DOWNLOADS_ALLOWED: ${{ vars.ANDROID_DEPENDENCY_DOWNLOADS_ALLOWED }}
+          ANDROID_DEPENDENCY_DOWNLOADS_ALLOWED: ${{ github.event_name == 'pull_request' && 'true' || vars.ANDROID_DEPENDENCY_DOWNLOADS_ALLOWED }}
         run: ./scripts/android-ci.ps1 -Operation verify
       - name: Debug APK for device acceptance (manual opt-in only)
         if: github.event_name == 'workflow_dispatch' && inputs.upload_artifact == true
@@ -103,6 +103,7 @@ jobs:
         run: ./scripts/android-ci.ps1 -Operation sdk
       - name: Preflight release and prepare signing
         env:
+          ANDROID_ALLOW_DEVICE_PREVIEW: ${{ github.event_name == 'pull_request' && 'true' || 'false' }}
           GH_TOKEN: ${{ github.token }}
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -111,13 +112,13 @@ jobs:
         run: ./scripts/android-ci.ps1 -Operation prepare
       - name: Build signed APK (reuse successful verification of identical source)
         env:
-          ANDROID_DEPENDENCY_DOWNLOADS_ALLOWED: ${{ vars.ANDROID_DEPENDENCY_DOWNLOADS_ALLOWED }}
+          ANDROID_DEPENDENCY_DOWNLOADS_ALLOWED: ${{ github.event_name == 'pull_request' && 'true' || vars.ANDROID_DEPENDENCY_DOWNLOADS_ALLOWED }}
           GH_TOKEN: ${{ github.token }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: ./scripts/android-ci.ps1 -Operation release
-      - name: Verify and publish stable APK
+      - name: Verify and publish signed APK
         env:
           GH_TOKEN: ${{ github.token }}
         run: ./scripts/android-ci.ps1 -Operation publish

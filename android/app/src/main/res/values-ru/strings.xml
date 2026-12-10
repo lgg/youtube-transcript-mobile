@@ -91,4 +91,7 @@
     <string name="app_version">Версия %1$s</string>
     <string name="provider_website">Сайт провайдера</string>
     <string name="browser_error">Не удалось открыть браузер.</string>
+    <string name="done_editing">Готово</string>
+    <string name="change_source">Сменить видео или сервис</string>
+    <string name="history_actions">Действия с транскрипцией</string>
 </resources>

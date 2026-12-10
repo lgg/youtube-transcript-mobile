@@ -11,6 +11,9 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 import androidx.core.view.WindowCompat
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -82,7 +85,7 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Uni
     }
     MaterialTheme(colorScheme=if(useDark) dark else light, shapes=appShapes) {
         var screen by rememberSaveable { mutableStateOf("main") }
-        var seenEntry by remember { mutableIntStateOf(model.entryVersion) }
+        var seenEntry by rememberSaveable { mutableIntStateOf(model.entryVersion) }
         LaunchedEffect(model.entryVersion) { if(seenEntry != model.entryVersion) { screen = "main"; seenEntry = model.entryVersion } }
         BackHandler(screen != "main") { screen = "main" }
         Scaffold(containerColor=MaterialTheme.colorScheme.background, topBar = {
@@ -95,7 +98,7 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Uni
         }) { padding ->
             Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(),contentAlignment=Alignment.TopCenter) {
                 val scroll = key(screen, model.entryVersion) { rememberScrollState() }
-                Column(Modifier.widthIn(max=760.dp).fillMaxWidth().verticalScroll(scroll).padding(horizontal=20.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+                Column(Modifier.widthIn(max=680.dp).fillMaxWidth().verticalScroll(scroll).padding(horizontal=20.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(20.dp)) {
                     when(screen) {
                         "settings" -> Settings(model)
                         "history" -> History(model) { model.open(it); screen="main" }
@@ -139,11 +142,14 @@ private fun MainScreen(
     val videoId = remember(model.input) { Video.parse(model.input) }
     val savingKey = model.keyStatuses[model.provider] == KeyStatus.SAVING
     val canGet = model.ready && !model.busy && !savingKey && model.input.isNotBlank()
-    Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
-        Text(stringResource(R.string.subtitle),style=MaterialTheme.typography.headlineMedium.copy(fontWeight=FontWeight.SemiBold))
-        SupportingText(stringResource(R.string.input_help))
-    }
-    SectionCard {
+    val result = model.result
+    var editSource by rememberSaveable(result?.id,result?.provider?.name,model.entryVersion) { mutableStateOf(result == null) }
+    if (result == null || editSource) {
+        if (result == null) Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
+            Text(stringResource(R.string.subtitle),modifier=Modifier.semantics { heading() },style=MaterialTheme.typography.headlineMedium.copy(fontWeight=FontWeight.SemiBold))
+            SupportingText(stringResource(R.string.input_help))
+        }
+        Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(
             value=model.input,onValueChange=model::setInputValue,label={Text(stringResource(R.string.url))},
             isError=model.failure==Failure.INVALID,
@@ -186,8 +192,13 @@ private fun MainScreen(
                 modifier=Modifier.fillMaxWidth().heightIn(min=52.dp),enabled=canGet
             ) { Text(stringResource(R.string.get)) }
         } else if (videoId != null) {
-            TextButton(onClick={model.get(true)},enabled=!savingKey) { Text(stringResource(R.string.refresh)) }
+            TextButton(onClick={editSource=false;focus.clearFocus()},modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.done_editing)) }
         }
+        }
+    }
+    if (model.busy && result != null && !editSource) {
+        LinearProgressIndicator(Modifier.fillMaxWidth())
+        TextButton(onClick=model::cancel) { Text(stringResource(R.string.cancel)) }
     }
     model.failure?.let { failure ->
         Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.errorContainer),modifier=Modifier.fillMaxWidth()) {
@@ -200,7 +211,6 @@ private fun MainScreen(
         }
     }
     if(model.historyError) HistoryWarning(model)
-    val result = model.result
     if(result != null) {
         var showTimed by rememberSaveable(result.id,result.provider.name,result.created) { mutableStateOf(false) }
         val timed = showTimed && result.timed != null
@@ -213,12 +223,19 @@ private fun MainScreen(
             page = next
             scope.launch { scroll.scrollTo(readerTop.coerceIn(0,scroll.maxValue)) }
         }
-        Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
-            Text(stringResource(R.string.result),style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
-            Text(result.title.ifBlank { result.id },style=MaterialTheme.typography.titleLarge.copy(fontWeight=FontWeight.SemiBold))
+        Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
+            Text(result.title.ifBlank { result.id },modifier=Modifier.semantics { heading() },style=MaterialTheme.typography.headlineSmall.copy(fontWeight=FontWeight.SemiBold))
             SupportingText(result.provider.label)
+            FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                if(!editSource) TextButton(onClick={editSource=true;scope.launch { scroll.scrollTo(0) }}) {
+                    Text(stringResource(R.string.change_source))
+                }
+                TextButton(onClick={model.get(true)},enabled=!model.busy && !savingKey) {
+                    Text(stringResource(R.string.refresh))
+                }
+            }
         }
-        SectionCard {
+        Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             if (result.timed != null) {
                 Text(stringResource(R.string.text_format),style=MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -229,11 +246,13 @@ private fun MainScreen(
             Button(onClick={copy(preview)},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) {
                 Text(stringResource(if(timed) R.string.timed else R.string.plain))
             }
-            OutlinedButton(onClick={share(result,timed)},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) {
-                Text(stringResource(R.string.share))
-            }
-            TextButton(onClick={export(result,timed)},modifier=Modifier.fillMaxWidth(),enabled=model.exportStatus != ExportStatus.SAVING) {
-                Text(stringResource(R.string.export))
+            FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                OutlinedButton(onClick={share(result,timed)},modifier=Modifier.heightIn(min=48.dp)) {
+                    Text(stringResource(R.string.share))
+                }
+                OutlinedButton(onClick={export(result,timed)},modifier=Modifier.heightIn(min=48.dp),enabled=model.exportStatus != ExportStatus.SAVING) {
+                    Text(stringResource(R.string.export))
+                }
             }
         }
         if (pages.size > 1) {
@@ -247,8 +266,6 @@ private fun MainScreen(
             }
         }
         if (pages.size > 1) TranscriptPager(index,pages.size,selectPage)
-    } else if(!model.busy && model.failure == null) {
-        SupportingText(stringResource(R.string.empty))
     }
 }
 
@@ -290,12 +307,12 @@ private fun Settings(model: TranscriptModel) {
             }
         }
     }
-    Text(stringResource(R.string.keys),style=MaterialTheme.typography.titleMedium)
+    Text(stringResource(R.string.keys),modifier=Modifier.semantics { heading() },style=MaterialTheme.typography.titleMedium)
     SupportingText(stringResource(R.string.keys_intro))
     Provider.entries.filter { it.requiresKey }.forEach { provider ->
         key(provider) { ProviderKeyCard(model,provider) }
     }
-    Text(stringResource(R.string.quick_access),style=MaterialTheme.typography.titleMedium)
+    Text(stringResource(R.string.quick_access),modifier=Modifier.semantics { heading() },style=MaterialTheme.typography.titleMedium)
     SectionCard {
         Row(
             Modifier.fillMaxWidth().heightIn(min=48.dp).toggleable(
@@ -429,15 +446,26 @@ private fun History(model: TranscriptModel,open: (Transcript) -> Unit) {
         if(items.isEmpty()) SupportingText(stringResource(R.string.history_no_match))
         items.forEach { item ->
             key(item.id,item.provider) {
-                SectionCard {
-                    Text(item.title.ifBlank { item.id },style=MaterialTheme.typography.titleMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
-                    Text(item.provider.label + " · " + dateFormat.format(Date(item.created)),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(item.plain.take(180),style=MaterialTheme.typography.bodyMedium,maxLines=3,overflow=TextOverflow.Ellipsis)
-                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick={open(item)},modifier=Modifier.weight(1f)) { Text(stringResource(R.string.open_transcript),textAlign=TextAlign.Center) }
-                        TextButton(onClick={pendingDelete=item}) { Text(stringResource(R.string.delete)) }
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Column(
+                        Modifier.weight(1f).clickable(role=Role.Button,onClickLabel=stringResource(R.string.open_transcript)) { open(item) }.padding(vertical=10.dp),
+                        verticalArrangement=Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(item.title.ifBlank { item.id },style=MaterialTheme.typography.titleMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
+                        Text(item.provider.label + " · " + dateFormat.format(Date(item.created)),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(item.plain.take(180),style=MaterialTheme.typography.bodyMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
+                    }
+                    var menu by remember { mutableStateOf(false) }
+                    Box {
+                        IconButton(onClick={menu=true}) {
+                            Icon(painterResource(R.drawable.ic_more),stringResource(R.string.history_actions))
+                        }
+                        DropdownMenu(expanded=menu,onDismissRequest={menu=false}) {
+                            DropdownMenuItem(text={Text(stringResource(R.string.delete))},onClick={menu=false;pendingDelete=item})
+                        }
                     }
                 }
+                HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
             }
         }
     }

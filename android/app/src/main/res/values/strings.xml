@@ -91,4 +91,7 @@
     <string name="app_version">Version %1$s</string>
     <string name="provider_website">Provider website</string>
     <string name="browser_error">Could not open the browser.</string>
+    <string name="done_editing">Done</string>
+    <string name="change_source">Change video or provider</string>
+    <string name="history_actions">Transcript actions</string>
 </resources>

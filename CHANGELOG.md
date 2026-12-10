@@ -16,3 +16,4 @@
 - Adaptive launcher icon with themed icon support, page navigation and feedback for quick-access setup.
 - Grouped settings, focused result actions with a format selector, searchable history with dates and delete confirmation, and native TXT sharing.
 - Align the build toolchain with the existing Windows runner: AGP 9.4.0, Gradle 9.6.0, Kotlin 2.4.0, SDK 36; retain Android 10 support and target SDK 35. Disable automatic artifact uploads and use 24-hour retention for opt-in APK artifacts.
+- Simplify the reader and history: source controls collapse when the result is available, one primary copy action, native history list with contextual menu. Separate device preview from production signing.
