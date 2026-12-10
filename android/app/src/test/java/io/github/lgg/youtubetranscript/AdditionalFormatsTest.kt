@@ -125,6 +125,23 @@ class AdditionalFormatsTest {
         assertTrue(profile.isValid())
         assertEquals(profile,decodeChainProfiles(encodeChainProfiles(ChainProfiles(profile.id,listOf(profile))))?.active)
     }
+    @Test fun largeCaptionListsAreCompleteAndBounded() {
+        val rows=(0 until 3130).joinToString("") { i ->
+            val seconds=i*2
+            val minute=seconds/60
+            val sec=(seconds%60).toString().padStart(2,'0')
+            row(time="$minute:$sec",target=seconds.toString(),caption="Реплика $i")
+        }
+        val htmlResult=parsed(Provider.YOUTU,html(rows))
+        assertEquals(3130,htmlResult.plain.lines().size)
+        assertTrue(htmlResult.plain.endsWith("Реплика 3129"))
+        assertTrue(htmlResult.timed!!.endsWith("Реплика 3129"))
+        val json=org.json.JSONArray()
+        repeat(3130) { i -> json.put(JSONObject().put("text","Реплика $i").put("startMs",(i*2000).toString()).put("endMs",(i*2000+1500).toString())) }
+        val result=parsed(Provider.CO,JSONObject().put("metadata",JSONObject().put("id",id)).put("transcript",json).toString())
+        assertEquals(htmlResult.plain,result.plain)
+        assertEquals(htmlResult.timed,result.timed)
+    }
     @Test fun parserCancellationStopsProcessing() {
         var calls=0
         val error=runCatching { Formats.parse(Provider.CLEAN,id,clean()) { if(++calls==2) throw java.io.IOException("cancel") } }.exceptionOrNull()

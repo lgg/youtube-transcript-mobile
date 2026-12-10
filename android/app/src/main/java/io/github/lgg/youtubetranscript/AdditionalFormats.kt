@@ -206,6 +206,8 @@ internal object AdditionalFormats {
         return out.finish()
     }
     fun parse(provider: Provider,id: String,body: String,cancel: ()->Unit): Transcript {
+        if(body.length>8*1024*1024 || '\u0000' in body) bad()
+        cancel()
         if(provider==Provider.CLEAN) return clean(id,body,cancel)
         if(provider==Provider.YOUTU || provider==Provider.TRANSCRIPTWEB) return html(provider,id,body,cancel)
         if(provider==Provider.COPYARCHIVE) return srt(id,body,cancel)

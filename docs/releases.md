@@ -19,3 +19,7 @@ The 1.2.0 Verify and Release jobs completed on the designated runner. Manual-onl
 The 1.2.1 Verify and Release jobs completed on the designated runner. Manual-only CI has been restored.
 
 The 1.3.0 Verify and Release jobs completed on the designated runner via owner-authorized PR #15. Unit tests, lint, debug/release assembly and signed APK publication passed. The stable release is [android-v1.3.0](https://github.com/lgg/youtube-transcript-mobile/releases/tag/android-v1.3.0), source commit `05c74e4c3afe330673264d91b98a60a9a9ae1abf`. [Verify](https://github.com/lgg/youtube-transcript-mobile/actions/runs/48526387815) · [Release](https://github.com/lgg/youtube-transcript-mobile/actions/runs/48526770868). Manual-only CI has been restored; the one-time PR event authorization is expired. Physical-device acceptance remains outstanding.
+
+## One-time 1.4.0 release authorization (PR #17)
+
+Owner-authorized same-repository PR #17 (`develop/hosted-providers-1.4` → `master`) alone may run Verify on ready-for-review and Release on merged close, using the existing designated Windows runner and signing/identical-tree verification. Draft and push events do not run jobs. Manual dispatch remains available under its original conditions. After signed publication, restore the manual-only workflow. No CI has been started by this code commit.
