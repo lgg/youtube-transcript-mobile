@@ -1,0 +1,133 @@
+param(
+    [Parameter(Mandatory)]
+    [ValidateSet('sdk','verify','prepare','release','publish','clean')]
+    [string]$Operation,
+    [switch]$Hosted
+)
+$ErrorActionPreference = 'Stop'
+Set-Location (Split-Path -Parent $PSScriptRoot)
+
+function Invoke-Checked {
+    param([string]$Executable, [string[]]$Arguments)
+    & $Executable @Arguments
+    if ($LASTEXITCODE -ne 0) { throw "$Executable failed (exit $LASTEXITCODE)" }
+}
+
+function Get-Sdk {
+    $sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { $env:ANDROID_SDK_ROOT }
+    if (-not $sdk -or -not (Test-Path $sdk)) { throw 'Set ANDROID_HOME or ANDROID_SDK_ROOT to the Android SDK.' }
+    return $sdk
+}
+
+function Confirm-Sdk {
+    $sdk = Get-Sdk
+    $platform = Join-Path $sdk 'platforms/android-35/android.jar'
+    $tools = Join-Path $sdk 'build-tools/35.0.0'
+    if ($Hosted -and ((-not (Test-Path $platform)) -or (-not (Test-Path $tools)))) {
+        $manager = Get-Command sdkmanager -ErrorAction SilentlyContinue
+        if ($manager) { $managerPath = $manager.Source }
+        else { $managerPath = Join-Path $sdk 'cmdline-tools/latest/bin/sdkmanager' }
+        Invoke-Checked $managerPath @("--sdk_root=$sdk",'--install','platforms;android-35','build-tools;35.0.0')
+    }
+    if (-not (Test-Path $platform) -or -not (Test-Path $tools)) {
+        throw 'Install Android SDK platform 35 and build-tools 35.0.0, with licenses accepted.'
+    }
+    $java = & java -version 2>&1
+    if ($LASTEXITCODE -ne 0 -or ($java -join " ") -notmatch 'version "17[."]') { throw 'JDK 17 is required.' }
+    if ($env:GITHUB_ENV) { "ANDROID_HOME=$sdk" >> $env:GITHUB_ENV }
+}
+
+function Get-Version {
+    $properties = ConvertFrom-StringData (Get-Content android/gradle.properties -Raw)
+    $version = $properties.appVersion
+    $code = $properties.appVersionCode
+    if ($version -notmatch '^\d+\.\d+\.\d+$' -or $code -notmatch '^[1-9]\d*$') { throw 'Invalid version in gradle.properties' }
+    return @{ Name = $version; Code = $code; Tag = "android-v$version" }
+}
+
+function Get-KeyPath {
+    return Join-Path $env:RUNNER_TEMP ("youtube-transcript-" + $env:GITHUB_RUN_ID + "-" + $env:GITHUB_RUN_ATTEMPT + ".jks")
+}
+
+function Invoke-Gradle {
+    param([string[]]$Tasks)
+    Push-Location android
+    try {
+        $gradle = if ($IsWindows) { './gradlew.bat' } else { './gradlew' }
+        Invoke-Checked $gradle (@('--no-daemon','--continue') + $Tasks)
+    } finally { Pop-Location }
+}
+
+function Test-VerifiedSource {
+    # GitHub records successful jobs for each run. A release only reuses a
+    # successful Verify job from this repository whose checked-out source tree
+    # equals the current source, not a branch name or merely a green workflow.
+    $tree = & git rev-parse 'HEAD^{tree}'
+    if ($LASTEXITCODE -ne 0) { return $false }
+    $json = & gh api "repos/$env:GITHUB_REPOSITORY/actions/workflows/android-release.yml/runs?status=success&per_page=100"
+    if ($LASTEXITCODE -ne 0) { return $false }
+    $runs = ($json | ConvertFrom-Json).workflow_runs
+    foreach ($run in $runs) {
+        if ($run.head_repository.full_name -ne $env:GITHUB_REPOSITORY -or $run.event -notin @('pull_request','workflow_dispatch')) { continue }
+        $candidate = & gh api "repos/$env:GITHUB_REPOSITORY/git/commits/$($run.head_sha)" --jq '.tree.sha'
+        if ($LASTEXITCODE -ne 0 -or $candidate -ne $tree) { continue }
+        $jobs = & gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$($run.id)/attempts/$($run.run_attempt)/jobs?per_page=100" --jq '.jobs[] | select(.name == "Verify" and .conclusion == "success") | .id'
+        if ($LASTEXITCODE -eq 0 -and $jobs) {
+            Write-Host "Reusing verified source tree $tree from run $($run.id)."
+            return $true
+        }
+    }
+    return $false
+}
+
+switch ($Operation) {
+    'sdk' { Confirm-Sdk }
+    'verify' { Invoke-Gradle @(':app:testDebugUnitTest',':app:lintDebug',':app:assembleDebug',':app:assembleRelease') }
+    'prepare' {
+        if ($env:GITHUB_REF -ne 'refs/heads/master') { throw 'Stable releases must use master.' }
+        if (-not $env:KEYSTORE_B64 -or -not $env:ANDROID_KEYSTORE_PASSWORD -or -not $env:ANDROID_KEY_ALIAS -or -not $env:ANDROID_KEY_PASSWORD) {
+            throw 'Configure all four release signing secrets before publishing.'
+        }
+        $version = Get-Version
+        $tags = & gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" --paginate --jq '.[].tag_name'
+        if ($LASTEXITCODE -ne 0) { throw 'Could not list releases' }
+        if ($version.Tag -in $tags) { throw 'Release already exists; increment version and code.' }
+        $key = Get-KeyPath
+        if (Test-Path $key) { throw 'Signing file already exists.' }
+        [IO.File]::WriteAllBytes($key,[Convert]::FromBase64String($env:KEYSTORE_B64))
+        if (-not $IsWindows) { Invoke-Checked chmod @('600',$key) }
+        "ANDROID_KEYSTORE=$key" >> $env:GITHUB_ENV
+    }
+    'release' {
+        if (-not $env:ANDROID_KEYSTORE -or -not (Test-Path $env:ANDROID_KEYSTORE)) { throw 'Signing file missing' }
+        if (Test-VerifiedSource) { Invoke-Gradle @(':app:assembleRelease') }
+        else {
+            Write-Host 'No successful verification for this source tree; running complete checks.'
+            Invoke-Gradle @(':app:testDebugUnitTest',':app:lintDebug',':app:assembleRelease')
+        }
+    }
+    'publish' {
+        if ($env:GITHUB_REF -ne 'refs/heads/master') { throw 'Stable releases must use master.' }
+        $version = Get-Version
+        $apk = 'android/app/build/outputs/apk/release/app-release.apk'
+        $tools = Join-Path (Get-Sdk) 'build-tools/35.0.0'
+        $signer = Join-Path $tools $(if ($IsWindows) { 'apksigner.bat' } else { 'apksigner' })
+        $aapt = Join-Path $tools $(if ($IsWindows) { 'aapt.exe' } else { 'aapt' })
+        Invoke-Checked $signer @('verify','--verbose','--print-certs',$apk)
+        $badging = & $aapt dump badging $apk
+        if ($LASTEXITCODE -ne 0 -or -not (($badging -join " ") -like "*name='io.github.lgg.youtubetranscript' versionCode='$($version.Code)' versionName='$($version.Name)'*")) {
+            throw 'APK identity or version mismatch.'
+        }
+        New-Item -ItemType Directory -Force dist | Out-Null
+        $name = "YouTubeTranscript-Android-$($version.Name).apk"
+        Copy-Item $apk "dist/$name"
+        $hash = (Get-FileHash "dist/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
+        "$hash  $name" | Set-Content -Encoding ascii "dist/$name.sha256"
+        $notes = "Android $($version.Name). See CHANGELOG.md."
+        Invoke-Checked gh @('release','create',$version.Tag,'--repo',$env:GITHUB_REPOSITORY,'--target',$env:GITHUB_SHA,'--title',"Android $($version.Name)",'--notes',$notes,'--latest',"dist/$name","dist/$name.sha256")
+    }
+    'clean' {
+        $key = Get-KeyPath
+        if (Test-Path $key) { Remove-Item -Force $key }
+    }
+}
