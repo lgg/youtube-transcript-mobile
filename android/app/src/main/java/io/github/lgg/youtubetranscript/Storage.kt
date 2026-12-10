@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import androidx.core.content.edit
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.KeyStore
@@ -17,13 +18,13 @@ class Storage(context: Context) {
     private val records = context.getSharedPreferences("history",Context.MODE_PRIVATE)
     var provider: Provider
         get() = runCatching { Provider.valueOf(prefs.getString("provider","TUBE")!!) }.getOrDefault(Provider.TUBE)
-        set(value) { prefs.edit().putString("provider",value.name).apply() }
+        set(value) { prefs.edit { putString("provider",value.name) } }
     var theme: String
         get() = prefs.getString("theme","system") ?: "system"
-        set(value) { prefs.edit().putString("theme",value).apply() }
+        set(value) { prefs.edit { putString("theme",value) } }
     var autoPaste: Boolean
         get() = prefs.getBoolean("autoPaste",true)
-        set(value) { prefs.edit().putBoolean("autoPaste",value).apply() }
+        set(value) { prefs.edit { putBoolean("autoPaste",value) } }
     private fun secret(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         return (store.getKey("transcript_api",null) as? SecretKey) ?: KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES,"AndroidKeyStore").run {
@@ -48,7 +49,9 @@ class Storage(context: Context) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE,secret())
         val encoded = Base64.encodeToString(cipher.iv,Base64.NO_WRAP)+":"+Base64.encodeToString(cipher.doFinal(value.toByteArray()),Base64.NO_WRAP)
-        prefs.edit().putString("key_"+provider.name,encoded).commit()
+        val editor = prefs.edit()
+        editor.putString("key_"+provider.name,encoded)
+        editor.commit()
     }.getOrDefault(false)
     fun history(): Result<List<Transcript>> = runCatching {
         val array = JSONArray(records.getString("items","[]"))
@@ -63,7 +66,9 @@ class Storage(context: Context) {
         for(item in boundedHistory(items)) {
             array.put(JSONObject().put("id",item.id).put("provider",item.provider.name).put("title",item.title).put("plain",item.plain).put("timed",item.timed ?: JSONObject.NULL).put("created",item.created))
         }
-        records.edit().putString("items",array.toString()).commit()
+        val editor = records.edit()
+        editor.putString("items",array.toString())
+        editor.commit()
     }.getOrDefault(false)
 }
 

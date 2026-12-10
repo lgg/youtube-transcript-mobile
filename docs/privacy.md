@@ -4,3 +4,5 @@ No account, analytics SDK, project-operated backend or advertising. Android gran
 
 Keys are encrypted using Android Keystore AES-GCM. Settings never display a previously saved key; you can replace or remove it. Only a validated video reference and export selection are restored after process recreation, not arbitrary draft text, the full transcript or credentials. Settings and cached transcripts are stored in private app storage; Android backup is disabled. Up to 50 transcripts and four million cached text characters are kept; the same bound applies to the visible history. Delete history in the app or clear application data to remove local records. Copying sends transcript text to the system clipboard, where Android and other permitted apps may access it.
 Saving a TXT file writes the selected transcript to a location you choose through Android's document picker. The app does not request broad file access.
+
+Cloud backup and device transfer exclude app data, including history and encrypted provider credentials; the older Android backup mechanism is disabled as well.

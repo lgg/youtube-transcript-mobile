@@ -30,3 +30,7 @@ Missing signing configuration blocks publication. The release step checks APK si
 ## Device acceptance
 
 Download the debug APK from the successful Verify run (artifact `android-debug-apk`). Before publishing the first stable version, verify on Android 10+ and a recent Android version: cold launch, share target, Quick Settings tile and widget, keyboard and screen rotation, English/Russian, system/light/dark themes, all three provider contracts with your own credentials where required, cancellation, offline error, history, plain/timestamped copy, and TXT export. Fixture tests do not guarantee live provider availability.
+
+## Compatibility baseline
+
+The initial release deliberately targets SDK 35 with the existing compatible pinned Gradle/AndroidX versions. Lint's newer-target and newer-dependency notices are tracked as upgrade work, not disabled. Android 10–13 use the original Quick Settings tile API behind a strict SDK guard; Android 14+ uses the PendingIntent overload. Synchronous preference writes retain their commit result so storage failures can be reported.
