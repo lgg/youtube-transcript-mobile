@@ -274,7 +274,7 @@ private fun MainScreen(
     if(result != null) {
         var showTimed by rememberSaveable(result.id,result.provider.name,result.created) { mutableStateOf(false) }
         val timed = showTimed && result.timed != null
-        val preview = if (timed) result.timed ?: result.plain else result.plain
+        val preview = if (timed) result.timed else result.plain
         val pages = remember(preview) { transcriptPages(preview) }
         var page by rememberSaveable(result.id, result.provider.name, result.created, timed) { mutableIntStateOf(0) }
         val index = page.coerceIn(pages.indices)

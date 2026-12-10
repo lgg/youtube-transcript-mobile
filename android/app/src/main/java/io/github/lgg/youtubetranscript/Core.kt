@@ -288,6 +288,6 @@ object Formats {
                     Transcript(id,provider,normalizedVideoTitle(entry.opt("title") as? String,id).orEmpty(),checkText(plain.toString()),if(hasTimes) checkText(timed.toString()) else null)
                 }
             }
-        } catch(e: TranscriptException) { throw e } catch(e: Exception) { bad() }
+        } catch(e: TranscriptException) { throw e } catch(e: kotlinx.coroutines.CancellationException) { throw e } catch(e: Exception) { bad() }
     }
 }

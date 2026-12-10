@@ -152,7 +152,7 @@ internal object AdditionalFormats {
                 cancel()
                 val row=rowOpen.find(list,cursor) ?: break
                 val end=list.indexOf("</li>",row.range.last+1,ignoreCase=true)
-                if(end<0 || end-row.range.last>64_000) { invalid=true; break }
+                if(!list.substring(cursor,row.range.first).isBlank() || end<0 || end-row.range.last>64_000) { invalid=true; break }
                 cursor=end+5
                 val content=list.substring(row.range.last+1,end)
                 val m=anchor.matchEntire(content)
@@ -171,7 +171,8 @@ internal object AdditionalFormats {
                 out.add(decode(caption),start)
                 count++
             }
-            if(!invalid && count>0) results.add(out.finish())
+            // Reject incomplete list markup rather than accept only the prefix.
+            if(!invalid && count>0 && list.substring(cursor).isBlank()) results.add(out.finish())
         }
         if(results.isEmpty()) missing()
         if(results.size!=1) bad()
@@ -223,14 +224,14 @@ internal object AdditionalFormats {
             }
             Provider.CO -> {
                 val meta=root.getJSONObject("metadata")
-                identity(meta,id,"id")
+                checkRoot(meta); identity(meta,id,"id")
                 val out=Output(provider,id,meta.opt("title") as? String,lang(meta,"language"))
                 segments(out,root.getJSONArray("transcript"),"startMs",end="endMs",divisor=1000.0,allowString=true,cancel=cancel)
                 out.finish()
             }
             Provider.SCRIBECUE -> {
                 val meta=root.getJSONObject("meta")
-                identity(meta,id,"id")
+                checkRoot(meta); identity(meta,id,"id")
                 val out=Output(provider,id,meta.opt("title") as? String,lang(root,"lang"))
                 segments(out,root.getJSONArray("segments"),"s",text="t",duration="d",cancel=cancel)
                 out.finish()

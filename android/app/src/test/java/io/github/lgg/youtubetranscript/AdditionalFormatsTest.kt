@@ -72,6 +72,8 @@ class AdditionalFormatsTest {
             assertEquals(Failure.MISSING,failure(p,html("")))
             assertEquals(Failure.MISSING,failure(p,html("<script>"+row()+"</script>")))
             assertEquals(Failure.MISSING,failure(p,html(row()+row(video=other))))
+            assertEquals(Failure.MISSING,failure(p,html(row()+"<li>incomplete")))
+            assertEquals(Failure.MISSING,failure(p,html(row()+"<div>unexpected</div>")))
         }
     }
     @Test fun archiveSrtAndFailures() {
@@ -84,13 +86,19 @@ class AdditionalFormatsTest {
     }
     @Test fun rejectsWrongIdentityPartialEmptyBadTimingAndInconsistentText() {
         for((p,body) in fixtures()) {
-            assertEquals(Failure.RESPONSE,failure(p,body.replace(id,other)))
+            assertEquals("Wrong identity: $p",Failure.RESPONSE,failure(p,body.replace(id,other)))
             val partial=JSONObject(body).put("truncated",true).toString()
             assertEquals(Failure.RESPONSE,failure(p,partial))
         }
+        val partialMeta=JSONObject(fixtures().getValue(Provider.CO))
+        partialMeta.getJSONObject("metadata").put("partial",true)
+        assertEquals(Failure.RESPONSE,failure(Provider.CO,partialMeta.toString()))
         assertEquals(Failure.MISSING,failure(Provider.NOTE,"""{"videoId":"$id","segments":[]}"""))
         assertEquals(Failure.RESPONSE,failure(Provider.CO,fixtures().getValue(Provider.CO).replace("\"2300\"","\"100\"")))
-        assertEquals(Failure.RESPONSE,failure(Provider.CHATZAM,fixtures().getValue(Provider.CHATZAM).replace("\"text\":\"$plain\"}","\"text\":\"different\"}")))
+        // Mutate the aggregate only; replacing all text fields would leave a valid consistent response.
+        val inconsistent=JSONObject(fixtures().getValue(Provider.CHATZAM)).put("text","different")
+        assertEquals(plain,inconsistent.getJSONArray("segments").getJSONObject(0).getString("text"))
+        assertEquals(Failure.RESPONSE,failure(Provider.CHATZAM,inconsistent.toString()))
         assertEquals(Failure.RESPONSE,failure(Provider.YTTOOLS,fixtures().getValue(Provider.YTTOOLS).replace("\"fullText\":\"$plain\"","\"fullText\":\"different\"")))
     }
     @Test fun requestContractsNoSecretsAndTenRealSources() {
@@ -144,8 +152,8 @@ class AdditionalFormatsTest {
     }
     @Test fun parserCancellationStopsProcessing() {
         var calls=0
-        val error=runCatching { Formats.parse(Provider.CLEAN,id,clean()) { if(++calls==2) throw java.io.IOException("cancel") } }.exceptionOrNull()
-        assertNotNull(error)
+        val error=runCatching { Formats.parse(Provider.CLEAN,id,clean()) { if(++calls==2) throw kotlinx.coroutines.CancellationException("cancel") } }.exceptionOrNull()
+        assertTrue(error is kotlinx.coroutines.CancellationException)
         assertEquals(2,calls)
     }
 }
