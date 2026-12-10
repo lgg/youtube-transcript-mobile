@@ -20,8 +20,10 @@ All 15 positive-evidence candidates from [the research queue](hosted-provider-fi
 | TranscriptInk | Held | Long request sign-in challenge; no bypass. |
 | SaveSubs | Held | SRT export works after browser preparation; no verified complete cookie-free native preparation flow. |
 
-Current candidate release count 18 hosted providers (16 keyless, 2 personal-key); default chain unchanged. Device validation remains #16 and follow-up for this release. No claim that all 18 work on every video. 
+Published 1.4.0 contains 18 hosted providers (16 keyless, 2 personal-key); default chain unchanged. Device validation remains #16 and follow-up for this release. No claim that all 18 work on every video. 
 
 ## Final verification repair
 
-First Verify compiled debug and release APKs and passed lint; 64 of 65 unit tests passed. The inconsistent-text fixture mutated both cue text and aggregate text, so it accidentally remained internally consistent. Changed it to mutate only the aggregate, with an explicit fixture sanity assertion. Follow-up review also tightened nested partial flags, rejects non-caption markup between list rows, preserves coroutine cancellation, and removes the redundant Kotlin Elvis warning. A new Verify on the corrected commit is required before merge. No tests were removed or disabled.
+First Verify compiled debug and release APKs and passed lint; 64 of 65 unit tests passed. The inconsistent-text fixture mutated both cue text and aggregate text, so it accidentally remained internally consistent. Changed it to mutate only the aggregate, with an explicit fixture sanity assertion. Follow-up review also tightened nested partial flags, rejects non-caption markup between list rows, preserves coroutine cancellation, and removes the redundant Kotlin Elvis warning. The corrected commit passed [Verify](https://github.com/lgg/youtube-transcript-mobile/actions/runs/48539721074) and [signed Release](https://github.com/lgg/youtube-transcript-mobile/actions/runs/48540127189); all 65 unit tests, lint and APK assembly passed. No tests were removed or disabled.
+
+Stable APK and SHA-256 published: [android-v1.4.0](https://github.com/lgg/youtube-transcript-mobile/releases/tag/android-v1.4.0). Native live-device provider tests remain outstanding, as do the five blocked candidate contracts; research issue #13 stays open.
