@@ -182,4 +182,5 @@
     <string name="recommended_keyless">Рекомендуемые · без API-ключа</string>
     <string name="additional_keyless">Дополнительные · без API-ключа</string>
     <string name="personal_key_providers">Требуется личный API-ключ</string>
+    <string name="recommended_chain_limit">Достигнут лимит профилей. Удалите ненужную цепочку, чтобы добавить рекомендуемую.</string>
 </resources>

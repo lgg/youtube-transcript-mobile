@@ -582,7 +582,8 @@ private fun ProviderSettings(model: TranscriptModel,open: (Provider) -> Unit) {
                 (matchingRecommended!=null || model.chainProfiles.items.size<MAX_CHAIN_PROFILES),
             onClick={model.useRecommendedChain(recommendedLabel)},modifier=Modifier.fillMaxWidth()
         ) { Text(stringResource(R.string.use_recommended_chain)) }
-        SupportingText(stringResource(R.string.recommended_chain_hint))
+        SupportingText(stringResource(if(matchingRecommended==null && model.chainProfiles.items.size>=MAX_CHAIN_PROFILES)
+            R.string.recommended_chain_limit else R.string.recommended_chain_hint))
         Box {
             OutlinedButton(enabled=editable,onClick={profileMenu=true},modifier=Modifier.fillMaxWidth()) {
                 Text(chainProfileLabel(profile),modifier=Modifier.weight(1f))

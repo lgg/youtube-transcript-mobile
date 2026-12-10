@@ -182,4 +182,5 @@
     <string name="recommended_keyless">Recommended · no API key</string>
     <string name="additional_keyless">Additional · no API key</string>
     <string name="personal_key_providers">Personal API key required</string>
+    <string name="recommended_chain_limit">Profile limit reached. Delete an unused profile to add the recommendation.</string>
 </resources>

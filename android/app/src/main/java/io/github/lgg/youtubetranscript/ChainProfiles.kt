@@ -50,8 +50,12 @@ internal val providerPriorityGroups: List<List<Provider>> = listOf(
 )
 internal val orderedProviders=providerPriorityGroups.flatten()
 
-internal fun ChainProfiles.recommendedProfile(): ChainProfile? =
-    items.firstOrNull { it.entries==defaultChainProviders.map { source -> ChainEntry(source) } }
+internal fun ChainProfiles.recommendedProfile(): ChainProfile? {
+    val recommended=defaultChainProviders.map { ChainEntry(it) }
+    // If multiple user profiles use this order, retain the active profile and its timeout.
+    return active.takeIf { it.entries==recommended }
+        ?: items.firstOrNull { it.entries==recommended }
+}
 
 internal fun ChainProfiles.withRecommendedProfile(label: String, id: String): ChainProfiles {
     recommendedProfile()?.let { return select(it.id) }
@@ -60,7 +64,8 @@ internal fun ChainProfiles.withRecommendedProfile(label: String, id: String): Ch
     var name=base
     var suffix=2
     while(items.any { it.name.equals(name,ignoreCase=true) }) {
-        val ending=" ("+suffix++ +")"
+        val ending=" ($suffix)"
+        suffix++
         name=cleanChainName(base.take(MAX_CHAIN_NAME-ending.length))+ending
     }
     val profile=ChainProfile(id,name,defaultChainProviders.map { ChainEntry(it) })

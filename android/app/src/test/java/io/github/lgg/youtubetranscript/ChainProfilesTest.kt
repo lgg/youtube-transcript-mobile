@@ -42,6 +42,13 @@ class ChainProfilesTest {
         assertEquals(updated,decodeChainProfiles(encodeChainProfiles(updated)))
         assertEquals(updated,updated.select("custom").withRecommendedProfile("Recommended","other"))
     }
+    @Test fun matchingActiveProfileKeepsItsOwnTimeout() {
+        val first=ChainProfile("first","First",defaultChainProviders.map { ChainEntry(it) },15)
+        val second=first.copy(id="second",name="Second",timeoutSeconds=90)
+        val config=ChainProfiles(second.id,listOf(first,second))
+        assertEquals(second,config.recommendedProfile())
+        assertEquals(config,config.withRecommendedProfile("Recommended","new"))
+    }
     @Test fun recommendedAtProfileLimitDoesNotOverwrite() {
         val profiles=(1..MAX_CHAIN_PROFILES).map { ChainProfile("p$it","P$it",listOf(ChainEntry(Provider.TUBE))) }
         val full=ChainProfiles(profiles.first().id,profiles)
