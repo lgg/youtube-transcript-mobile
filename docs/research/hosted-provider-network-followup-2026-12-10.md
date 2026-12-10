@@ -1,5 +1,7 @@
 # A-tier network-contract follow-up — 2026-12-10
 
+**Latest follow-up:** [final eight-candidate investigation and next-release queue](hosted-provider-final-eight-2026-12-10.md) supersedes the unresolved-eight classification here; 15 additional positive-evidence leads total, of which 14 have a cookie-free transcript response on at least one sample (including one archive-only), and one has successful ordinary UI/API evidence only. No new code is shipped.
+
 Follow-up to [the original 54-candidate screening](hosted-provider-validation.md) and [issue #13](https://github.com/lgg/youtube-transcript-mobile/issues/13). Research only; no provider code, release, or CI change. The Android 1.3.0 shipped inventory remains eight hosted providers (six keyless, two personal-key).
 
 ## Method and evidence limits
