@@ -26,7 +26,7 @@ Published 1.4.0 contains 18 hosted providers (16 keyless, 2 personal-key); defau
 
 First Verify compiled debug and release APKs and passed lint; 64 of 65 unit tests passed. The inconsistent-text fixture mutated both cue text and aggregate text, so it accidentally remained internally consistent. Changed it to mutate only the aggregate, with an explicit fixture sanity assertion. Follow-up review also tightened nested partial flags, rejects non-caption markup between list rows, preserves coroutine cancellation, and removes the redundant Kotlin Elvis warning. The corrected commit passed [Verify](https://github.com/lgg/youtube-transcript-mobile/actions/runs/48539721074) and [signed Release](https://github.com/lgg/youtube-transcript-mobile/actions/runs/48540127189); all 65 unit tests, lint and APK assembly passed. No tests were removed or disabled.
 
-Stable APK and SHA-256 published: [android-v1.4.0](https://github.com/lgg/youtube-transcript-mobile/releases/tag/android-v1.4.0). Native live-device provider tests remain outstanding, as do the five blocked candidate contracts; research issue #13 stays open.
+Stable APK and SHA-256 published: [android-v1.4.0](https://github.com/lgg/youtube-transcript-mobile/releases/tag/android-v1.4.0). Native live-device provider tests remain outstanding, as do the five blocked candidate contracts; research issue #13 was open at that stage.
 
 ## 1.4.2 re-audit (2026-12-10)
 
@@ -34,3 +34,17 @@ Stable APK and SHA-256 published: [android-v1.4.0](https://github.com/lgg/youtub
 - SaveSubs: ordinary Convert flow on the advertised subtitle tool redirected to 9xbuddy.in processing shell. No verified standalone cookie-free subtitle-preparation contract; do not follow a media download flow or construct export tokens. Held.
 - EnBref account requirement, TranscriptInk sign-in challenge and Tube Snip aggregate/timing inconsistencies remain blockers, not implementation claims. Tube Snip advertises raw caption downloads as free separately from its credit-based AI transcript generator. No bypass or new admission.
 - YouTubeToTranscription short sample rechecked: 200, six cues, aggregate 217 characters, cue text 212 characters; equal after whitespace normalization. Use consistency checks rather than accept partial HTTP 200 results. Other aggregate checks are defensive fixtures, not a claim that DataToll or Diguardia now work live.
+
+## Final disposition — 2026-12-10
+
+Owner requested a definitive decision rather than an indefinitely open research queue. Based on the repeated network-contract investigations above and in [the final eight-candidate report](hosted-provider-final-eight-2026-12-10.md), none of the five remaining candidates meets the admission threshold. The investigation is closed; no speculative adapters or additional release are planned for these candidates.
+
+| Candidate | Final decision | Concrete reason |
+|---|---|---|
+| SaveSubs | Not planned | SRT export succeeded after browser preparation, but no complete independent native HTTP preparation contract was established; a fresh processing page returned only a shell. |
+| EnBref | Not planned | Published account requirement conflicts with the anonymous/keyless admission scope. A cached response is insufficient. |
+| Tube Snip | Not planned | Repeated aggregate/cue inconsistency; long sample had only six timed cues despite substantial aggregate text. Completeness not established. |
+| YouTubeTranscriptFree | Not planned | Successful ordinary UI on one sample, but subsequent observed request flow returned application errors despite HTTP 200; no reliable standalone successful contract established. |
+| TranscriptInk | Not planned | Anonymous short sample succeeded, but long sample returned a sign-in challenge. Supported anonymous coverage not established. |
+
+These decisions reflect available evidence, not proof that the services can never work. No new live probes were necessary for this closure because the previous repeated probes already documented the blockers. Ten of the fifteen additional candidates were implemented in 1.4.0; stable 1.4.3 retains 18 providers (16 keyless, two personal-key). Physical-device acceptance of shipped providers remains separately tracked in #16. Only reconsider a rejected candidate under a new task if materially new evidence establishes an eligible, complete, permitted native contract. No application, version, or CI workflow changes for this research closure.
