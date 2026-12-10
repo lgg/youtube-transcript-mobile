@@ -1,5 +1,7 @@
 # Hosted A-tier implementation / screening — 2026-12-10
 
+**Follow-up:** [Network-contract audit of all 54 A-tier candidates](hosted-provider-network-followup-2026-12-10.md) records new live browser evidence and supersedes the preliminary candidate dispositions below, not the shipped Android 1.3.0 inventory. Ten additional short-video cookie-free HTTP successes were found; three also returned substantial timed long-RU data. No new adapters are shipped by the research update.
+
 This is a screening matrix, not a claim that every service was live tested. All 54 A candidates were included in targeted public search queries for developer/API documentation; search results do not prove an API does not exist. Where no authorized anonymous contract was confirmed, no speculative adapter is shipped.
 
 | ID | Candidate | Disposition | Evidence / lead |
