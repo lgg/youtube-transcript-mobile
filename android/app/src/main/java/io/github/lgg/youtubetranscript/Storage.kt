@@ -19,6 +19,17 @@ class Storage(context: Context) {
     var provider: Provider
         get() = runCatching { Provider.valueOf(prefs.getString("provider","TUBE")!!) }.getOrDefault(Provider.TUBE)
         set(value) { prefs.edit { putString("provider",value.name) } }
+    var chainEnabled: Boolean
+        get() = prefs.getBoolean("chainEnabled",false)
+        set(value) { prefs.edit { putBoolean("chainEnabled",value) } }
+    var chain: List<Provider>
+        get() = prefs.getString("providerChain","TUBE,FREE").orEmpty().split(',')
+            .mapNotNull { name -> Provider.entries.firstOrNull { it.name == name } }
+            .distinct().take(10).ifEmpty { listOf(Provider.TUBE) }
+        set(value) {
+            require(value.size in 1..10 && value.distinct() == value)
+            prefs.edit { putString("providerChain",value.joinToString(",") { it.name }) }
+        }
     var theme: String
         get() = prefs.getString("theme","system") ?: "system"
         set(value) { prefs.edit { putString("theme",value) } }

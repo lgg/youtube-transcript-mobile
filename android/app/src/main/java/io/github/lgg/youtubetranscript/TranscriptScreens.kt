@@ -67,6 +67,7 @@ private fun Failure.resource() = when(this) {
     Failure.INVALID -> R.string.invalid; Failure.KEY -> R.string.missing_key; Failure.KEY_STORAGE -> R.string.key_read_error; Failure.NETWORK -> R.string.network
     Failure.RESPONSE -> R.string.bad_response; Failure.AUTH -> R.string.unauthorized; Failure.QUOTA -> R.string.quota
     Failure.PAYMENT -> R.string.payment; Failure.MISSING -> R.string.no_captions; Failure.UNAVAILABLE -> R.string.unavailable
+    Failure.TIMEOUT -> R.string.provider_timeout; Failure.EXHAUSTED -> R.string.chain_exhausted
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -179,7 +180,7 @@ private fun MainScreen(
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
     val videoId = remember(model.input) { Video.parse(model.input) }
-    val savingKey = model.keyStatuses[model.provider] == KeyStatus.SAVING
+    val savingKey = !model.chainEnabled && model.keyStatuses[model.provider] == KeyStatus.SAVING
     val canGet = model.ready && !model.busy && !savingKey && model.input.isNotBlank()
     val result = model.result
     var editSource by rememberSaveable(result?.id,result?.provider?.name,model.entryVersion) { mutableStateOf(result == null) }
@@ -198,6 +199,9 @@ private fun MainScreen(
                 keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Uri,imeAction=ImeAction.Go),
                 keyboardActions=KeyboardActions(onGo={ if(canGet) { focus.clearFocus(); model.get() } })
             )
+            if (model.chainEnabled) {
+                OutlinedButton(onClick=settings,modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.chain_count,model.chain.size)) }
+            } else {
             Text(stringResource(R.string.provider),style=MaterialTheme.typography.labelLarge)
             var expanded by remember { mutableStateOf(false) }
             Box(Modifier.fillMaxWidth()) {
@@ -218,13 +222,14 @@ private fun MainScreen(
                     }
                 }
             }
-            SupportingText(stringResource(if(model.provider == Provider.TUBE) R.string.experimental else R.string.provider_hint))
+            SupportingText(stringResource(if(!model.provider.requiresKey) R.string.experimental else R.string.provider_hint))
             if (model.ready && model.provider.requiresKey && model.storedKeys[model.provider] != true && model.result == null) {
                 TextButton(onClick=settings) { Text(stringResource(R.string.missing_key)) }
             }
+            }
             if(model.busy) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
-                Text(stringResource(R.string.loading),style=MaterialTheme.typography.bodyMedium)
+                Text(model.attempt?.let { stringResource(R.string.chain_attempt,it.first,model.attemptTotal,it.second.label) } ?: stringResource(R.string.loading),style=MaterialTheme.typography.bodyMedium)
                 OutlinedButton(onClick=model::cancel,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) { Text(stringResource(R.string.cancel)) }
             } else if (model.result == null) {
                 Button(
@@ -238,12 +243,18 @@ private fun MainScreen(
     }
     if (model.busy && result != null && !editSource) {
         LinearProgressIndicator(Modifier.fillMaxWidth())
+        model.attempt?.let { SupportingText(stringResource(R.string.chain_attempt,it.first,model.attemptTotal,it.second.label)) }
         TextButton(onClick=model::cancel) { Text(stringResource(R.string.cancel)) }
     }
     model.failure?.takeUnless { it == Failure.INVALID && (result == null || editSource) }?.let { failure ->
         Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.errorContainer),modifier=Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(failure.resource()),color=MaterialTheme.colorScheme.onErrorContainer)
+                if (failure == Failure.EXHAUSTED) {
+                    model.attemptFailures.forEach { (source,reason) -> Text(source.label + ": " + stringResource(reason.resource())) }
+                    TextButton(onClick=settings) { Text(stringResource(R.string.edit_chain)) }
+                    TextButton(onClick={model.get(true)}) { Text(stringResource(R.string.refresh)) }
+                }
                 if(failure == Failure.KEY || failure == Failure.KEY_STORAGE || failure == Failure.AUTH) {
                     TextButton(onClick=settings) { Text(stringResource(R.string.settings)) }
                 }
@@ -495,6 +506,39 @@ private fun QuickSettings(model: TranscriptModel, openPermissions: () -> Unit) {
 
 @Composable
 private fun ProviderSettings(model: TranscriptModel,open: (Provider) -> Unit) {
+    SectionCard {
+        Text(stringResource(R.string.chain_title),style=MaterialTheme.typography.titleMedium)
+        Row(verticalAlignment=Alignment.CenterVertically) {
+            Text(stringResource(R.string.chain_enable),modifier=Modifier.weight(1f))
+            Switch(checked=model.chainEnabled,onCheckedChange=model::selectChainMode,enabled=model.ready && !model.busy)
+        }
+        SupportingText(stringResource(R.string.chain_privacy))
+        model.chain.forEachIndexed { index, source ->
+            key(source) {
+                Text("${index+1}. ${source.label}")
+                if (!model.chainAvailable(source)) SupportingText(stringResource(R.string.missing_key))
+                Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                    TextButton(enabled=!model.busy && index>0,onClick={
+                        model.setChain(model.chain.toMutableList().apply { add(index-1,removeAt(index)) })
+                    }) { Text(stringResource(R.string.move_up)) }
+                    TextButton(enabled=!model.busy && index<model.chain.lastIndex,onClick={
+                        model.setChain(model.chain.toMutableList().apply { add(index+1,removeAt(index)) })
+                    }) { Text(stringResource(R.string.move_down)) }
+                    TextButton(enabled=!model.busy && model.chain.size>1,onClick={model.setChain(model.chain-source)}) { Text(stringResource(R.string.delete)) }
+                }
+            }
+        }
+        var expanded by remember { mutableStateOf(false) }
+        val choices = Provider.entries.filter { it !in model.chain && model.chainAvailable(it) }
+        Box {
+            OutlinedButton(enabled=model.ready && !model.busy && model.chain.size<10 && choices.isNotEmpty(),onClick={expanded=true}) { Text(stringResource(R.string.add_chain_provider)) }
+            DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
+                choices.forEach { source ->
+                    DropdownMenuItem(text={Text(source.label)},onClick={expanded=false;model.setChain(model.chain+source)})
+                }
+            }
+        }
+    }
     Column(Modifier.fillMaxWidth()) {
         Provider.entries.forEachIndexed { index, provider ->
             val detail = if(!provider.requiresKey) R.string.experimental else if(model.storedKeys[provider] == true) R.string.key_stored else R.string.key_not_stored

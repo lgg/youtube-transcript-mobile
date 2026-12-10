@@ -144,4 +144,15 @@
     <string name="open_miui_permissions">Открыть другие разрешения Xiaomi</string>
     <string name="history_read_failed">Не удалось прочитать историю. Существующие данные защищены от перезаписи до восстановления или явной очистки.</string>
     <string name="retry_read_history">Повторить чтение истории</string>
+    <string name="provider_timeout">Истекло время ожидания провайдера</string>
+    <string name="chain_exhausted">Ни один провайдер не вернул транскрипт</string>
+    <string name="chain_title">Последовательное переключение</string>
+    <string name="chain_enable">Использовать цепочку провайдеров</string>
+    <string name="chain_privacy">ID видео отправляется каждому провайдеру по порядку до первого успеха. До 10 источников, 30 секунд на попытку.</string>
+    <string name="chain_count">Цепочка провайдеров (%1$d)</string>
+    <string name="chain_attempt">Попытка %1$d/%2$d: %3$s</string>
+    <string name="edit_chain">Настроить цепочку</string>
+    <string name="move_up">Выше</string>
+    <string name="move_down">Ниже</string>
+    <string name="add_chain_provider">Добавить провайдер</string>
 </resources>

@@ -144,4 +144,15 @@
     <string name="open_miui_permissions">Open Xiaomi other permissions</string>
     <string name="history_read_failed">Could not read saved history. Existing data is protected from overwrite until recovered or explicitly cleared.</string>
     <string name="retry_read_history">Retry reading history</string>
+    <string name="provider_timeout">Provider timed out</string>
+    <string name="chain_exhausted">No provider returned a transcript</string>
+    <string name="chain_title">Sequential fallback</string>
+    <string name="chain_enable">Use provider chain</string>
+    <string name="chain_privacy">Your video ID is sent to each attempted provider in order. Stops at first success. Up to 10 sources, 30 seconds per attempt.</string>
+    <string name="chain_count">Provider chain (%1$d)</string>
+    <string name="chain_attempt">Attempt %1$d/%2$d: %3$s</string>
+    <string name="edit_chain">Edit chain</string>
+    <string name="move_up">Up</string>
+    <string name="move_down">Down</string>
+    <string name="add_chain_provider">Add provider</string>
 </resources>

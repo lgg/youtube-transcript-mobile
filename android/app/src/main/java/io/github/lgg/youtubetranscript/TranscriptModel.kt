@@ -24,6 +24,22 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     var brandingMessage by mutableStateOf<Int?>(null); private set
     var input by mutableStateOf(state.get<String>("input").orEmpty()); private set
     var provider by mutableStateOf(storage.provider); private set
+    var chainEnabled by mutableStateOf(storage.chainEnabled); private set
+    var chain by mutableStateOf(storage.chain); private set
+    var attempt by mutableStateOf<Pair<Int, Provider>?>(null); private set
+    var attemptTotal by mutableIntStateOf(0); private set
+    var attemptFailures by mutableStateOf<List<Pair<Provider, Failure>>>(emptyList()); private set
+    fun selectChainMode(value: Boolean) {
+        if (chainEnabled == value) return
+        cancel(); chainEnabled = value; storage.chainEnabled = value
+        updateTranscriptResult(null); failure = null
+    }
+    fun setChain(value: List<Provider>) {
+        if (value.size !in 1..10 || value.distinct() != value) return
+        cancel(); chain = value.toList(); storage.chain = chain
+        updateTranscriptResult(null); failure = null
+    }
+    fun chainAvailable(value: Provider) = !value.requiresKey || (storedKeys[value] == true && keyStatuses[value] != KeyStatus.SAVING)
     var theme by mutableStateOf(storage.theme); private set
     var autoPaste by mutableStateOf(storage.autoPaste); private set
     var history by mutableStateOf<List<Transcript>>(emptyList()); private set
@@ -60,7 +76,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
             val restoredProvider = state.get<String>("resultProvider")
             result = history.firstOrNull {
                 it.id == restored && it.id == Video.parse(input) &&
-                    it.provider.name == restoredProvider && it.provider == provider
+                    it.provider.name == restoredProvider && (if(chainEnabled) it.provider in chain else it.provider == provider)
             }
             ready = true
             result?.let(::enrichTitle)
@@ -203,6 +219,8 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
         titleJob?.cancel()
         job = null
         busy = false
+        attempt = null
+        attemptFailures = emptyList()
     }
 
     fun open(item: Transcript) {
@@ -235,12 +253,15 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     }
 
     fun get(refresh: Boolean = false) {
-        if (busy || !ready || keyStatuses[provider] == KeyStatus.SAVING) return
+        if (busy || !ready || (!chainEnabled && keyStatuses[provider] == KeyStatus.SAVING)) return
         val id = Video.parse(input) ?: run { failure = Failure.INVALID; return }
         val selected = provider
+        val sequential = chainEnabled
+        val sources = if (sequential) chain.toList() else listOf(selected)
         failure = null
+        attemptFailures = emptyList()
         if (!refresh) {
-            history.firstOrNull { it.id == id && it.provider == selected }?.let {
+            sources.firstNotNullOfOrNull { source -> history.firstOrNull { it.id == id && it.provider == source } }?.let {
                 updateTranscriptResult(it)
                 enrichTitle(it)
                 return
@@ -251,12 +272,23 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
         if (!refresh) updateTranscriptResult(null)
         job = viewModelScope.launch {
             try {
-                val key = withContext(Dispatchers.IO) { storage.key(selected) }
-                val fetched = client.get(selected, id, key)
+                attemptTotal = sources.size
+                val fetched = if (sequential) {
+                    firstSuccessful(sources, onAttempt = { index, source -> attempt = index + 1 to source },
+                        onFailure = { source, reason -> attemptFailures = attemptFailures + (source to reason) }) { source ->
+                        if (!chainAvailable(source)) throw TranscriptException(Failure.KEY)
+                        val key = if (source.requiresKey) withContext(Dispatchers.IO) { storage.key(source) } else ""
+                        client.get(source,id,key,30)
+                    } ?: throw TranscriptException(Failure.EXHAUSTED)
+                } else {
+                    val key = if (selected.requiresKey) withContext(Dispatchers.IO) { storage.key(selected) } else ""
+                    client.get(selected,id,key)
+                }
+                ensureActive()
                 val item = if (normalizedVideoTitle(fetched.title,id) == null) fetched.copy(title=knownVideoTitle(history,id).orEmpty()) else fetched
                 updateTranscriptResult(item)
                 history = boundedHistory(listOf(item) + history.filterNot {
-                    it.id == id && it.provider == selected
+                    it.id == id && it.provider == item.provider
                 })
                 persistHistory()
                 enrichTitle(item)
@@ -267,14 +299,14 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
             } catch (_: Exception) {
                 failure = Failure.NETWORK
             } finally {
-                if (isActive) busy = false
+                if (isActive) { busy = false; attempt = null }
             }
         }
     }
 
     fun delete(item: Transcript? = null) {
         if (!ready || historyRetrying || (historyReadFailed && item != null)) return
-        if (item == null || (busy && item.id == Video.parse(input) && item.provider == provider)) cancel()
+        if (item == null || (busy && item.id == Video.parse(input) && (chainEnabled || item.provider == provider))) cancel()
         if (item == null) historyReadFailed = false // Explicit, confirmed clear is allowed even after an unreadable history.
         history = if (item == null) emptyList() else history.filterNot {
             it.id == item.id && it.provider == item.provider

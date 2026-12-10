@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-class ProviderClient(private val http: OkHttpClient = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).callTimeout(90,TimeUnit.SECONDS).build()) {
+class ProviderClient(private val http: OkHttpClient = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).callTimeout(90,TimeUnit.SECONDS).build()) {
     internal fun request(provider: Provider,id: String,key: String): Request {
         if(Video.parse(id) != id) throw TranscriptException(Failure.INVALID)
         if(provider.requiresKey && !validApiKey(key)) throw TranscriptException(Failure.KEY)
@@ -22,6 +22,7 @@ class ProviderClient(private val http: OkHttpClient = OkHttpClient.Builder().fol
         when(provider) {
             Provider.TUBE -> builder.url("https://yt-to-text.com/api/v1/Subtitles").header("Accept","application/json").header("x-app-version","1").header("x-source","tubetranscript").header("User-Agent","YouTubeTranscriptMobile/1.0").post(JSONObject().put("video_id",id).toString().toRequestBody(json))
             Provider.AI -> builder.url("https://youtube-transcript.ai/transcript/$id.txt").header("Authorization","Bearer $key")
+            Provider.FREE -> builder.url(HttpUrl.Builder().scheme("https").host("api.freetranscriptapi.com").addPathSegments("v1/transcript").addQueryParameter("video_url",id).build()).header("Accept","application/json")
             Provider.YT -> builder.url("https://yttranscript.ai/api/v1/transcripts").header("Authorization","Bearer $key").post(JSONObject().put("ids",JSONArray().put(id)).toString().toRequestBody(json))
         }
         return builder.build()
@@ -49,12 +50,13 @@ class ProviderClient(private val http: OkHttpClient = OkHttpClient.Builder().fol
         })
     }
 
-    suspend fun get(provider: Provider,id: String,key: String): Transcript = suspendCancellableCoroutine { continuation ->
+    suspend fun get(provider: Provider,id: String,key: String,timeoutSeconds: Long = 90): Transcript = suspendCancellableCoroutine { continuation ->
         val call = http.newCall(request(provider,id,key))
+        call.timeout().timeout(timeoutSeconds,TimeUnit.SECONDS)
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object: Callback {
             override fun onFailure(call: Call,e: IOException) {
-                if(continuation.isActive) continuation.resumeWithException(TranscriptException(Failure.NETWORK))
+                if(continuation.isActive) continuation.resumeWithException(TranscriptException(if(e is java.io.InterruptedIOException) Failure.TIMEOUT else Failure.NETWORK))
             }
             override fun onResponse(call: Call,response: Response) {
                 try {

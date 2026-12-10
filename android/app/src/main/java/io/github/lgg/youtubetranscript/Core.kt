@@ -8,10 +8,11 @@ import org.json.JSONObject
 enum class Provider(val label: String, val requiresKey: Boolean, val website: String) {
     TUBE("TubeTranscript.com", false, "https://tubetranscript.com"),
     AI("YouTube Transcript AI", true, "https://youtube-transcript.ai"),
-    YT("YTTranscript.ai", true, "https://yttranscript.ai")
+    YT("YTTranscript.ai", true, "https://yttranscript.ai"),
+    FREE("FreeTranscriptAPI", false, "https://freetranscriptapi.com")
 }
 data class Transcript(val id: String, val provider: Provider, val title: String, val plain: String, val timed: String?, val created: Long = System.currentTimeMillis())
-enum class Failure { INVALID, KEY, KEY_STORAGE, NETWORK, RESPONSE, AUTH, QUOTA, PAYMENT, MISSING, UNAVAILABLE }
+enum class Failure { INVALID, KEY, KEY_STORAGE, NETWORK, RESPONSE, AUTH, QUOTA, PAYMENT, MISSING, UNAVAILABLE, TIMEOUT, EXHAUSTED }
 class TranscriptException(val reason: Failure): Exception()
 
 internal fun validApiKey(value: String): Boolean = value.isNotEmpty() && value.length <= 4096 && value.all { it.code in 33..126 }
@@ -147,6 +148,33 @@ object Formats {
                         }
                     }
                     Transcript(id,provider,normalizedVideoTitle(root.opt("title") as? String,id) ?: normalizedVideoTitle(root.optJSONObject("data")?.opt("title") as? String,id).orEmpty(),checkText(plain.toString()),if (hasTimes) checkText(timed.toString()) else null)
+                }
+                Provider.FREE -> {
+                    val root = JSONObject(body)
+                    if (root.has("videoId") && root.opt("videoId") != id) bad()
+                    if (root.has("video_id") && root.opt("video_id") != id) bad()
+                    if (root.optBoolean("truncated", false) || root.optBoolean("partial", false)) bad()
+                    val segments = root.getJSONArray("transcript")
+                    val plain = StringBuilder(); val timed = StringBuilder()
+                    var previous = -1.0; var hasTimes = true
+                    for (i in 0 until segments.length()) {
+                        checkCancelled()
+                        val seg = segments.getJSONObject(i)
+                        val value = (seg.get("text") as? String ?: bad()).trim()
+                        if (value.isEmpty()) continue
+                        append(plain,value,"\n")
+                        val start = (seg.opt("start") as? Number)?.toDouble()
+                        val duration = (seg.opt("duration") as? Number)?.toDouble()
+                        if (start == null || !validTime(start) || start < previous ||
+                            duration == null || !validTime(duration)) hasTimes = false
+                        else if (hasTimes) {
+                            previous = start
+                            val line = stamp(start) + " " + value
+                            if (timed.length.toLong() + line.length + 1 <= 1_000_000) append(timed,line,"\n")
+                            else hasTimes = false
+                        }
+                    }
+                    Transcript(id,provider,normalizedVideoTitle(root.opt("title") as? String,id).orEmpty(),checkText(plain.toString()),if(hasTimes) checkText(timed.toString()) else null)
                 }
                 Provider.YT -> {
                     val root = JSONObject(body)
