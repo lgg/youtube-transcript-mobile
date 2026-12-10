@@ -6,3 +6,5 @@ Keys are encrypted using Android Keystore AES-GCM. Settings never display a prev
 Saving a TXT file writes the selected transcript to a location you choose through Android's document picker. The app does not request broad file access.
 
 Cloud backup and device transfer exclude app data, including history and encrypted provider credentials; the older Android backup mechanism is disabled as well.
+
+When you explicitly share a transcript, the app creates a temporary TXT file in its private cache and grants read access to the selected receiving app. Files older than 24 hours are cleaned on the next launch or share; Android may clear the cache earlier. The receiving app controls its own copy. No transcript is sent automatically.

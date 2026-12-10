@@ -29,7 +29,7 @@ Missing signing configuration blocks publication. The release step checks APK si
 
 ## Device acceptance
 
-Download the debug APK from the successful Verify run (artifact `android-debug-apk`). Before publishing the first stable version, verify on Android 10+ and a recent Android version: cold launch, share target, Quick Settings tile and widget, keyboard and screen rotation, English/Russian, system/light/dark themes, all three provider contracts with your own credentials where required, cancellation, offline error, history, plain/timestamped copy, and TXT export. Fixture tests do not guarantee live provider availability.
+Download the debug APK from the successful Verify run (artifact `android-debug-apk`). Before publishing the first stable version, verify on Android 10+ and a recent Android version: cold launch, share target, Quick Settings tile and widget, keyboard and screen rotation, English/Russian, system/light/dark themes, all three provider contracts with your own credentials where required, cancellation, offline error, history, plain/timestamped copy, TXT export and sharing through the system share sheet. Check the three screens at narrow and tablet widths, large font sizes and both orientations; verify empty/loading/error/history search states and both themes in both languages. Fixture tests do not guarantee live provider availability.
 
 ## Compatibility baseline
 

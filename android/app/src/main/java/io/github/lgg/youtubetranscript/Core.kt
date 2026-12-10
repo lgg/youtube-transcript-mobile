@@ -44,6 +44,22 @@ object Video {
     }
 }
 
+internal fun transcriptFileName(id: String, timed: Boolean): String {
+    require(Video.parse(id) == id)
+    return "YouTube-$id" + (if (timed) "-timed" else "") + ".txt"
+}
+
+internal fun filterHistory(items: List<Transcript>, query: String): List<Transcript> {
+    val term = query.trim()
+    if (term.isEmpty()) return items
+    return items.filter { item ->
+        item.title.contains(term, ignoreCase = true) ||
+            item.id.contains(term, ignoreCase = true) ||
+            item.provider.label.contains(term, ignoreCase = true) ||
+            item.plain.contains(term, ignoreCase = true)
+    }
+}
+
 object Formats {
     private val paragraph = Regex("^\\[\\d+:\\d{2}(?::\\d{2})?\\][ \\t]+(?=\\S)")
     private fun bad(): Nothing = throw TranscriptException(Failure.RESPONSE)

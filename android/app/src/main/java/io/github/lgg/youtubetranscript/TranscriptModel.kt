@@ -82,6 +82,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
             failure = Failure.INVALID
         } else {
             setInputValue(Video.url(id))
+            failure = null
         }
     }
 
