@@ -1,17 +1,22 @@
 package io.github.lgg.youtubetranscript
 
 import android.app.Application
+import android.net.Uri
 import androidx.compose.runtime.*
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-class TranscriptModel(app: Application): AndroidViewModel(app) {
-    val storage = Storage(app)
+enum class KeyStatus { IDLE, SAVING, SAVED, REMOVED, ERROR }
+enum class ExportStatus { IDLE, SAVING, SAVED, ERROR }
+
+class TranscriptModel(app: Application, private val state: SavedStateHandle) : AndroidViewModel(app) {
+    private val storage = Storage(app)
     private val client = ProviderClient()
-    var input by mutableStateOf(""); private set
+    var input by mutableStateOf(state.get<String>("input").orEmpty()); private set
     var provider by mutableStateOf(storage.provider); private set
     var theme by mutableStateOf(storage.theme); private set
     var autoPaste by mutableStateOf(storage.autoPaste); private set
@@ -20,54 +25,210 @@ class TranscriptModel(app: Application): AndroidViewModel(app) {
     var failure by mutableStateOf<Failure?>(null); private set
     var historyError by mutableStateOf(false); private set
     var busy by mutableStateOf(false); private set
-    private var job: Job? = null
-    private val writes = Mutex()
     var ready by mutableStateOf(false); private set
     var entryVersion by mutableIntStateOf(0); private set
-    fun newEntry() { entryVersion++ }
-    init { viewModelScope.launch { history = withContext(Dispatchers.IO) { storage.history() }; ready = true } }
+    var keyStatuses by mutableStateOf<Map<Provider, KeyStatus>>(emptyMap()); private set
+    var storedKeys by mutableStateOf<Map<Provider, Boolean>>(emptyMap()); private set
+    var exportStatus by mutableStateOf(ExportStatus.IDLE); private set
+    private var pendingExport: String? = null
+    private var job: Job? = null
+    private val writes = Mutex()
+
+    init {
+        viewModelScope.launch {
+            val loaded = withContext(Dispatchers.IO) { storage.history() }
+            history = boundedHistory(loaded.getOrDefault(emptyList()))
+            historyError = loaded.isFailure
+            storedKeys = Provider.entries.filter { it.requiresKey }.associateWith(storage::hasKey)
+            val restored = state.get<String>("resultId")
+            val restoredProvider = state.get<String>("resultProvider")
+            result = history.firstOrNull {
+                it.id == restored && it.id == Video.parse(input) &&
+                    it.provider.name == restoredProvider && it.provider == provider
+            }
+            ready = true
+        }
+    }
+
+    private fun updateTranscriptResult(value: Transcript?) {
+        result = value
+        state["resultId"] = value?.id
+        state["resultProvider"] = value?.provider?.name
+    }
+
     private fun persistHistory() {
         val snapshot = history
         viewModelScope.launch {
-            writes.withLock { historyError = !withContext(Dispatchers.IO) { storage.saveHistory(snapshot) } }
+            withContext(NonCancellable) {
+                writes.withLock {
+                    historyError = !withContext(Dispatchers.IO) { storage.saveHistory(snapshot) }
+                }
+            }
         }
     }
+
+    fun retryHistory() {
+        if (ready) persistHistory()
+    }
+
+    fun newEntry() { entryVersion++ }
+
+    fun acceptShared(value: String) {
+        val id = Video.parse(value)
+        if (id == null) {
+            setInputValue("")
+            cancel()
+            updateTranscriptResult(null)
+            failure = Failure.INVALID
+        } else {
+            setInputValue(Video.url(id))
+        }
+    }
+
     fun setInputValue(value: String) {
-        if(value == input) return
-        cancel(); input = value.take(32768); result = null; failure = null; historyError = false
+        val bounded = value.take(32768)
+        if (bounded == input) return
+        cancel()
+        input = bounded
+        state["input"] = Video.parse(input)?.let(Video::url).orEmpty()
+        updateTranscriptResult(null)
+        failure = null
     }
+
     fun selectProvider(value: Provider) {
-        if(provider == value) return
-        cancel(); provider = value; storage.provider = value; result = null; failure = null
+        if (provider == value) return
+        cancel()
+        provider = value
+        storage.provider = value
+        updateTranscriptResult(null)
+        failure = null
     }
+
     fun selectTheme(value: String) { theme = value; storage.theme = value }
     fun selectAutoPaste(value: Boolean) { autoPaste = value; storage.autoPaste = value }
-    fun cancel() { job?.cancel(); job = null; busy = false }
-    fun open(item: Transcript) {
-        cancel(); provider = item.provider; storage.provider = provider; input = Video.url(item.id); result = item; failure = null; historyError = false
+
+    fun cancel() {
+        job?.cancel()
+        job = null
+        busy = false
     }
+
+    fun open(item: Transcript) {
+        cancel()
+        provider = item.provider
+        storage.provider = provider
+        input = Video.url(item.id)
+        state["input"] = input
+        updateTranscriptResult(item)
+        failure = null
+    }
+
     fun get(refresh: Boolean = false) {
-        if(busy || !ready) return
+        if (busy || !ready || keyStatuses[provider] == KeyStatus.SAVING) return
         val id = Video.parse(input) ?: run { failure = Failure.INVALID; return }
         val selected = provider
-        failure = null; historyError = false
-        if(!refresh) history.firstOrNull { it.id == id && it.provider == selected }?.let { result = it; return }
-        busy = true; result = null
+        failure = null
+        if (!refresh) {
+            history.firstOrNull { it.id == id && it.provider == selected }?.let {
+                updateTranscriptResult(it)
+                return
+            }
+        }
+        busy = true
+        if (!refresh) updateTranscriptResult(null)
         job = viewModelScope.launch {
             try {
                 val key = withContext(Dispatchers.IO) { storage.key(selected) }
-                val item = client.get(selected,id,key)
-                result = item
-                history = (listOf(item) + history.filterNot { it.id == id && it.provider == selected }).take(50)
+                val item = client.get(selected, id, key)
+                updateTranscriptResult(item)
+                history = boundedHistory(listOf(item) + history.filterNot {
+                    it.id == id && it.provider == selected
+                })
                 persistHistory()
-            } catch(e: CancellationException) { throw e }
-            catch(e: TranscriptException) { failure = e.reason }
-            catch(e: Exception) { failure = Failure.NETWORK }
-            finally { if(isActive) busy = false }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: TranscriptException) {
+                failure = e.reason
+            } catch (_: Exception) {
+                failure = Failure.NETWORK
+            } finally {
+                if (isActive) busy = false
+            }
         }
     }
+
     fun delete(item: Transcript? = null) {
-        history = if(item == null) emptyList() else history.filterNot { it.id == item.id && it.provider == item.provider }
+        if (!ready) return
+        if (item == null || (busy && item.id == Video.parse(input) && item.provider == provider)) cancel()
+        history = if (item == null) emptyList() else history.filterNot {
+            it.id == item.id && it.provider == item.provider
+        }
+        if (item == null || (result?.id == item.id && result?.provider == item.provider)) updateTranscriptResult(null)
         persistHistory()
     }
+
+    fun saveProviderKey(provider: Provider, value: String?) {
+        if (!ready || !provider.requiresKey || keyStatuses[provider] == KeyStatus.SAVING) return
+        val key = value?.trim()
+        if (key != null && !validApiKey(key)) {
+            keyStatuses = keyStatuses + (provider to KeyStatus.ERROR)
+            return
+        }
+        keyStatuses = keyStatuses + (provider to KeyStatus.SAVING)
+        viewModelScope.launch {
+            val ok = withContext(NonCancellable + Dispatchers.IO) { storage.saveKey(provider, key.orEmpty()) }
+            storedKeys = storedKeys + (provider to storage.hasKey(provider))
+            keyStatuses = keyStatuses + (provider to when {
+                !ok -> KeyStatus.ERROR
+                key == null -> KeyStatus.REMOVED
+                else -> KeyStatus.SAVED
+            })
+        }
+    }
+
+    fun beginExport(item: Transcript, timed: Boolean): Boolean {
+        if (pendingExport != null || state.get<String>("exportId") != null || exportStatus == ExportStatus.SAVING) return false
+        pendingExport = if (timed) item.timed ?: return false else item.plain
+        state["exportId"] = item.id
+        state["exportProvider"] = item.provider.name
+        state["exportCreated"] = item.created
+        state["exportTimed"] = timed
+        return true
+    }
+
+    fun finishExport(uri: Uri?) {
+        val id = state.get<String>("exportId")
+        val source = state.get<String>("exportProvider")
+        val created = state.get<Long>("exportCreated")
+        val timed = state.get<Boolean>("exportTimed") == true
+        val snapshot = pendingExport
+        pendingExport = null
+        state.remove<String>("exportId")
+        state.remove<String>("exportProvider")
+        state.remove<Long>("exportCreated")
+        state.remove<Boolean>("exportTimed")
+        if (uri == null) return
+        exportStatus = ExportStatus.SAVING
+        viewModelScope.launch {
+            val saved = try {
+                withContext(NonCancellable + Dispatchers.IO) {
+                    val text = snapshot ?: storage.history().getOrNull()?.firstOrNull {
+                        it.id == id && it.provider.name == source && it.created == created
+                    }?.let { if (timed) it.timed else it.plain }
+                    text != null && (getApplication<Application>().contentResolver
+                        .openOutputStream(uri, "wt")?.bufferedWriter(Charsets.UTF_8)?.use {
+                            it.write(text)
+                            true
+                        } ?: false)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
+            }
+            exportStatus = if (saved) ExportStatus.SAVED else ExportStatus.ERROR
+        }
+    }
+
+    fun resetExportStatus() { exportStatus = ExportStatus.IDLE }
 }

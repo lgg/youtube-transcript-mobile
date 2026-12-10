@@ -1,85 +1,118 @@
-name: Android — test, build and release
+name: Android
 on:
-  workflow_dispatch:
-  push:
+  pull_request:
     branches: [master]
-    paths:
-      - 'android/**'
-      - '.github/workflows/android-release.yml'
+    types: [ready_for_review]
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Verification or stable signed release
+        type: choice
+        options: [verify, release]
+        default: verify
+      runner:
+        description: Hosted Linux or dedicated trusted Windows runner
+        type: choice
+        options: [hosted, windows]
+        default: hosted
 permissions:
   contents: read
 concurrency:
-  group: android-release-${{ github.ref }}
+  group: android-${{ github.ref }}
   cancel-in-progress: false
 jobs:
+  verify:
+    name: Verify
+    if: >-
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
+      (github.event_name == 'workflow_dispatch' && inputs.operation == 'verify' &&
+        (inputs.runner != 'windows' || github.ref == 'refs/heads/master'))
+    runs-on: ${{ fromJSON(inputs.runner == 'windows' && '["self-hosted","Windows","X64","youtube-transcript-android"]' || '["ubuntu-latest"]') }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        if: inputs.runner != 'windows'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        if: inputs.runner != 'windows'
+      - name: Check Android SDK
+        env:
+          CI_HOSTED: ${{ inputs.runner != 'windows' }}
+        run: ./scripts/android-ci.ps1 -Operation sdk -Hosted:($env:CI_HOSTED -eq 'true')
+      - name: Unit tests, lint and APK assembly
+        run: ./scripts/android-ci.ps1 -Operation verify
+      - name: Test and lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-verification-reports
+          path: |
+            android/app/build/reports/tests/
+            android/app/build/reports/lint-results-debug.*
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Debug APK for device acceptance
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+
   release:
-    if: github.ref == 'refs/heads/master'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+    name: Release
+    if: github.event_name == 'workflow_dispatch' && inputs.operation == 'release' && github.ref == 'refs/heads/master'
+    runs-on: ${{ fromJSON(inputs.runner == 'windows' && '["self-hosted","Windows","X64","youtube-transcript-android"]' || '["ubuntu-latest"]') }}
+    timeout-minutes: 45
     permissions:
       contents: write
+      actions: read
+    defaults:
+      run:
+        shell: pwsh
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: actions/setup-java@v4
+        if: inputs.runner == 'hosted'
         with:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
-      - name: Set up Android command-line tools
-        uses: android-actions/setup-android@v3
-        with:
-          cmdline-tools-version: '11076708'
-      - name: Install Android SDK
-        run: sdkmanager --install 'platforms;android-35' 'build-tools;35.0.0'
-      - name: Prepare release signing
+        if: inputs.runner == 'hosted'
+      - name: Check Android SDK
         env:
+          CI_HOSTED: ${{ inputs.runner != 'windows' }}
+        run: ./scripts/android-ci.ps1 -Operation sdk -Hosted:($env:CI_HOSTED -eq 'true')
+      - name: Preflight release and prepare signing
+        env:
+          GH_TOKEN: ${{ github.token }}
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
-          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          if [[ -z "$KEYSTORE_B64" || -z "$STORE_PASSWORD" || -z "$KEY_ALIAS" || -z "$KEY_PASSWORD" ]]; then
-            echo "::warning::Release signing secrets are missing. Compile and tests will run; publication will be blocked."
-            exit 0
-          fi
-          umask 077
-          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/release.jks"
-          echo "ANDROID_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
-      - name: Test, lint, assemble
-        working-directory: android
-        env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
+        run: ./scripts/android-ci.ps1 -Operation prepare
+      - name: Build signed APK (reuse successful verification of identical source)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: ./scripts/android-ci.ps1 -Operation release
       - name: Verify and publish stable APK
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          if [[ -z "${ANDROID_KEYSTORE:-}" ]]; then
-            echo "::error::Set the four release signing secrets documented in docs/releases.md. Unsigned APK will not be published."
-            exit 1
-          fi
-          version=$(sed -n 's/^appVersion=//p' android/gradle.properties)
-          code=$(sed -n 's/^appVersionCode=//p' android/gradle.properties)
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$code" =~ ^[1-9][0-9]*$ ]]
-          tag="android-v$version"
-          apk=android/app/build/outputs/apk/release/app-release.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | head -n 1 > "$RUNNER_TEMP/apk-info" || true
-          grep -F "name='io.github.lgg.youtubetranscript' versionCode='$code' versionName='$version'" "$RUNNER_TEMP/apk-info"
-          mkdir -p dist
-          cp "$apk" dist/YouTubeTranscript-Android.apk
-          (cd dist && sha256sum YouTubeTranscript-Android.apk > YouTubeTranscript-Android.apk.sha256)
-          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "::error::Release already exists. Increment appVersion and appVersionCode; existing assets are immutable."
-            exit 1
-          fi
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Android $version" --notes "Android stable release $version. See CHANGELOG.md." --latest dist/YouTubeTranscript-Android.apk dist/YouTubeTranscript-Android.apk.sha256
+        run: ./scripts/android-ci.ps1 -Operation publish
       - name: Remove signing file
         if: always()
-        run: rm -f "$RUNNER_TEMP/release.jks"
+        run: ./scripts/android-ci.ps1 -Operation clean
