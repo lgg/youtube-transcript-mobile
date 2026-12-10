@@ -126,7 +126,7 @@ private fun MainScreen(model: TranscriptModel,paste: () -> Unit,copy: (String) -
     if(model.historyError) HistoryWarning(model)
     val result = model.result
     if(result != null) {
-        var showTimed by rememberSaveable(result.id,result.provider.name) { mutableStateOf(false) }
+        var showTimed by rememberSaveable(result.id,result.provider.name,result.created) { mutableStateOf(false) }
         HorizontalDivider()
         Text(result.provider.label,style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
         Text(result.title.ifBlank { stringResource(R.string.result) },style=MaterialTheme.typography.titleLarge.copy(fontWeight=FontWeight.SemiBold))
@@ -151,7 +151,7 @@ private fun MainScreen(model: TranscriptModel,paste: () -> Unit,copy: (String) -
         Card(modifier=Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceContainerLow)) {
             SelectionContainer { Text(pages[index],modifier=Modifier.padding(16.dp),style=MaterialTheme.typography.bodyLarge.copy(lineHeight=25.sp)) }
         }
-        TextButton(onClick={export(result,showTimed)},enabled=model.exportStatus != ExportStatus.SAVING) { Text(stringResource(R.string.export)) }
+        TextButton(onClick={export(result,showTimed && result.timed != null)},enabled=model.exportStatus != ExportStatus.SAVING) { Text(stringResource(R.string.export)) }
         TextButton(onClick={model.get(true)},enabled=!model.busy) { Text(stringResource(R.string.refresh)) }
     } else if(!model.busy && model.failure == null) {
         HorizontalDivider()

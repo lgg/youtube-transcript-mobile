@@ -45,7 +45,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         if: inputs.runner != 'windows'
       - name: Check Android SDK
-        run: ./scripts/android-ci.ps1 -Operation sdk -Hosted:${{ inputs.runner == 'windows' && 'false' || 'true' }}
+        env:
+          CI_HOSTED: ${{ inputs.runner != 'windows' }}
+        run: ./scripts/android-ci.ps1 -Operation sdk -Hosted:($env:CI_HOSTED -eq 'true')
       - name: Unit tests, lint and APK assembly
         run: ./scripts/android-ci.ps1 -Operation verify
       - name: Test and lint reports
@@ -82,7 +84,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         if: inputs.runner == 'hosted'
       - name: Check Android SDK
-        run: ./scripts/android-ci.ps1 -Operation sdk -Hosted:${{ inputs.runner == 'windows' && 'false' || 'true' }}
+        env:
+          CI_HOSTED: ${{ inputs.runner != 'windows' }}
+        run: ./scripts/android-ci.ps1 -Operation sdk -Hosted:($env:CI_HOSTED -eq 'true')
       - name: Preflight release and prepare signing
         env:
           GH_TOKEN: ${{ github.token }}

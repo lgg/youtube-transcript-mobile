@@ -94,8 +94,15 @@ switch ($Operation) {
         if ($version.Tag -in $tags) { throw 'Release already exists; increment version and code.' }
         $key = Get-KeyPath
         if (Test-Path $key) { throw 'Signing file already exists.' }
-        [IO.File]::WriteAllBytes($key,[Convert]::FromBase64String($env:KEYSTORE_B64))
-        if (-not $IsWindows) { Invoke-Checked chmod @('600',$key) }
+        $bytes = [Convert]::FromBase64String($env:KEYSTORE_B64)
+        $stream = [IO.File]::Open($key, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
+        try {
+            if (-not $IsWindows) { Invoke-Checked chmod @('600',$key) }
+            $stream.Write($bytes, 0, $bytes.Length)
+        } finally {
+            $stream.Dispose()
+            [Array]::Clear($bytes,0,$bytes.Length)
+        }
         "ANDROID_KEYSTORE=$key" >> $env:GITHUB_ENV
     }
     'release' {

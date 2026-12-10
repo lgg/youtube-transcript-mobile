@@ -90,7 +90,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
         if (bounded == input) return
         cancel()
         input = bounded
-        state["input"] = input
+        state["input"] = Video.parse(input)?.let(Video::url).orEmpty()
         setResult(null)
         failure = null
     }
