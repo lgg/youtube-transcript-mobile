@@ -19,9 +19,14 @@ class Storage(context: Context) {
     var provider: Provider
         get() = runCatching { Provider.valueOf(prefs.getString("provider","TUBE")!!) }.getOrDefault(Provider.TUBE)
         set(value) { prefs.edit { putString("provider",value.name) } }
-    var chainEnabled: Boolean
+    val chainEnabled: Boolean
         get() = prefs.getBoolean("chainEnabled",false)
-        set(value) { prefs.edit { putBoolean("chainEnabled",value) } }
+    fun saveChainMode(enabled: Boolean,profiles: ChainProfiles) {
+        prefs.edit {
+            putString("chainProfilesV1",encodeChainProfiles(profiles))
+            putBoolean("chainEnabled",enabled)
+        }
+    }
     var chainProfiles: ChainProfiles
         get() {
             prefs.getString("chainProfilesV1",null)?.let { decodeChainProfiles(it)?.let { config -> return config } }

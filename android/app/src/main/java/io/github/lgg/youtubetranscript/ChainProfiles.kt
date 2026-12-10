@@ -25,7 +25,7 @@ data class ChainProfiles(val activeId: String, val items: List<ChainProfile>) {
 }
 internal fun cleanChainName(value: String): String =
     value.filterNot { Character.isISOControl(it) || Character.getType(it)==Character.FORMAT.toInt() }
-        .trim().take(MAX_CHAIN_NAME).let { if(it.lastOrNull()?.isHighSurrogate()==true) it.dropLast(1) else it }
+        .trim().take(MAX_CHAIN_NAME).let { if(it.lastOrNull()?.isHighSurrogate()==true) it.dropLast(1) else it }.trimEnd()
 
 internal fun ChainProfile.isValid(): Boolean =
     id.isNotBlank() && id.length<=80 && name==cleanChainName(name) &&

@@ -4,6 +4,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CoreTest {
+    @Test fun automaticLanguageSelectionIsNotAnActualLanguage() {
+        assertNull(captionLanguage("auto"))
+        assertNull(captionLanguage("AUTO"))
+        assertEquals("ru",captionLanguage("ru"))
+        assertEquals("zh-Hans",captionLanguage("zh-Hans"))
+    }
     private val id = "dQw4w9WgXcQ"
     @Test fun links() {
         listOf(id,"https://youtu.be/$id?si=abc","https://www.youtube.com/watch?v=$id","https://youtube.com/shorts/$id","https://m.youtube.com/live/$id","Shared https://youtu.be/$id").forEach { assertEquals(id,Video.parse(it)) }

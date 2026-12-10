@@ -68,7 +68,11 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     var attemptFailures by mutableStateOf<List<Pair<Provider, Failure>>>(emptyList()); private set
     fun selectChainMode(value: Boolean) {
         if (!ready || busy || chainEnabled == value) return
-        cancel(); chainEnabled = value; storage.chainEnabled = value
+        cancel()
+        // Persist the exact selected profile with the mode in one preference edit.
+        // An implicit default must not change under an already enabled chain on upgrade.
+        storage.saveChainMode(value,chainProfiles)
+        chainEnabled = value
         updateTranscriptResult(null); failure = null
     }
     fun chainAvailable(value: Provider) = !value.requiresKey || (storedKeys[value] == true && keyStatuses[value] != KeyStatus.SAVING)
@@ -333,8 +337,10 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
             } catch (e: CancellationException) {
                 throw e
             } catch (e: TranscriptException) {
+                ensureActive()
                 failure = e.reason
             } catch (_: Exception) {
+                ensureActive()
                 failure = Failure.NETWORK
             } finally {
                 if (isActive) { busy = false; attempt = null }
