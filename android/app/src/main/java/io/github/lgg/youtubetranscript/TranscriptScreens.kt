@@ -285,7 +285,7 @@ private fun MainScreen(
         }
         Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
             Text(displayVideoTitle(result),modifier=Modifier.semantics { heading() },style=MaterialTheme.typography.headlineSmall.copy(fontWeight=FontWeight.SemiBold))
-            SupportingText(result.provider.label)
+            SupportingText(result.provider.label + (result.language?.let { " · " + it } ?: ""))
             FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 if(!editSource) TextButton(onClick={editSource=true;scope.launch { scroll.scrollTo(0) }}) {
                     Text(stringResource(R.string.change_source))
@@ -825,7 +825,7 @@ private fun History(model: TranscriptModel,open: (Transcript) -> Unit) {
                             verticalArrangement=Arrangement.spacedBy(4.dp)
                         ) {
                             Text(displayVideoTitle(item),style=MaterialTheme.typography.titleMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
-                            Text(item.provider.label + " · " + dateFormat.format(Date(item.created)),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(item.provider.label + (item.language?.let { " · " + it } ?: "") + " · " + dateFormat.format(Date(item.created)),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(item.plain.take(180),style=MaterialTheme.typography.bodyMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
                         }
                         var menu by remember { mutableStateOf(false) }

@@ -36,8 +36,9 @@ internal fun ChainProfiles.isValid(): Boolean =
     items.size in 1..MAX_CHAIN_PROFILES && items.all { it.isValid() } &&
         items.map { it.id }.distinct().size==items.size && items.any { it.id==activeId }
 
+internal val defaultChainProviders=listOf(Provider.TUBE,Provider.FREE,Provider.TRANSCRIBE,Provider.TRANSCRIPTION)
 internal fun defaultChainProfiles(providers: List<Provider>, timeout: Int): ChainProfiles {
-    val entries=providers.distinct().take(MAX_CHAIN_ENTRIES).ifEmpty { listOf(Provider.TUBE,Provider.FREE) }
+    val entries=providers.distinct().take(MAX_CHAIN_ENTRIES).ifEmpty { defaultChainProviders }
     return ChainProfiles("default",listOf(ChainProfile("default","",entries.map { ChainEntry(it) },if(validChainTimeout(timeout)) timeout else 30)))
 }
 

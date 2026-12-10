@@ -10,10 +10,44 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.ConcurrentHashMap
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-class ProviderClient(private val http: OkHttpClient = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).callTimeout(90,TimeUnit.SECONDS).build()) {
+private class StatusFailure(val reason: Failure): IOException()
+
+internal fun retryDelaySeconds(retryAfter: String?, reset: String?, nowMillis: Long): Long {
+    val seconds=retryAfter?.trim()?.toLongOrNull() ?: retryAfter?.let {
+        runCatching { (ZonedDateTime.parse(it,DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli()-nowMillis+999)/1000 }.getOrNull()
+    }
+    val resetSeconds=reset?.toLongOrNull()?.let { it-nowMillis/1000 }
+    return maxOf(seconds ?: 0,resetSeconds ?: 0,1).coerceAtMost(7*24*60*60L)
+}
+
+class ProviderClient(http: OkHttpClient = OkHttpClient.Builder().callTimeout(90,TimeUnit.SECONDS).build()) {
+    // OkHttp otherwise follows HTTP 503 with Retry-After: 0 even when
+    // retryOnConnectionFailure is false. Expose one result to the chain instead.
+    private val http=http.newBuilder().followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
+        .addNetworkInterceptor { chain ->
+            val response=chain.proceed(chain.request())
+            if(response.code==421 || (response.code==503 && response.header("Retry-After")?.trim()?.toLongOrNull()==0L)) {
+                response.close()
+                throw StatusFailure(Failure.UNAVAILABLE)
+            }
+            response
+        }.build()
+    private val quotaUntil=ConcurrentHashMap<Provider,Long>()
+    private fun recordQuota(provider: Provider,response: Response) {
+        val retry=response.header("Retry-After")
+        val reset=response.header("X-RateLimit-Reset")
+        val seconds=if(retry==null && reset==null) 60L else retryDelaySeconds(retry,reset,System.currentTimeMillis())
+        val deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(seconds)
+        quotaUntil.merge(provider,deadline,::maxOf)
+    }
+    private fun networkFailure(e: IOException): Failure =
+        when(e) { is StatusFailure -> e.reason; is java.io.InterruptedIOException -> Failure.TIMEOUT; else -> Failure.NETWORK }
     internal fun request(provider: Provider,id: String,key: String): Request {
         if(Video.parse(id) != id) throw TranscriptException(Failure.INVALID)
         if(provider.requiresKey && !validApiKey(key)) throw TranscriptException(Failure.KEY)
@@ -55,16 +89,24 @@ class ProviderClient(private val http: OkHttpClient = OkHttpClient.Builder().fol
     }
 
     suspend fun get(provider: Provider,id: String,key: String,timeoutSeconds: Long = 90): Transcript = suspendCancellableCoroutine { continuation ->
-        val call = http.newCall(request(provider,id,key))
+        val request=request(provider,id,key)
+        val cooldown=quotaUntil[provider]
+        if(cooldown!=null && cooldown-System.nanoTime()>0) {
+            continuation.resumeWithException(TranscriptException(Failure.QUOTA))
+            return@suspendCancellableCoroutine
+        }
+        if(cooldown!=null) quotaUntil.remove(provider,cooldown)
+        val call = http.newCall(request)
         call.timeout().timeout(timeoutSeconds,TimeUnit.SECONDS)
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object: Callback {
             override fun onFailure(call: Call,e: IOException) {
-                if(continuation.isActive) continuation.resumeWithException(TranscriptException(if(e is java.io.InterruptedIOException) Failure.TIMEOUT else Failure.NETWORK))
+                if(continuation.isActive) continuation.resumeWithException(TranscriptException(networkFailure(e)))
             }
             override fun onResponse(call: Call,response: Response) {
                 try {
                     val result = response.use {
+                        if(it.code==429) recordQuota(provider,it)
                         if(it.code != 200) throw TranscriptException(when(it.code) {
                             401,403 -> Failure.AUTH; 402 -> Failure.PAYMENT; 404,206 -> Failure.MISSING; 429 -> Failure.QUOTA
                             else -> Failure.UNAVAILABLE
@@ -86,7 +128,7 @@ class ProviderClient(private val http: OkHttpClient = OkHttpClient.Builder().fol
                     }
                     if(continuation.isActive) continuation.resume(result)
                 } catch(e: Exception) {
-                    if(continuation.isActive) continuation.resumeWithException(if(e is TranscriptException) e else TranscriptException(if(e is java.io.InterruptedIOException) Failure.TIMEOUT else Failure.NETWORK))
+                    if(continuation.isActive) continuation.resumeWithException(if(e is TranscriptException) e else TranscriptException(if(e is IOException) networkFailure(e) else Failure.NETWORK))
                 }
             }
         })

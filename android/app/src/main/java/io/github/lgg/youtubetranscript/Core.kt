@@ -15,9 +15,12 @@ enum class Provider(val label: String, val requiresKey: Boolean, val website: St
     TRANSCRIPTION("YouTubeToTranscription", false, "https://youtubetotranscription.com"),
     TRANSCRIBE("TranscribeYouTube", false, "https://transcribeyoutube.com/api-docs")
 }
-data class Transcript(val id: String, val provider: Provider, val title: String, val plain: String, val timed: String?, val created: Long = System.currentTimeMillis())
+data class Transcript(val id: String, val provider: Provider, val title: String, val plain: String, val timed: String?, val created: Long = System.currentTimeMillis(), val language: String? = null)
 enum class Failure { INVALID, KEY, KEY_STORAGE, NETWORK, RESPONSE, AUTH, QUOTA, PAYMENT, MISSING, UNAVAILABLE, TIMEOUT, EXHAUSTED }
 class TranscriptException(val reason: Failure): Exception()
+
+internal fun captionLanguage(value: Any?): String? =
+    (value as? String)?.takeIf { it.length<=35 && it.matches(Regex("[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*")) }
 
 internal fun validApiKey(value: String): Boolean = value.isNotEmpty() && value.length <= 4096 && value.all { it.code in 33..126 }
 
@@ -63,6 +66,7 @@ internal fun filterHistory(items: List<Transcript>, query: String): List<Transcr
         item.title.contains(term, ignoreCase = true) ||
             item.id.contains(term, ignoreCase = true) ||
             item.provider.label.contains(term, ignoreCase = true) ||
+            item.language?.contains(term, ignoreCase = true) == true ||
             item.plain.contains(term, ignoreCase = true)
     }
 }
@@ -114,7 +118,7 @@ object Formats {
     private fun verifyCount(root: JSONObject, field: String, size: Int) {
         if ((root.opt(field) as? Number)?.toDouble() != size.toDouble()) bad()
     }
-    private fun standardSegments(provider: Provider,id: String,title: String?,segments: org.json.JSONArray,startField: String,durationField: String,scale: Double,checkCancelled: () -> Unit): Transcript {
+    private fun standardSegments(provider: Provider,id: String,title: String?,segments: org.json.JSONArray,startField: String,durationField: String,scale: Double,checkCancelled: () -> Unit,language: String? = null): Transcript {
         val plain = StringBuilder(); val timed = StringBuilder()
         var previous = -1.0; var hasTimes = true
         for (i in 0 until segments.length()) {
@@ -133,7 +137,7 @@ object Formats {
                 else hasTimes = false
             }
         }
-        return Transcript(id,provider,normalizedVideoTitle(title,id).orEmpty(),checkText(plain.toString()),if(hasTimes) checkText(timed.toString()) else null)
+        return Transcript(id,provider,normalizedVideoTitle(title,id).orEmpty(),checkText(plain.toString()),if(hasTimes) checkText(timed.toString()) else null,language=language)
     }
     fun parse(provider: Provider, id: String, body: String, checkCancelled: () -> Unit = {}): Transcript {
         if (Video.parse(id) != id) throw TranscriptException(Failure.INVALID)
@@ -164,6 +168,8 @@ object Formats {
                 }
                 Provider.TUBE -> {
                     val root = JSONObject(body)
+                    rejectPartial(root)
+                    rejectPartial(root.getJSONObject("data"))
                     if(root.optString("status") != "READY" || (!root.isNull("videoID") && ((root.opt("videoID") as? String)?.let { it.isNotEmpty() && it != id } != false))) bad()
                     val segments = root.getJSONObject("data").getJSONArray("transcripts")
                     var previous = -1.0
@@ -189,17 +195,18 @@ object Formats {
                     val root = JSONObject(body)
                     verifyOptionalIdentity(root,id)
                     rejectPartial(root)
-                    if(root.opt("language") !is String || root.optString("language").isBlank()) bad()
-                    standardSegments(provider,id,root.opt("title") as? String,root.getJSONArray("transcript"),"start","duration",1.0,checkCancelled)
+                    val language=captionLanguage(root.opt("language")) ?: bad()
+                    standardSegments(provider,id,root.opt("title") as? String,root.getJSONArray("transcript"),"start","duration",1.0,checkCancelled,language)
                 }
                 Provider.TRANSCRIPTION -> {
                     val root=JSONObject(body)
-                    if(root.opt("videoId")!=id || root.opt("language") !is String || root.optString("language").isBlank()) bad()
+                    if(root.opt("videoId")!=id) bad()
+                    val language=captionLanguage(root.opt("language")) ?: bad()
                     rejectPartial(root)
                     val cues=root.getJSONArray("cues")
                     verifyCount(root,"cueCount",cues.length())
                     checkText(root.opt("text") as? String ?: bad())
-                    standardSegments(provider,id,root.opt("title") as? String,cues,"startMs","durationMs",1000.0,checkCancelled)
+                    standardSegments(provider,id,root.opt("title") as? String,cues,"startMs","durationMs",1000.0,checkCancelled,language)
                 }
                 Provider.TRANSCRIBE -> {
                     val root=JSONObject(body)
@@ -210,9 +217,10 @@ object Formats {
                         "EXTRACTION_FAILED","AUTOMATED_ACCESS","BACKEND_OFFLINE","FETCH_ERROR" -> Failure.UNAVAILABLE
                         else -> Failure.RESPONSE
                     })
-                    if(root.opt("videoId")!=id || root.opt("selectedLang") !is String || root.optString("selectedLang").isBlank()) bad()
+                    if(root.opt("videoId")!=id) bad()
+                    val language=captionLanguage(root.opt("selectedLang")) ?: bad()
                     rejectPartial(root)
-                    standardSegments(provider,id,root.opt("title") as? String,root.getJSONArray("transcript"),"start","dur",1.0,checkCancelled)
+                    standardSegments(provider,id,root.opt("title") as? String,root.getJSONArray("transcript"),"start","dur",1.0,checkCancelled,language)
                 }
                 Provider.DIGUARDIA -> {
                     val root = JSONObject(body)
@@ -221,7 +229,7 @@ object Formats {
                     val segments = root.getJSONArray("segments")
                     verifyCount(root,"segment_count",segments.length())
                     checkText(root.opt("text") as? String ?: bad())
-                    standardSegments(provider,id,root.opt("title") as? String,segments,"start","duration",1.0,checkCancelled)
+                    standardSegments(provider,id,root.opt("title") as? String,segments,"start","duration",1.0,checkCancelled,captionLanguage(root.opt("language")) ?: captionLanguage(root.opt("lang")))
                 }
                 Provider.DATATOLL -> {
                     val root = JSONObject(body)
@@ -236,14 +244,16 @@ object Formats {
                     val segments = item.getJSONArray("segments")
                     verifyCount(item,"segment_count",segments.length())
                     checkText(item.opt("transcript_text") as? String ?: bad())
-                    standardSegments(provider,id,item.opt("title") as? String,segments,"start_ms","duration_ms",1000.0,checkCancelled)
+                    standardSegments(provider,id,item.opt("title") as? String,segments,"start_ms","duration_ms",1000.0,checkCancelled,captionLanguage(item.opt("language_code")))
                 }
                 Provider.YT -> {
                     val root = JSONObject(body)
+                    rejectPartial(root)
                     if(root.opt("success") != true) bad()
                     val data = root.getJSONArray("data")
                     val matches = (0 until data.length()).mapNotNull { data.optJSONObject(it) }.filter { it.opt("videoId") == id }
                     val entry = matches.singleOrNull() ?: bad()
+                    rejectPartial(entry)
                     val segments = entry.getJSONArray("transcript")
                     val plain = StringBuilder(); val timed = StringBuilder()
                     var previous = -1.0; var hasTimes = true

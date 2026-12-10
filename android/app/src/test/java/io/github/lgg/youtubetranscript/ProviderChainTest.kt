@@ -2,6 +2,7 @@ package io.github.lgg.youtubetranscript
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -28,6 +29,20 @@ class ProviderChainTest {
             }
             fail("Cancellation expected")
         } catch (_: CancellationException) { assertEquals(listOf(1,2),attempts) }
+    }
+    @Test fun cancellationBetweenAttemptsPreventsNextCall() = runBlocking {
+        val attempts=mutableListOf<Int>()
+        val child=launch(start=kotlinx.coroutines.CoroutineStart.LAZY) {
+            val context=kotlinx.coroutines.currentCoroutineContext()
+            firstSuccessful(listOf(1,2),onFailure={_,_->context[kotlinx.coroutines.Job]!!.cancel()}) { source ->
+                attempts.add(source)
+                throw TranscriptException(Failure.NETWORK)
+            }
+        }
+        child.start()
+        child.join()
+        assertTrue(child.isCancelled)
+        assertEquals(listOf(1),attempts)
     }
     @Test fun invalidChainsRejected() = runBlocking {
         for (sources in listOf(emptyList(),listOf(1,1),(1..11).toList())) {
@@ -80,7 +95,7 @@ class ProviderChainTest {
         Formats.parse(Provider.DIGUARDIA,"dQw4w9WgXcQ","""{"video_id":"dQw4w9WgXcQ","text":"hello","segment_count":2,"segments":[{"text":"hello","start":0,"duration":1}]}""")
     }
     @Test(expected=TranscriptException::class) fun partialFreeResultRejected() {
-        Formats.parse(Provider.FREE,"dQw4w9WgXcQ","""{"truncated":true,"transcript":[{"text":"hello","start":0,"duration":1}]}""")
+        Formats.parse(Provider.FREE,"dQw4w9WgXcQ","""{"language":"en","truncated":true,"transcript":[{"text":"hello","start":0,"duration":1}]}""")
     }
     @Test fun newPublicContractsAndNoSecrets() {
         val id="jNQXAC9IVRw"
@@ -103,6 +118,8 @@ class ProviderChainTest {
         assertEquals(Video.url(id),json.getString("url"))
         val actual=Formats.parse(Provider.TRANSCRIBE,id,"""{"ok":true,"videoId":"$id","selectedLang":"ru","transcript":[{"text":"First","start":1.5,"dur":1},{"text":"Second","start":3,"dur":2}]}""")
         assertEquals(result.timed,actual.timed)
+        assertEquals("en",result.language)
+        assertEquals("ru",actual.language)
     }
     @Test fun embeddedProviderErrorsMapped() {
         val id="jNQXAC9IVRw"

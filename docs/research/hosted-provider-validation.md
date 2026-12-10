@@ -96,5 +96,5 @@ DataToll GET contract and nested timed-segment fields are documented by the oper
 - Actual Android build/lint/unit tests and device smoke; validate complete transcript, cancellation, error/timeout fallback and UI, no caption and long-video cases.
 - Confirm successful live response on DataToll and YouTube2Text before promotion to stable availability; keep their latest failed probe visible.
 - Unresolved A candidates need further operator/API confirmation; do not call them definitively unavailable.
-- The eight-entry registry cannot yet fill all ten slots; generic chain executor tests exercise ten distinct sources.
+- The eight-entry registry cannot yet fill all ten slots (six keyless, two personal-key); generic chain executor tests exercise ten distinct sources. Initial optional chain contains the existing TubeTranscript.com and three new successful browser-probed services.
 - No local extraction; no changes to signing or CI policy.
