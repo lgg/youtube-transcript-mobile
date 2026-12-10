@@ -68,4 +68,8 @@
     <string name="confirm_remove_key">Удалить ключ для %1$s?</string>
     <string name="key_removed">Ключ удалён</string>
     <string name="retry_history">Повторить сохранение истории</string>
+    <string name="tile_added">Плитка добавлена</string>
+    <string name="tile_already_added">Плитка уже добавлена</string>
+    <string name="tile_not_added">Плитка не добавлена. Добавьте её вручную в шторке.</string>
+    <string name="widget_not_added">Не удалось добавить виджет через лаунчер.</string>
 </resources>

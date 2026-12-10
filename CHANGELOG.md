@@ -13,3 +13,4 @@
 - Process recreation restores input and cached result; long text is readable in pages without truncation.
 - API key replacement/removal without revealing stored secrets, explicit storage failures and export recovery.
 - Explicit final verification and signed release pipeline; reuse successful checks for identical source trees.
+- Adaptive launcher icon with themed icon support, page navigation and feedback for quick-access setup.

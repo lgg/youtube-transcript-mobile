@@ -68,4 +68,8 @@
     <string name="confirm_remove_key">Remove the key for %1$s?</string>
     <string name="key_removed">Key removed</string>
     <string name="retry_history">Save history again</string>
+    <string name="tile_added">Tile added</string>
+    <string name="tile_already_added">Tile already added</string>
+    <string name="tile_not_added">Tile was not added. You can add it manually in Quick Settings.</string>
+    <string name="widget_not_added">The launcher could not add the widget.</string>
 </resources>

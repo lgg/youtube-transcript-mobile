@@ -8,6 +8,7 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 import androidx.core.view.WindowCompat
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -19,6 +20,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
@@ -31,6 +34,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.xmlpull.v1.XmlPullParser
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import java.util.Locale
 
 private fun Failure.resource() = when(this) {
@@ -83,7 +88,7 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Uni
                     when(screen) {
                         "settings" -> Settings(model)
                         "history" -> History(model) { model.open(it); screen="main" }
-                        else -> MainScreen(model,paste,copy,export) { screen="settings" }
+                        else -> MainScreen(model,paste,copy,export,scroll) { screen="settings" }
                     }
                 }
             }
@@ -93,8 +98,9 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Uni
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MainScreen(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Unit,export: (Transcript, Boolean) -> Unit,settings: () -> Unit) {
+private fun MainScreen(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Unit,export: (Transcript, Boolean) -> Unit,scroll: ScrollState,settings: () -> Unit) {
     val focus = LocalFocusManager.current
+    val scope = rememberCoroutineScope()
     Text(stringResource(R.string.subtitle),style=MaterialTheme.typography.headlineMedium.copy(fontWeight=FontWeight.SemiBold, letterSpacing=(-0.6).sp))
     Text(stringResource(R.string.input_help),style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
     OutlinedTextField(value=model.input,onValueChange=model::setInputValue,label={Text(stringResource(R.string.url))},singleLine=true,
@@ -141,21 +147,34 @@ private fun MainScreen(model: TranscriptModel,paste: () -> Unit,copy: (String) -
         val pages = remember(preview) { transcriptPages(preview) }
         var page by rememberSaveable(result.id, result.provider.name, result.created, showTimed) { mutableIntStateOf(0) }
         val index = page.coerceIn(pages.indices)
+        var pagerTop by remember { mutableIntStateOf(0) }
+        val selectPage: (Int) -> Unit = { next ->
+            page = next
+            scope.launch { scroll.scrollTo(pagerTop.coerceIn(0,scroll.maxValue)) }
+        }
         if (pages.size > 1) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = { page = index - 1 }, enabled = index > 0) { Text(stringResource(R.string.previous_page)) }
-                Text(stringResource(R.string.page_count,index + 1,pages.size),style=MaterialTheme.typography.labelMedium)
-                TextButton(onClick = { page = index + 1 }, enabled = index < pages.lastIndex) { Text(stringResource(R.string.next_page)) }
-            }
+            TranscriptPager(index,pages.size,selectPage,Modifier.onGloballyPositioned {
+                pagerTop = it.positionInParent().y.roundToInt().coerceAtLeast(0)
+            })
         }
         Card(modifier=Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceContainerLow)) {
             SelectionContainer { Text(pages[index],modifier=Modifier.padding(16.dp),style=MaterialTheme.typography.bodyLarge.copy(lineHeight=25.sp)) }
         }
+        if (pages.size > 1) TranscriptPager(index,pages.size,selectPage)
         TextButton(onClick={export(result,showTimed && result.timed != null)},enabled=model.exportStatus != ExportStatus.SAVING) { Text(stringResource(R.string.export)) }
         TextButton(onClick={model.get(true)},enabled=!model.busy) { Text(stringResource(R.string.refresh)) }
     } else if(!model.busy && model.failure == null) {
         HorizontalDivider()
         Text(stringResource(R.string.empty),style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun TranscriptPager(index: Int, count: Int, select: (Int) -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        TextButton(onClick = { select(index - 1) }, enabled = index > 0) { Text(stringResource(R.string.previous_page)) }
+        Text(stringResource(R.string.page_count,index + 1,count),style=MaterialTheme.typography.labelMedium)
+        TextButton(onClick = { select(index + 1) }, enabled = index < count - 1) { Text(stringResource(R.string.next_page)) }
     }
 }
 
@@ -216,10 +235,24 @@ private fun Settings(model: TranscriptModel) {
     Text(stringResource(R.string.tile_help),style=MaterialTheme.typography.bodyMedium)
     if(android.os.Build.VERSION.SDK_INT >= 33) OutlinedButton(onClick={
         val status = context.getSystemService(android.app.StatusBarManager::class.java)
-        status.requestAddTileService(android.content.ComponentName(context,TranscriptTile::class.java),context.getString(R.string.app_name),android.graphics.drawable.Icon.createWithResource(context,R.drawable.ic_tile),context.mainExecutor) { }
+        try {
+            status.requestAddTileService(android.content.ComponentName(context,TranscriptTile::class.java),context.getString(R.string.app_name),android.graphics.drawable.Icon.createWithResource(context,R.drawable.ic_tile),context.mainExecutor) { result ->
+                val message = when (result) {
+                    android.app.StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> R.string.tile_added
+                    android.app.StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> R.string.tile_already_added
+                    else -> R.string.tile_not_added
+                }
+                Toast.makeText(context,message,Toast.LENGTH_SHORT).show()
+            }
+        } catch (_: Exception) {
+            Toast.makeText(context,R.string.tile_not_added,Toast.LENGTH_SHORT).show()
+        }
     }) { Text(stringResource(R.string.add_tile)) }
     val widgets = android.appwidget.AppWidgetManager.getInstance(context)
-    if(widgets.isRequestPinAppWidgetSupported) OutlinedButton(onClick={widgets.requestPinAppWidget(android.content.ComponentName(context,TranscriptWidget::class.java),null,null)}) { Text(stringResource(R.string.add_widget)) }
+    if(widgets.isRequestPinAppWidgetSupported) OutlinedButton(onClick={
+        val requested = runCatching { widgets.requestPinAppWidget(android.content.ComponentName(context,TranscriptWidget::class.java),null,null) }.getOrDefault(false)
+        if (!requested) Toast.makeText(context,R.string.widget_not_added,Toast.LENGTH_SHORT).show()
+    }) { Text(stringResource(R.string.add_widget)) }
     Text(stringResource(R.string.privacy),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
