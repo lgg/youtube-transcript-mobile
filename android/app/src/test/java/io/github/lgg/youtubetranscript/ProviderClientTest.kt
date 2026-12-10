@@ -128,6 +128,31 @@ class ProviderClientTest {
         assertEquals(1L,retryDelaySeconds("bad",null,0))
     }
 
+    @Test fun tenActualProvidersFallbackSequentiallyToLast() {
+        MockWebServer().use { server ->
+            server.start()
+            repeat(9) { server.enqueue(MockResponse().setResponseCode(503)) }
+            server.enqueue(MockResponse().setBody("# Demo\n# URL: "+Video.url(id)+"\n[00:01] Complete"))
+            val order=mutableListOf<String>()
+            val http=OkHttpClient.Builder().addInterceptor { chain ->
+                order.add(chain.request().url.host)
+                chain.proceed(chain.request().newBuilder().url(server.url("/fixture")).build())
+            }.build()
+            val client=ProviderClient(http)
+            val providers=listOf(Provider.NOTE,Provider.CO,Provider.YOUTU,Provider.SCRIBECUE,Provider.CHATZAM,
+                Provider.TUBESCRIBE,Provider.YTTOOLS,Provider.TRANSCRIPTWEB,Provider.COPYARCHIVE,Provider.CLEAN)
+            val failures=mutableListOf<Provider>()
+            val result=runBlocking {
+                firstSuccessful(providers,onFailure={source,_->failures.add(source)}) { source -> client.get(source,id,"",5) }
+            }
+            assertEquals(Provider.CLEAN,result?.provider)
+            assertEquals("Complete",result?.plain)
+            assertEquals(providers.take(9),failures)
+            assertEquals(providers.map { client.request(it,id,"").url.host },order)
+            assertEquals(10,server.requestCount)
+        }
+    }
+
     @Test fun oversizedBodyRejected() {
         serve(MockResponse().setBody("x".repeat(8 * 1024 * 1024 + 1))) { client, _ ->
             val error = runCatching { client.get(Provider.TUBE,id,"") }.exceptionOrNull() as TranscriptException

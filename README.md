@@ -24,6 +24,16 @@ History is saved locally and can be searched by title, video ID, provider or tra
 | YouTube2Text | Experimental, no key; last live probe HTTP 503 |
 | YouTubeToTranscription | Experimental, no key; short browser smoke passed |
 | TranscribeYouTube | Experimental, no key; short browser smoke passed |
+| CleanTranscript | Documented TXT |
+| TranscriptNote | Experimental JSON |
+| YouTubeTranscript.co | Experimental JSON |
+| YouTuTranscript | Experimental HTML |
+| ScribeCue | Experimental, short probe |
+| Chatzam | Experimental, EN request |
+| TubeScribeAI | Experimental, short probe |
+| YTTools.pro | Experimental, short probe |
+| TranscriptYouTube | Experimental HTML |
+| CopyYouTubeTranscript | Archive only, SRT |
 | YouTube Transcript AI | Personal API key |
 | YTTranscript.ai | Personal API key and API-enabled plan |
 

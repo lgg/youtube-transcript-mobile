@@ -1,0 +1,27 @@
+# Android 1.4.0 admission pass — 2026-12-10
+
+All 15 positive-evidence candidates from [the research queue](hosted-provider-final-eight-2026-12-10.md) were reconsidered. Ten real adapters implemented, five held. Browser evidence is not Android acceptance; experimental contracts may change. The nine observed public contracts are opt-in for individual user-initiated retrieval; no claim of official developer API or operator endorsement. Honor limits and content authorization; no bulk jobs, credentials, challenge bypass or service impersonation.
+
+| Candidate | Disposition | Evidence |
+|---|---|---|
+| CleanTranscript | Implemented | [Official direct text endpoint](https://cleantranscript.com/mcp); checked actual # URL header and bracketed timestamps; long RU 3130 cues. |
+| TranscriptNote | Implemented experimental | Direct JSON EN and long RU; grouped cues, lang=auto not treated as actual language. |
+| YouTubeTranscript.co | Implemented experimental | Public UI POST, no-cookie short and long successes; string millisecond timings supported. [Terms](https://youtubetranscript.co/terms/) limit lawful personal/research use. |
+| YouTuTranscript | Implemented experimental | Raw public HTML with ordered lists, timestamp anchors link to exact video. Long 3130 rows. [Draft terms](https://yoututranscript.com/terms) prohibit volume scraping/limit bypass. |
+| ScribeCue | Implemented experimental | Public short JSON, long timed out; [terms](https://scribecue.com/terms/) permit limiting automated use; no retries or default activation. |
+| Chatzam | Implemented experimental | Short JSON 200, text matches cue concatenation; long timeout. [Public tool](https://chatzam.com/transcription-youtube) advertises free/no account, personal use. Observed lang=en only; no returned video ID. |
+| EnBref | Held | [Terms](https://www.enbref.fun/terms) explicitly require Google OAuth and restrict abusive automated requests; prior cached response is not a supported anonymous client contract. |
+| TubeScribeAI | Implemented experimental | Short one grouped cue, long empty; reject empty, public archive/upstream overlap. [Terms](https://tubescribeai.com/en/terms) forbid mass scraping. |
+| YTTools.pro | Implemented experimental | Short JSON matched fullText exactly after whitespace normalization; long 404. [Terms](https://yttools.pro/terms) forbid harmful scraping and abuse. |
+| Tube Snip | Held | Repeat short probe 200: 217 text chars vs 149 cue chars, normalized text does not match cues; long 109780 chars vs six cues. No verified consistent transcript contract. |
+| TranscriptYouTube | Implemented experimental | Short raw HTML six rows, long shell zero rows; fail empty. [Public tool](https://transcriptyoutube.com/) documents fair-use limits. |
+| YouTubeTranscriptFree | Held | Alternate video UI 286 rows, but exact standalone request and response contract not established. |
+| CopyYouTubeTranscript | Implemented archive only | Observed public SRT export for existing archive: 397 cues, no login. Fresh generation failed; no attempt to call private generation route. [Terms](https://copyyoutubetranscript.com/terms/) restrict overwhelming servers. |
+| TranscriptInk | Held | Long request sign-in challenge; no bypass. |
+| SaveSubs | Held | SRT export works after browser preparation; no verified complete cookie-free native preparation flow. |
+
+Current candidate release count 18 hosted providers (16 keyless, 2 personal-key); default chain unchanged. Device validation remains #16 and follow-up for this release. No claim that all 18 work on every video. 
+
+## Final verification repair
+
+First Verify compiled debug and release APKs and passed lint; 64 of 65 unit tests passed. The inconsistent-text fixture mutated both cue text and aggregate text, so it accidentally remained internally consistent. Changed it to mutate only the aggregate, with an explicit fixture sanity assertion. Follow-up review also tightened nested partial flags, rejects non-caption markup between list rows, preserves coroutine cancellation, and removes the redundant Kotlin Elvis warning. A new Verify on the corrected commit is required before merge. No tests were removed or disabled.

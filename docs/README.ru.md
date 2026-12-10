@@ -18,6 +18,16 @@
 | YouTube2Text | Экспериментальный, без ключа; последняя проверка — 503 |
 | YouTubeToTranscription | Экспериментальный, без ключа; HTTP-проверка успешна |
 | TranscribeYouTube | Экспериментальный, без ключа; HTTP-проверка успешна |
+| CleanTranscript | Официальный TXT |
+| TranscriptNote | Экспериментальный JSON |
+| YouTubeTranscript.co | Экспериментальный JSON |
+| YouTuTranscript | Экспериментальный HTML |
+| ScribeCue | Экспериментальный, короткое видео |
+| Chatzam | Экспериментальный, запрос EN |
+| TubeScribeAI | Экспериментальный, короткое видео |
+| YTTools.pro | Экспериментальный, короткое видео |
+| TranscriptYouTube | Экспериментальный HTML |
+| CopyYouTubeTranscript | Только архив, SRT |
 | YouTube Transcript AI | Личный API-ключ |
 | YTTranscript.ai | Личный API-ключ и тариф с доступом к API |
 

@@ -29,7 +29,7 @@ internal fun retryDelaySeconds(retryAfter: String?, reset: String?, nowMillis: L
 class ProviderClient(http: OkHttpClient = OkHttpClient.Builder().callTimeout(90,TimeUnit.SECONDS).build()) {
     // OkHttp otherwise follows HTTP 503 with Retry-After: 0 even when
     // retryOnConnectionFailure is false. Expose one result to the chain instead.
-    private val http=http.newBuilder().followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
+    private val http=http.newBuilder().cookieJar(CookieJar.NO_COOKIES).followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
         .addNetworkInterceptor { chain ->
             val response=chain.proceed(chain.request())
             if(response.code==421 || (response.code==503 && response.header("Retry-After")?.trim()?.toLongOrNull()==0L)) {
@@ -65,6 +65,16 @@ class ProviderClient(http: OkHttpClient = OkHttpClient.Builder().callTimeout(90,
             Provider.TRANSCRIPTION -> builder.url(HttpUrl.Builder().scheme("https").host("youtubetotranscription.com").addPathSegments("api/transcript").addQueryParameter("v",id).build()).header("Accept","application/json")
             Provider.TRANSCRIBE -> builder.url("https://transcribeyoutube.com/api/transcript").header("Accept","application/json").post(JSONObject().put("url",Video.url(id)).put("lang","auto").toString().toRequestBody(json))
             Provider.DIGUARDIA -> builder.url("https://youtube2text.diguardia.org/api/transcript").header("Accept","application/json").post(JSONObject().put("url",Video.url(id)).put("lang","en").toString().toRequestBody(json))
+            Provider.CLEAN -> builder.url("https://cleantranscript.com/transcript/$id.txt").header("Accept","text/plain")
+            Provider.NOTE -> builder.url(HttpUrl.Builder().scheme("https").host("transcriptnote.com").addPathSegments("api/transcript").addQueryParameter("url",Video.url(id)).addQueryParameter("lang","").build()).header("Accept","application/json")
+            Provider.CO -> builder.url("https://yt-transcript-worker.info-3dproductlab.workers.dev/api/transcript").header("Accept","application/json").post(JSONObject().put("url",Video.url(id)).toString().toRequestBody(json))
+            Provider.YOUTU -> builder.url("https://yoututranscript.com/transcript/$id").header("Accept","text/html")
+            Provider.SCRIBECUE -> builder.url(HttpUrl.Builder().scheme("https").host("scribecue.com").addPathSegments("api/transcript/").addQueryParameter("v",id).build()).header("Accept","application/json")
+            Provider.CHATZAM -> builder.url("https://chatzam.com/api/transcript").header("Accept","application/json").post(JSONObject().put("url",Video.url(id)).put("lang","en").toString().toRequestBody(json))
+            Provider.TUBESCRIBE -> builder.url(HttpUrl.Builder().scheme("https").host("tubescribeai.com").addPathSegments("api/transcript").addQueryParameter("v",id).build()).header("Accept","application/json")
+            Provider.YTTOOLS -> builder.url(HttpUrl.Builder().scheme("https").host("yttools.pro").addPathSegments("api/youtube/transcript").addQueryParameter("v",id).build()).header("Accept","application/json")
+            Provider.TRANSCRIPTWEB -> builder.url(HttpUrl.Builder().scheme("https").host("transcriptyoutube.com").addPathSegment("watch").addQueryParameter("v",id).build()).header("Accept","text/html")
+            Provider.COPYARCHIVE -> builder.url("https://copyyoutubetranscript.com/transcript/$id/download/srt/").header("Accept","text/plain, application/x-subrip")
             Provider.YT -> builder.url("https://yttranscript.ai/api/v1/transcripts").header("Authorization","Bearer $key").post(JSONObject().put("ids",JSONArray().put(id)).toString().toRequestBody(json))
         }
         return builder.build()
