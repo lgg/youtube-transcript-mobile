@@ -18,3 +18,7 @@ Timestamped text is omitted if it would exceed the per-transcript limit while th
 ## Provider expansion research
 
 See [hosted provider research and next-release plan](research/hosted-transcript-providers.md), including the original A-tier integration queue and design brief. The implemented providers and strategy are described above; the [validation matrix](research/hosted-provider-validation.md) tracks remaining leads. Tracking: [#13](https://github.com/lgg/youtube-transcript-mobile/issues/13), [#14](https://github.com/lgg/youtube-transcript-mobile/issues/14).
+
+## 1.4.0 additional hosted adapters
+
+See [admission decisions](research/hosted-provider-1.4.0-admission.md). All ten are opt-in, not added to existing or default chains. CleanTranscript is the documented direct TXT endpoint; nine others use publicly observed single-user contracts, not guaranteed developer APIs. Respect service limits and only request content you have permission to use. No browser engine, scripts, cookie reuse, login or challenge bypass. Archive-only CopyYouTubeTranscript uses its published SRT export, not fresh transcription. Chatzam sends the observed lang=en request. HTML parsers accept only actual timestamped caption rows with matching video links; no hydration data. Five candidates remain held for concrete contract, completeness or access barriers.

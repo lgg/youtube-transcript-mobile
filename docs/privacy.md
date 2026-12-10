@@ -14,3 +14,5 @@ Custom icon images are read only after the user selects one, reduced to a 192-pi
 If a provider does not return a usable video title, the app requests public metadata from YouTube oEmbed for that video ID only, without sending provider credentials. This lookup runs separately from transcript retrieval; failure does not block the transcript. Existing records are enriched when opened.
 
 Unreadable local history is not overwritten by ordinary operations; retry reading or explicitly confirm clearing it. Existing known video titles are reused across providers for the same video ID before contacting YouTube.
+
+Additional providers receive only the public video ID or canonical URL. Some use a shared public cache or archive (notably TubeScribeAI and CopyYouTubeTranscript); do not submit private or sensitive content. No browser session, cookie, or personal key is sent to these new providers. Use only material you are authorized to retrieve.

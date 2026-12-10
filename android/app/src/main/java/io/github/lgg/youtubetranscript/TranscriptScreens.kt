@@ -644,6 +644,14 @@ private fun ProviderSettings(model: TranscriptModel,open: (Provider) -> Unit) {
     }
 }
 
+private fun providerExtraInfo(provider: Provider): Int? = when(provider) {
+    Provider.CLEAN -> R.string.clean_limit
+    Provider.NOTE, Provider.CO, Provider.YOUTU -> R.string.observed_contract
+    Provider.SCRIBECUE, Provider.CHATZAM, Provider.TUBESCRIBE, Provider.YTTOOLS, Provider.TRANSCRIPTWEB -> R.string.short_probe_only
+    Provider.COPYARCHIVE -> R.string.archive_only
+    else -> null
+}
+
 @Composable
 private fun ProviderDetail(model: TranscriptModel,provider: Provider) {
     if(provider.requiresKey) {
@@ -655,6 +663,7 @@ private fun ProviderDetail(model: TranscriptModel,provider: Provider) {
         if(provider==Provider.TRANSCRIBE) SupportingText(stringResource(R.string.transcribe_limit))
         if(provider==Provider.FREE) SupportingText(stringResource(R.string.free_limit))
         if(provider==Provider.DIGUARDIA) SupportingText(stringResource(R.string.diguardia_privacy))
+        providerExtraInfo(provider)?.let { SupportingText(stringResource(it)) }
         ProviderWebsite(provider)
     }
 }

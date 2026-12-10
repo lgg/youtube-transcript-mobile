@@ -13,7 +13,17 @@ enum class Provider(val label: String, val requiresKey: Boolean, val website: St
     DATATOLL("DataToll", false, "https://datatoll.app/youtube-transcript", true),
     DIGUARDIA("YouTube2Text", false, "https://youtube2text.diguardia.org/api", true),
     TRANSCRIPTION("YouTubeToTranscription", false, "https://youtubetotranscription.com"),
-    TRANSCRIBE("TranscribeYouTube", false, "https://transcribeyoutube.com/api-docs")
+    TRANSCRIBE("TranscribeYouTube", false, "https://transcribeyoutube.com/api-docs"),
+    CLEAN("CleanTranscript", false, "https://cleantranscript.com/mcp"),
+    NOTE("TranscriptNote", false, "https://transcriptnote.com"),
+    CO("YouTubeTranscript.co", false, "https://youtubetranscript.co"),
+    YOUTU("YouTuTranscript", false, "https://yoututranscript.com"),
+    SCRIBECUE("ScribeCue", false, "https://scribecue.com"),
+    CHATZAM("Chatzam", false, "https://chatzam.com/transcription-youtube"),
+    TUBESCRIBE("TubeScribeAI", false, "https://tubescribeai.com"),
+    YTTOOLS("YTTools.pro", false, "https://yttools.pro/transcript-extractor"),
+    TRANSCRIPTWEB("TranscriptYouTube", false, "https://transcriptyoutube.com"),
+    COPYARCHIVE("CopyYouTubeTranscript", false, "https://copyyoutubetranscript.com")
 }
 data class Transcript(val id: String, val provider: Provider, val title: String, val plain: String, val timed: String?, val created: Long = System.currentTimeMillis(), val language: String? = null)
 enum class Failure { INVALID, KEY, KEY_STORAGE, NETWORK, RESPONSE, AUTH, QUOTA, PAYMENT, MISSING, UNAVAILABLE, TIMEOUT, EXHAUSTED }
@@ -143,6 +153,9 @@ object Formats {
         if (Video.parse(id) != id) throw TranscriptException(Failure.INVALID)
         try {
             return when(provider) {
+                Provider.CLEAN, Provider.NOTE, Provider.CO, Provider.YOUTU, Provider.SCRIBECUE,
+                Provider.CHATZAM, Provider.TUBESCRIBE, Provider.YTTOOLS, Provider.TRANSCRIPTWEB, Provider.COPYARCHIVE ->
+                    AdditionalFormats.parse(provider,id,body,checkCancelled)
                 Provider.AI -> {
                     val lines = body.trimStart('\uFEFF').lines()
                     if (!lines.first().startsWith("# Transcript:") || lines.take(12).none { it == "Source video: "+Video.url(id) }) bad()

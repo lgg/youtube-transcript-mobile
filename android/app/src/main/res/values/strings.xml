@@ -170,4 +170,8 @@
     <string name="transcribe_limit">Free public API: 5 requests/min, 30/hour, 100/day per IP.</string>
     <string name="free_limit">Anonymous API: 20 requests/hour per IP and a shared daily limit.</string>
     <string name="diguardia_privacy">This service also has a public transcript archive. Do not send sensitive or non-public video links.</string>
+    <string name="clean_limit">Official public text endpoint; service quotas apply. Only retrieve content you are authorized to use.</string>
+    <string name="observed_contract">Experimental public web contract; long-video browser probe passed. Native compatibility and availability may vary.</string>
+    <string name="short_probe_only">Experimental: short-video probe passed; long-video availability is unconfirmed or failed.</string>
+    <string name="archive_only">Archive only: works for already archived videos; does not create a new transcript.</string>
 </resources>

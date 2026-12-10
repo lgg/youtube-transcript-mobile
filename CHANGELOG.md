@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.0
+
+- Ten additional opt-in hosted caption adapters (18 total, 16 keyless), including documented CleanTranscript TXT, observed JSON/HTML and archive-only SRT.
+- Strict timing, source identity where available, consistency and empty/partial-response validation; no new dependencies or default-chain changes.
+- Five further candidates remain held for access, completeness or missing native contract. See admission report.
+
 ## 1.3.0
 
 - Optional ordered fallback, up to 10 distinct providers per named saved chain, per-source switches, configurable timeout, cancellation, progress and failure reasons.
