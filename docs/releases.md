@@ -14,4 +14,4 @@ Device acceptance: inspect phones/tablets, both themes, large font, TalkBack, En
 
 Permissions acceptance: open diagnostics, verify launcher support and counts, request pinning and check launcher confirmation; open Xiaomi Other permissions and return, verify refresh. No broad runtime permissions are required. Check title lookup, inline validation, name/icon routes and provider details on device.
 
-For the explicitly requested 1.2.0 release only, the owner-controlled internal release/android-1.2.0 branch can start Verify on ready-for-review and Release on merge. Remove this exception after publication. No dependency or system-tool installation is authorized.
+The 1.2.0 Verify and Release jobs completed on the designated runner. Manual-only CI has been restored.
