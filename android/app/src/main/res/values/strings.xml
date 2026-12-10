@@ -50,11 +50,14 @@
     <string name="tile_help">Add the YouTube Transcript tile in Quick Settings. You can also add its home screen widget or share from YouTube.</string>
     <string name="auto_paste">Suggest link from clipboard</string>
     <string name="provider_hint">Uses existing captions. No automatic fallback.</string>
-    <string name="copy_error">Copy failed. Text may be too long for the system clipboard.</string>
+    <string name="copy_error">Copy failed. Use Save text file for long transcripts.</string>
     <string name="preview_limit">Preview shortened; copy includes the full transcript.</string>
     <string name="add_tile">Add Quick Settings tile</string>
     <string name="add_widget">Add home screen widget</string>
     <string name="input_help">Paste a link or share a video from YouTube.</string>
     <string name="choose_provider">Change</string>
     <string name="saved">Saved</string>
+    <string name="export">Save text file</string>
+    <string name="export_saved">Text file saved</string>
+    <string name="export_error">Could not save the text file.</string>
 </resources>

@@ -50,11 +50,14 @@
     <string name="tile_help">Добавьте плитку YouTube Transcript в шторке. Также можно добавить виджет на рабочий стол или поделиться видео из YouTube.</string>
     <string name="auto_paste">Подставлять ссылку из буфера</string>
     <string name="provider_hint">Использует готовые субтитры. Без автоматической смены сервиса.</string>
-    <string name="copy_error">Не удалось скопировать. Возможно, текст слишком длинный для буфера.</string>
+    <string name="copy_error">Не удалось скопировать. Длинный текст можно сохранить в файл.</string>
     <string name="preview_limit">Предпросмотр сокращён; копируется весь текст.</string>
     <string name="add_tile">Добавить плитку в шторку</string>
     <string name="add_widget">Добавить виджет</string>
     <string name="input_help">Вставьте ссылку или поделитесь видео из YouTube.</string>
     <string name="choose_provider">Сменить</string>
     <string name="saved">Сохранено</string>
+    <string name="export">Сохранить текстовый файл</string>
+    <string name="export_saved">Текстовый файл сохранён</string>
+    <string name="export_error">Не удалось сохранить текстовый файл.</string>
 </resources>

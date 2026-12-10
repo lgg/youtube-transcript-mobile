@@ -44,7 +44,7 @@ private fun Failure.resource() = when(this) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Unit) {
+fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Unit,export: (String, String) -> Unit) {
     val useDark = when(model.theme) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
     val activity = LocalContext.current as? Activity
     SideEffect {
@@ -74,7 +74,7 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Uni
                     when(screen) {
                         "settings" -> Settings(model)
                         "history" -> History(model) { model.open(it); screen="main" }
-                        else -> MainScreen(model,paste,copy) { screen="settings" }
+                        else -> MainScreen(model,paste,copy,export) { screen="settings" }
                     }
                 }
             }
@@ -84,7 +84,7 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Uni
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MainScreen(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Unit,settings: () -> Unit) {
+private fun MainScreen(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Unit,export: (String,String) -> Unit,settings: () -> Unit) {
     val focus = LocalFocusManager.current
     Text(stringResource(R.string.subtitle),style=MaterialTheme.typography.headlineMedium.copy(fontWeight=FontWeight.SemiBold, letterSpacing=(-0.6).sp))
     Text(stringResource(R.string.input_help),style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -103,7 +103,7 @@ private fun MainScreen(model: TranscriptModel,paste: () -> Unit,copy: (String) -
         LinearProgressIndicator(Modifier.fillMaxWidth())
         OutlinedButton(onClick=model::cancel,modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.cancel)) }
         Text(stringResource(R.string.loading))
-    } else {
+    } else if (model.result == null) {
         Button(onClick={focus.clearFocus(); model.get()},modifier=Modifier.fillMaxWidth().heightIn(min=52.dp),enabled=model.ready && Video.parse(model.input)!=null) { Text(stringResource(R.string.get)) }
     }
     model.failure?.let { failure ->
@@ -133,7 +133,9 @@ private fun MainScreen(model: TranscriptModel,paste: () -> Unit,copy: (String) -
             SelectionContainer { Text(preview.take(40000),modifier=Modifier.padding(16.dp),style=MaterialTheme.typography.bodyLarge.copy(lineHeight=25.sp)) }
             if(preview.length > 40000) Text(stringResource(R.string.preview_limit),modifier=Modifier.padding(16.dp),style=MaterialTheme.typography.bodySmall)
         }
-        TextButton(onClick={model.get(true)}) { Text(stringResource(R.string.refresh)) }
+        val exportText = if (showTimed) result.timed ?: result.plain else result.plain
+        TextButton(onClick={export("YouTube-${result.id}${if (showTimed) "-timed" else ""}.txt", exportText)}) { Text(stringResource(R.string.export)) }
+        TextButton(onClick={model.get(true)},enabled=!model.busy) { Text(stringResource(R.string.refresh)) }
     } else if(!model.busy && model.failure == null) {
         HorizontalDivider()
         Text(stringResource(R.string.empty),style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)

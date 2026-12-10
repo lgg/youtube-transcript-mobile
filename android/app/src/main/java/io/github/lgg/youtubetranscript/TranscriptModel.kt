@@ -20,6 +20,7 @@ class TranscriptModel(app: Application): AndroidViewModel(app) {
     var failure by mutableStateOf<Failure?>(null); private set
     var historyError by mutableStateOf(false); private set
     var busy by mutableStateOf(false); private set
+    internal var pendingExport: String? = null
     private var job: Job? = null
     private val writes = Mutex()
     var ready by mutableStateOf(false); private set
@@ -59,7 +60,8 @@ class TranscriptModel(app: Application): AndroidViewModel(app) {
         val selected = provider
         failure = null
         if(!refresh) history.firstOrNull { it.id == id && it.provider == selected }?.let { result = it; return }
-        busy = true; result = null
+        busy = true
+        if (!refresh) result = null
         job = viewModelScope.launch {
             try {
                 val key = withContext(Dispatchers.IO) { storage.key(selected) }

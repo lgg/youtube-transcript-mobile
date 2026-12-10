@@ -10,7 +10,7 @@ Get a YouTube video's captions on Android and copy them as text, with or without
 
 1. Share a video from YouTube, or open the app using its Quick Settings tile, home screen widget or launcher icon.
 2. Paste or confirm the video link, then choose a provider.
-3. Get the transcript, read it in the app and copy the full text.
+3. Get the transcript, read it in the app, then copy the text or save it as a TXT file.
 
 History is saved locally. The app supports Android 10+, English and Russian, and light, dark or system appearance.
 
@@ -26,7 +26,7 @@ The app uses existing captions through the selected service. There is no project
 
 ## Installation
 
-The first stable signed APK is pending release. Once published, download it from [Releases](https://github.com/lgg/youtube-transcript-mobile/releases) or add this repository to Obtainium. Application ID: `io.github.lgg.youtubetranscript`.
+Signed stable APKs are published in [Releases](https://github.com/lgg/youtube-transcript-mobile/releases); add this repository to Obtainium to install and update. If no release is listed yet, build from source below. Application ID: `io.github.lgg.youtubetranscript`.
 
 ## Development
 
