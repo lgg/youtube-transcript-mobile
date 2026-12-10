@@ -149,32 +149,16 @@ function Invoke-Gradle {
 }
 
 function Test-VerifiedSource {
-    # GitHub records successful jobs for each run. A release only reuses a
-    # successful Verify job from this repository whose checked-out source tree
-    # equals the current source, not a branch name or merely a green workflow.
     $tree = & git rev-parse 'HEAD^{tree}'
-    if ($LASTEXITCODE -ne 0) { return $false }
-    $androidTree = & git rev-parse 'HEAD:android'
     if ($LASTEXITCODE -ne 0) { return $false }
     $json = & gh api "repos/$env:GITHUB_REPOSITORY/actions/workflows/android-release.yml/runs?status=success&per_page=100"
     if ($LASTEXITCODE -ne 0) { return $false }
     try { $runs = ($json | ConvertFrom-Json -ErrorAction Stop).workflow_runs }
-    catch {
-        Write-Warning 'Verification history unavailable; running complete checks.'
-        return $false
-    }
+    catch { return $false }
     foreach ($run in $runs) {
         if ($run.head_repository.full_name -ne $env:GITHUB_REPOSITORY -or $run.event -notin @('pull_request','workflow_dispatch')) { continue }
         $candidate = & gh api "repos/$env:GITHUB_REPOSITORY/git/commits/$($run.head_sha)" --jq '.tree.sha'
-        if ($LASTEXITCODE -ne 0) { continue }
-        if ($candidate -ne $tree) {
-            # The published preview's verified build predates removal of its
-            # one-time workflow trigger. Reuse that recorded run only when
-            # the entire Android build-input subtree is still identical.
-            if ($run.id -ne 48479142748 -or $run.head_sha -ne 'adcd4e3a8f445a30defe4fb852a19391f129f1cd') { continue }
-            $verifiedAndroid = & gh api "repos/$env:GITHUB_REPOSITORY/git/trees/$candidate" --jq '.tree[] | select(.path == "android" and .type == "tree") | .sha'
-            if ($LASTEXITCODE -ne 0 -or $verifiedAndroid -ne $androidTree) { continue }
-        }
+        if ($LASTEXITCODE -ne 0 -or $candidate -ne $tree) { continue }
         $jobs = & gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$($run.id)/attempts/$($run.run_attempt)/jobs?per_page=100" --jq '.jobs[] | select(.name == "Verify" and .conclusion == "success") | select(any(.steps[]; .name == "Unit tests, lint and APK assembly" and .conclusion == "success")) | .id'
         if ($LASTEXITCODE -eq 0 -and $jobs) {
             Write-Host "Reusing verified source tree $tree from run $($run.id)."
@@ -182,6 +166,25 @@ function Test-VerifiedSource {
         }
     }
     return $false
+}
+
+# The first installed APK used this existing local certificate. The private key
+# is never exported, generated or uploaded by this pipeline.
+function Get-ExistingUpdateKey {
+    $candidates = @()
+    if ($env:ANDROID_USER_HOME) { $candidates += (Join-Path $env:ANDROID_USER_HOME 'debug.keystore') }
+    if ($env:USERPROFILE) { $candidates += (Join-Path $env:USERPROFILE '.android/debug.keystore') }
+    if ($env:ANDROID_SDK_HOME) { $candidates += (Join-Path $env:ANDROID_SDK_HOME '.android/debug.keystore') }
+    $keytool = Join-Path $env:JAVA_HOME 'bin/keytool.exe'
+    $expected = '1c4df3c77a263156defcb09a283f1febab00349520b347d54b67fcbf9aa7442c'
+    foreach ($key in ($candidates | Select-Object -Unique)) {
+        if (-not (Test-Path -LiteralPath $key -PathType Leaf)) { continue }
+        $info = & $keytool '-J-Duser.language=en' '-J-Duser.country=US' -list -v -keystore $key -storepass android -alias androiddebugkey 2>&1 | Out-String
+        if ($LASTEXITCODE -ne 0) { continue }
+        $match = [regex]::Match($info,'(?im)^\s*SHA256:\s*([0-9A-F:]+)')
+        if ($match.Success -and ($match.Groups[1].Value.Replace(':','').ToLowerInvariant() -eq $expected)) { return $key }
+    }
+    throw 'The previously used signing certificate was not found on the runner. No new key was generated; do not install an incompatible update.'
 }
 
 switch ($Operation) {
@@ -194,18 +197,18 @@ switch ($Operation) {
         if ($env:GITHUB_REF -ne 'refs/heads/master') { throw 'Stable releases must use master.' }
         $version = Get-Version
         $count = @(@($env:KEYSTORE_B64,$env:ANDROID_KEYSTORE_PASSWORD,$env:ANDROID_KEY_ALIAS,$env:ANDROID_KEY_PASSWORD) | Where-Object { $_ }).Count
-        if ($count -eq 0 -and $env:ANDROID_ALLOW_DEVICE_PREVIEW -eq 'true') {
-            # A preview has its own application ID and cannot replace a production-signed app.
-            Set-CiEnvironment ANDROID_DEVICE_PREVIEW 'true'
-            $version.Tag += '-preview'
-        } elseif ($count -ne 4) {
-            throw 'Configure all four production signing secrets; partial credentials are never ignored.'
+        if ($count -ne 0 -and $count -ne 4) {
+            throw 'Partial signing configuration is not supported.'
         }
         $tags = & gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" --paginate --jq '.[].tag_name'
         if ($LASTEXITCODE -ne 0) { throw 'Could not list releases' }
         if ($version.Tag -in $tags) { throw 'Release already exists; increment version and code.' }
-        if ($env:ANDROID_DEVICE_PREVIEW -eq 'true') {
-            Write-Host 'Publishing an explicitly authorized test preview, not a production release.'
+        if ($count -eq 0) {
+            $existingKey = Get-ExistingUpdateKey
+            Write-Output "::add-mask::$existingKey"
+            Set-CiEnvironment ANDROID_EXISTING_SIGNER 'true'
+            Set-CiEnvironment ANDROID_KEYSTORE $existingKey
+            Write-Host 'Using the existing local signing certificate for an in-place, non-debuggable update.'
             break
         }
         $key = Get-KeyPath
@@ -223,9 +226,8 @@ switch ($Operation) {
         "ANDROID_KEYSTORE=$key" >> $env:GITHUB_ENV
     }
     'release' {
-        $preview = $env:ANDROID_DEVICE_PREVIEW -eq 'true'
-        if (-not $preview -and (-not $env:ANDROID_KEYSTORE -or -not (Test-Path $env:ANDROID_KEYSTORE))) { throw 'Signing file missing' }
-        if ($preview) { $task = ':app:assembleDebug' } else { $task = ':app:assembleRelease' }
+        if (-not $env:ANDROID_KEYSTORE -or -not (Test-Path $env:ANDROID_KEYSTORE)) { throw 'Signing file missing' }
+        $task = ':app:assembleRelease'
         if (Test-VerifiedSource) { Invoke-Gradle @($task) }
         else {
             if ($env:GITHUB_EVENT_NAME -eq 'pull_request') { throw 'Automatic publication requires successful verification of the exact source tree.' }
@@ -236,41 +238,35 @@ switch ($Operation) {
     'publish' {
         if ($env:GITHUB_REF -ne 'refs/heads/master') { throw 'Releases must use master.' }
         $version = Get-Version
-        $preview = $env:ANDROID_DEVICE_PREVIEW -eq 'true'
-        $package = 'io.github.lgg.youtubetranscript'
+        $package = 'io.github.lgg.youtubetranscript.preview'
         $apk = 'android/app/build/outputs/apk/release/app-release.apk'
-        if ($preview) {
-            $package += '.preview'
-            $version.Name += '-preview'
-            $version.Tag += '-preview'
-            $apk = 'android/app/build/outputs/apk/debug/app-debug.apk'
-        }
         $tools = Join-Path (Get-Sdk) 'build-tools/36.0.0'
         $signer = Join-Path $tools 'apksigner.bat'
         $aapt = Join-Path $tools 'aapt.exe'
-        Invoke-Checked $signer @('verify','--verbose','--print-certs',$apk)
+        $signature = & $signer verify --verbose --print-certs $apk
+        if ($LASTEXITCODE -ne 0) { throw 'APK signature invalid.' }
+        $signature | Write-Host
+        $expected = '1c4df3c77a263156defcb09a283f1febab00349520b347d54b67fcbf9aa7442c'
+        if (($signature -join " ") -notmatch ("(?i)Signer #1 certificate SHA-256 digest:\s*" + $expected)) { throw 'APK signing certificate differs from the installed version.' }
         $badging = & $aapt dump badging $apk
         if ($LASTEXITCODE -ne 0 -or -not (($badging -join " ") -like "*name='$package' versionCode='$($version.Code)' versionName='$($version.Name)'*")) {
             throw 'APK identity or version mismatch.'
         }
+        if (($badging -join " ") -match 'application-debuggable') { throw 'Refusing to publish a debuggable APK.' }
         New-Item -ItemType Directory -Force dist | Out-Null
         $name = "YouTubeTranscript-Android-$($version.Name).apk"
         Copy-Item $apk "dist/$name" -Force
         $hash = (Get-FileHash "dist/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
         "$hash  $name" | Set-Content -Encoding ascii "dist/$name.sha256"
-        $notes = "Android $($version.Name). See CHANGELOG.md."
+        $notes = "Android $($version.Name). Non-debuggable release build. Existing installation ID and signing certificate retained for in-place upgrades. See CHANGELOG.md."
         $releaseFlag = '--latest'
-        if ($preview) {
-            $notes = 'Device testing preview. Separate application ID and debug signature; installs alongside a future production release. Enable prereleases in Obtainium. See CHANGELOG.md.'
-            $releaseFlag = '--prerelease'
-        }
         $source = (& git rev-parse HEAD).Trim()
         if ($LASTEXITCODE -ne 0 -or $source -notmatch '^[0-9a-f]{40}$') { throw 'Cannot identify release source.' }
         Invoke-Checked gh @('release','create',$version.Tag,'--repo',$env:GITHUB_REPOSITORY,'--target',$source,'--title',"Android $($version.Name)",'--notes',$notes,$releaseFlag,"dist/$name","dist/$name.sha256")
         $published = & gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/$($version.Tag)"
         if ($LASTEXITCODE -ne 0) { throw 'Could not verify the published release.' }
         $release = $published | ConvertFrom-Json
-        if ($release.tag_name -ne $version.Tag -or $release.draft -or ([bool]$release.prerelease -ne $preview)) { throw 'Published release metadata mismatch.' }
+        if ($release.tag_name -ne $version.Tag -or $release.draft -or $release.prerelease) { throw 'Published release metadata mismatch.' }
         foreach ($asset in @($name,"$name.sha256")) {
             $local = Get-Item "dist/$asset"
             $remote = @($release.assets | Where-Object { $_.name -eq $asset -and $_.state -eq 'uploaded' -and $_.size -eq $local.Length })

@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">YouTube Transcript</string>
+    <string name="app_name">YouTube Transcript Mobile</string>
     <string name="widget_label">Transcript</string>
     <string name="widget_description">Open the transcript tool</string>
     <string name="subtitle">Video to text</string>
@@ -94,4 +94,25 @@
     <string name="done_editing">Done</string>
     <string name="change_source">Change video or provider</string>
     <string name="history_actions">Transcript actions</string>
+    <string name="appearance">Appearance &amp; language</string>
+    <string name="appearance_hint">Theme, display name, icon and language</string>
+    <string name="quick_hint">Clipboard, Quick Settings and home screen</string>
+    <string name="providers">Providers</string>
+    <string name="providers_hint">API keys and service details</string>
+    <string name="about">About</string>
+    <string name="about_hint">Version and privacy</string>
+    <string name="display_title">Display name</string>
+    <string name="custom_title">Custom name</string>
+    <string name="title_hint">Up to 48 characters. Used in the app, tile and widget.</string>
+    <string name="app_icon">App icon</string>
+    <string name="icon_dark">Dark</string>
+    <string name="icon_light">Light</string>
+    <string name="icon_outline">Outline</string>
+    <string name="icon_custom">Custom</string>
+    <string name="import_icon">Choose image</string>
+    <string name="icon_hint">Built-in icons change the launcher icon. Custom images appear in the widget and personal shortcut. The launcher may take a moment to refresh.</string>
+    <string name="pin_shortcut">Add personal shortcut</string>
+    <string name="shortcut_requested">Shortcut requested or updated</string>
+    <string name="shortcut_error">This launcher could not pin the shortcut</string>
+    <string name="icon_error">Could not apply icon. Choose an image up to 8 MB.</string>
 </resources>

@@ -25,6 +25,13 @@ class Storage(context: Context) {
     var autoPaste: Boolean
         get() = prefs.getBoolean("autoPaste",true)
         set(value) { prefs.edit { putBoolean("autoPaste",value) } }
+    var displayTitle: String
+        get() = cleanTitle(prefs.getString("displayTitle",DEFAULT_TITLE) ?: DEFAULT_TITLE)
+        set(value) { prefs.edit { putString("displayTitle",cleanTitle(value)) } }
+    var brandIcon: BrandIcon
+        get() = runCatching { BrandIcon.valueOf(prefs.getString("brandIcon",BrandIcon.DARK.name)!!) }.getOrDefault(BrandIcon.DARK)
+        set(value) { prefs.edit { putString("brandIcon",value.name) } }
+
     private fun secret(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         return (store.getKey("transcript_api",null) as? SecretKey) ?: KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES,"AndroidKeyStore").run {

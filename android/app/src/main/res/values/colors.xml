@@ -1,1 +1,1 @@
-<resources><color name="launcher_background">#153F70</color></resources>
+<resources><color name="launcher_background">#242424</color><color name="launcher_light_background">#F1F1F1</color><color name="launcher_outline_background">#323232</color><color name="native_accent">#565656</color></resources>

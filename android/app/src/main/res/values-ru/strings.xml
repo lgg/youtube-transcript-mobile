@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">YouTube Transcript</string>
+    <string name="app_name">YouTube Transcript Mobile</string>
     <string name="widget_label">Транскрипт</string>
     <string name="widget_description">Открыть транскрипцию</string>
     <string name="subtitle">Видео в текст</string>
@@ -94,4 +94,25 @@
     <string name="done_editing">Готово</string>
     <string name="change_source">Сменить видео или сервис</string>
     <string name="history_actions">Действия с транскрипцией</string>
+    <string name="appearance">Внешний вид и язык</string>
+    <string name="appearance_hint">Тема, название, иконка и язык</string>
+    <string name="quick_hint">Буфер обмена, плитка и рабочий стол</string>
+    <string name="providers">Провайдеры</string>
+    <string name="providers_hint">API-ключи и настройки сервисов</string>
+    <string name="about">О приложении</string>
+    <string name="about_hint">Версия и конфиденциальность</string>
+    <string name="display_title">Название в интерфейсе</string>
+    <string name="custom_title">Своё название</string>
+    <string name="title_hint">До 48 символов. В приложении, плитке и виджете.</string>
+    <string name="app_icon">Иконка</string>
+    <string name="icon_dark">Тёмная</string>
+    <string name="icon_light">Светлая</string>
+    <string name="icon_outline">Контурная</string>
+    <string name="icon_custom">Своя</string>
+    <string name="import_icon">Выбрать изображение</string>
+    <string name="icon_hint">Встроенные варианты меняют иконку приложения. Своё изображение используется в виджете и личном ярлыке. Лаунчер может обновиться не сразу.</string>
+    <string name="pin_shortcut">Добавить личный ярлык</string>
+    <string name="shortcut_requested">Запрошено добавление или обновление ярлыка</string>
+    <string name="shortcut_error">Лаунчер не смог добавить ярлык</string>
+    <string name="icon_error">Не удалось применить иконку. Выберите изображение до 8 МБ.</string>
 </resources>

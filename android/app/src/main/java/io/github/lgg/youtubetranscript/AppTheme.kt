@@ -5,34 +5,41 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
+private fun gray(value: Int) = Color(0xFF000000.toInt() or (value shl 16) or (value shl 8) or value)
 internal val light = lightColorScheme(
-    primary = Color(0xFF245A9A), onPrimary = Color.White,
-    primaryContainer = Color(0xFFDCE9FC), onPrimaryContainer = Color(0xFF12385F),
-    secondary = Color(0xFF4F627B), onSecondary = Color.White,
-    secondaryContainer = Color(0xFFE2E9F2), onSecondaryContainer = Color(0xFF263B53),
-    background = Color(0xFFF7F9FC), onBackground = Color(0xFF172331),
-    surface = Color(0xFFF7F9FC), onSurface = Color(0xFF172331),
-    surfaceVariant = Color(0xFFE4EAF2), onSurfaceVariant = Color(0xFF47566A),
-    surfaceContainer = Color(0xFFEDF1F6), surfaceContainerLow = Color(0xFFFFFFFF),
-    surfaceContainerHigh = Color(0xFFE4EAF2), surfaceContainerHighest = Color(0xFFDCE4EF),
-    surfaceContainerLowest = Color(0xFFFFFFFF), surfaceBright = Color(0xFFF7F9FC), surfaceDim = Color(0xFFD8E1ED),
-    error = Color(0xFFAB2630), onError = Color.White, errorContainer = Color(0xFFFFE2E0), onErrorContainer = Color(0xFF6D1820),
-    outline = Color(0xFF718096),
-    outlineVariant = Color(0xFFC9D2DF)
+    primary = gray(32), onPrimary = gray(250),
+    primaryContainer = gray(231), onPrimaryContainer = gray(25),
+    secondary = gray(79), onSecondary = gray(255),
+    secondaryContainer = gray(235), onSecondaryContainer = gray(34),
+    tertiary = gray(87), onTertiary = gray(255),
+    tertiaryContainer = gray(237), onTertiaryContainer = gray(30),
+    background = gray(250), onBackground = gray(23),
+    surface = gray(250), onSurface = gray(23),
+    surfaceVariant = gray(238), onSurfaceVariant = gray(83),
+    surfaceContainer = gray(240), surfaceContainerLow = gray(246),
+    surfaceContainerHigh = gray(233), surfaceContainerHighest = gray(225),
+    surfaceContainerLowest = gray(255), surfaceBright = gray(255), surfaceDim = gray(221),
+    inverseSurface = gray(43), inverseOnSurface = gray(245), inversePrimary = gray(224),
+    surfaceTint = gray(32), outline = gray(112), outlineVariant = gray(211),
+    error = Color(0xFFA1262D), onError = Color.White,
+    errorContainer = Color(0xFFFFE6E4), onErrorContainer = Color(0xFF70191F)
 )
 internal val dark = darkColorScheme(
-    primary = Color(0xFFA8CBFF), onPrimary = Color(0xFF10355E),
-    primaryContainer = Color(0xFF213F62), onPrimaryContainer = Color(0xFFDCE9FC),
-    secondary = Color(0xFFB6C7DE), onSecondary = Color(0xFF23374D),
-    secondaryContainer = Color(0xFF304257), onSecondaryContainer = Color(0xFFE0EAF9),
-    background = Color(0xFF111923), onBackground = Color(0xFFE2E9F2),
-    surface = Color(0xFF111923), onSurface = Color(0xFFE2E9F2),
-    surfaceVariant = Color(0xFF293747), onSurfaceVariant = Color(0xFFBAC7D7),
-    surfaceContainer = Color(0xFF1C2835), surfaceContainerLow = Color(0xFF17212D),
-    surfaceContainerHigh = Color(0xFF253342), surfaceContainerHighest = Color(0xFF303F50),
-    surfaceContainerLowest = Color(0xFF0C131C), surfaceBright = Color(0xFF354454), surfaceDim = Color(0xFF111923),
-    error = Color(0xFFFFB4AB), onError = Color(0xFF65161D), errorContainer = Color(0xFF7C252D), onErrorContainer = Color(0xFFFFDDD9),
-    outline = Color(0xFF8A9BB0),
-    outlineVariant = Color(0xFF3C4B5D)
+    primary = gray(220), onPrimary = gray(25),
+    primaryContainer = gray(53), onPrimaryContainer = gray(241),
+    secondary = gray(188), onSecondary = gray(31),
+    secondaryContainer = gray(53), onSecondaryContainer = gray(232),
+    tertiary = gray(179), onTertiary = gray(30),
+    tertiaryContainer = gray(57), onTertiaryContainer = gray(231),
+    background = gray(27), onBackground = gray(236),
+    surface = gray(27), onSurface = gray(236),
+    surfaceVariant = gray(49), onSurfaceVariant = gray(186),
+    surfaceContainer = gray(36), surfaceContainerLow = gray(32),
+    surfaceContainerHigh = gray(45), surfaceContainerHighest = gray(57),
+    surfaceContainerLowest = gray(23), surfaceBright = gray(58), surfaceDim = gray(27),
+    inverseSurface = gray(226), inverseOnSurface = gray(34), inversePrimary = gray(40),
+    surfaceTint = gray(220), outline = gray(141), outlineVariant = gray(65),
+    error = Color(0xFFFFB4AB), onError = Color(0xFF65161D),
+    errorContainer = Color(0xFF69282B), onErrorContainer = Color(0xFFFFDDD9)
 )
 internal val appShapes = Shapes(small = RoundedCornerShape(8.dp), medium = RoundedCornerShape(12.dp), large = RoundedCornerShape(16.dp))

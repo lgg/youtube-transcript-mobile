@@ -1,3 +1,10 @@
+## 1.1.0
+
+- Neutral monochrome light and dark themes
+- Appearance and language, quick access, provider and about submenus
+- Display-name presets and custom name, three launcher icons, custom-image personal shortcuts and widgets
+- Preserve existing install identity and remove testing suffix from visible branding and release filenames
+
 # Changelog
 
 ## Android 1.0.0

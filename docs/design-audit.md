@@ -20,3 +20,9 @@ Native Material 3 utility, not a promotional screen. Retain the quiet blue/neutr
 ## Acceptance
 
 Source-level review: native controls, hierarchy, localization parity and error paths improved. Not a substitute for rendering. Before calling the UI polished on devices, inspect the installed preview at phone/tablet widths and both orientations, with large font scale, TalkBack, light/dark, Russian/English. Exercise cold launch, Share, clipboard, Quick Settings, widget, every provider with appropriate credentials, history/search/delete, refresh/cancel, paging and copy/share/export. No claim of device, contrast-runtime, performance or live-provider acceptance until actual observations exist.
+
+## 1.1.0
+
+Impeccable native audit / polish: remove blue roles from Material, XML theme, widget and icon assets; use charcoal, off-white and neutral gray, reserving red for errors. Replace long settings scroll with an ordered menu: appearance and language, quick access, providers, about. Main-screen provider errors navigate directly to provider settings. Presets and custom display name persist; launcher aliases support three built-in icons, custom image supports widget and pinned shortcut. The Android package and signing certificate are preserved for update continuity. Source review only: device screenshots and launcher-specific behavior still require verification.
+
+The separate settings routes are reviewed for Back, localization, touch targets, bounded content width and scrolling. History rows now keep separators inside a single compact group rather than inheriting the outer section spacing. Custom image decoding is limited to 8 MB input and a 192-pixel private output. No new dependencies introduced.

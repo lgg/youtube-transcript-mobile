@@ -12,7 +12,7 @@ Get a YouTube video's captions on Android and copy them as text, with or without
 2. Paste or confirm the video link, then choose a provider.
 3. Get the transcript, read it in the app (including long transcripts), then copy the text, share it as a TXT attachment, or save it to a file.
 
-History is saved locally and can be searched by title, video ID, provider or transcript text. The app supports Android 10+, English and Russian, and light, dark or system appearance.
+History is saved locally and can be searched by title, video ID, provider or transcript text. The app supports Android 10+, English and Russian, and neutral light, dark or system appearance.
 
 ## Providers
 
@@ -26,7 +26,7 @@ The app uses existing captions through the selected service. There is no project
 
 ## Installation
 
-Signed stable APKs are published in [Releases](https://github.com/lgg/youtube-transcript-mobile/releases); add this repository to Obtainium to install and update. If no release is listed yet, build from source below. Application ID: `io.github.lgg.youtubetranscript`.
+Signed stable APKs are published in [Releases](https://github.com/lgg/youtube-transcript-mobile/releases); add this repository to Obtainium to install and update. Use stable releases. The original installed application ID is preserved; see [signing and update continuity](docs/releases.md).
 
 ## Development
 
@@ -41,4 +41,5 @@ On Windows use `gradlew.bat`. The [release workflow](docs/releases.md) is paused
 
 Desktop companion: [Flow Launcher YouTube Transcript](https://github.com/lgg/Flow.Launcher.Plugin.YouTubeTranscript).
 
-Device test previews use a separate Android package and a prerelease tag; enable prereleases in Obtainium for the preview. Production signing is required for stable APKs.
+
+Appearance settings provide neutral light/dark themes, display names, alternate launcher icons and local custom-image shortcuts. The installed package ID is retained for seamless updates.
