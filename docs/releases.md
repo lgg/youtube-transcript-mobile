@@ -17,3 +17,9 @@ Permissions acceptance: open diagnostics, verify launcher support and counts, re
 The 1.2.0 Verify and Release jobs completed on the designated runner. Manual-only CI has been restored.
 
 The 1.2.1 Verify and Release jobs completed on the designated runner. Manual-only CI has been restored.
+
+## One-time 1.3.0 release authorization (PR #15)
+
+The proven 1.2.0/1.2.1 connector-triggered route is restored for **only** PR #15, head `develop/hosted-provider-fallback`, base `master`, same repository, repository-owner PR author and repository-owner event actor. No push, synchronize, open, schedule or tag trigger. Draft PR edits do not run jobs. After code/provider admission is complete, explicitly mark ready for review once to run Verify on the exact head; merge only after successful verification and review. Merging triggers Release on master, which refuses automatic publication if there is no successful verification of the identical source tree. No signing changes, no GitHub-hosted runner, no dependency-download opt-in changes. Restore manual-only workflow after publication or cancellation of the release. Manual dispatch remains available under its existing controls.
+
+This authorization is scoped to the requested 1.3.0 release; it is not permission to start CI before the code is ready. As of this change PR #15 remains draft and no verification or release has been launched.

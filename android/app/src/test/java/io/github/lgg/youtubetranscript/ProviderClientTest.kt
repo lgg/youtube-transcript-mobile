@@ -71,6 +71,63 @@ class ProviderClientTest {
         }
     }
 
+    @Test fun quotaCooldownDoesNotRepeatRequest() {
+        serve(MockResponse().setResponseCode(429).addHeader("Retry-After","60")) { client, server ->
+            repeat(2) {
+                val error=runCatching { client.get(Provider.FREE,id,"") }.exceptionOrNull() as TranscriptException
+                assertEquals(Failure.QUOTA,error.reason)
+            }
+            assertEquals(1,server.requestCount)
+        }
+    }
+
+    @Test fun jsonQuotaWindowDoesNotRepeatRequest() {
+        serve(MockResponse().setBody("""{"ok":false,"error":"RATE_LIMITED","retryAfter":600,"transcript":[]}""")) { client, server ->
+            repeat(2) {
+                val error=runCatching { client.get(Provider.TRANSCRIBE,id,"") }.exceptionOrNull() as TranscriptException
+                assertEquals(Failure.QUOTA,error.reason)
+            }
+            assertEquals(1,server.requestCount)
+        }
+    }
+
+    @Test fun serviceUnavailableIsNotRetriedEvenWithRetryAfterZero() {
+        serve(MockResponse().setResponseCode(503).addHeader("Retry-After","0")) { client, server ->
+            val error=runCatching { client.get(Provider.FREE,id,"") }.exceptionOrNull() as TranscriptException
+            assertEquals(Failure.UNAVAILABLE,error.reason)
+            assertEquals(1,server.requestCount)
+        }
+    }
+
+    @Test fun timeoutFallsThroughToNextHttpProvider() {
+        MockWebServer().use { server ->
+            server.start()
+            server.enqueue(MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.NO_RESPONSE))
+            server.enqueue(MockResponse().setBody("""{"language":"en","title":"Sample","transcript":[{"text":"ok","start":0,"duration":1}]}"""))
+            val http=OkHttpClient.Builder().addInterceptor { chain ->
+                chain.proceed(chain.request().newBuilder().url(server.url("/fixture")).build())
+            }.build()
+            val client=ProviderClient(http)
+            val failures=mutableListOf<Failure>()
+            val item=runBlocking {
+                firstSuccessful(listOf(Provider.TUBE,Provider.FREE),onFailure={_,reason->failures.add(reason)}) { source ->
+                    client.get(source,id,"",if(source==Provider.TUBE) 1 else 5)
+                }
+            }
+            assertEquals(listOf(Failure.TIMEOUT),failures)
+            assertEquals(Provider.FREE,item?.provider)
+            assertEquals("ok",item?.plain)
+            assertEquals(2,server.requestCount)
+        }
+    }
+
+    @Test fun retryAfterParsing() {
+        assertEquals(60L,retryDelaySeconds("60",null,0))
+        assertEquals(120L,retryDelaySeconds("1","120",0))
+        assertEquals(60L,retryDelaySeconds("Thu, 01 Jan 1970 00:01:00 GMT",null,0))
+        assertEquals(1L,retryDelaySeconds("bad",null,0))
+    }
+
     @Test fun oversizedBodyRejected() {
         serve(MockResponse().setBody("x".repeat(8 * 1024 * 1024 + 1))) { client, _ ->
             val error = runCatching { client.get(Provider.TUBE,id,"") }.exceptionOrNull() as TranscriptException

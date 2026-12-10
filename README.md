@@ -19,10 +19,15 @@ History is saved locally and can be searched by title, video ID, provider or tra
 | Service | Access |
 | --- | --- |
 | TubeTranscript.com | Experimental, no key |
+| FreeTranscriptAPI | Experimental, no key; browser smoke passed |
+| DataToll | Experimental, no key; last live probe HTTP 503 |
+| YouTube2Text | Experimental, no key; last live probe HTTP 503 |
+| YouTubeToTranscription | Experimental, no key; short browser smoke passed |
+| TranscribeYouTube | Experimental, no key; short browser smoke passed |
 | YouTube Transcript AI | Personal API key |
 | YTTranscript.ai | Personal API key and API-enabled plan |
 
-The app uses existing captions through the selected service. There is no project-operated server, audio extraction, local model, overlay or automatic provider fallback. Caption availability and provider terms may vary. [Provider contracts](docs/providers.md) · [Privacy](docs/privacy.md).
+The app uses existing captions through the selected service. There is no project-operated server, audio extraction, local model or overlay; optional sequential provider fallback is available with named saved chains, per-source switches and configurable timeouts. Caption availability and provider terms may vary. [Provider contracts](docs/providers.md) · [Privacy](docs/privacy.md).
 
 ## Installation
 

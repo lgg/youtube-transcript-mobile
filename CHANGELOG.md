@@ -1,3 +1,11 @@
+# Changelog
+
+## 1.3.0
+
+- Optional ordered fallback, up to 10 distinct providers per named saved chain, per-source switches, configurable timeout, cancellation, progress and failure reasons.
+- Five keyless hosted adapters: FreeTranscriptAPI, YouTubeToTranscription and TranscribeYouTube (browser smoke passed; long/multilingual coverage differs); experimental DataToll and YouTube2Text (live probes HTTP 503; Android acceptance pending).
+- Show known transcript language, honor rate-limit cooldown, and prevent hidden HTTP retries. Preserve manual strategy and original package/signing policy. No local extraction or backend.
+
 ## 1.2.1
 
 - Protect unreadable history against accidental overwrite; retry and merge recoverable records.
@@ -18,8 +26,6 @@
 - Appearance and language, quick access, provider and about submenus
 - Display-name presets and custom name, three launcher icons, custom-image personal shortcuts and widgets
 - Preserve existing install identity and remove testing suffix from visible branding and release filenames
-
-# Changelog
 
 ## Android 1.0.0
 
