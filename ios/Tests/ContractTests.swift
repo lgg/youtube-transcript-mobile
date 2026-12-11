@@ -1,0 +1,42 @@
+import XCTest
+@testable import TranscriptCore
+final class ContractTests: XCTestCase {
+    let id = "dQw4w9WgXcQ"
+    func testURL() {
+        XCTAssertEqual(Video.parse("https://youtu.be/"+id),id)
+        XCTAssertEqual(Video.parse("https://www.youtube.com/shorts/"+id),id)
+        XCTAssertNil(Video.parse("https://youtube.com.evil.example/watch?v="+id))
+        XCTAssertNil(Video.parse("https://user@youtube.com/watch?v="+id))
+    }
+    func testRegistryAndCredentials() throws {
+        XCTAssertEqual(Provider.allCases.count,18)
+        XCTAssertEqual(Provider.recommended.count,10)
+        for p in Provider.allCases {
+            let r = try Contracts.request(p,id:id,key:"secret")
+            XCTAssertEqual(r.url?.scheme,"https")
+            XCTAssertEqual(r.value(forHTTPHeaderField:"Authorization"),p.needsKey ? "Bearer secret" : nil)
+        }
+        XCTAssertThrowsError(try Contracts.request(.ai,id:id))
+    }
+    func testFree() throws {
+        let data = Data(#"{"language":"en","transcript":[{"text":"Hello","start":0,"duration":2},{"text":"World","start":2.5,"duration":1}]}"#.utf8)
+        let t = try Contracts.parse(.free,id:id,body:data)
+        XCTAssertEqual(t.plain,"Hello\nWorld")
+        XCTAssertEqual(t.timed,"[00:00:00.000] Hello\n[00:00:02.500] World")
+    }
+    func testMismatchAndPartial() {
+        for s in [#"{"videoId":"wrong","language":"en","transcript":[{"text":"Hi","start":0,"duration":1}]}"#,#"{"partial":true,"language":"en","transcript":[{"text":"Hi","start":0,"duration":1}]}"#] {
+            XCTAssertThrowsError(try Contracts.parse(.free,id:id,body:Data(s.utf8)))
+        }
+    }
+    func testCleanAndArchive() throws {
+        let clean = "# Title\n# URL: "+Video.url(id)+"\n[0:00] Hello\n[0:02] World"
+        XCTAssertEqual(try Contracts.parse(.clean,id:id,body:Data(clean.utf8)).plain,"Hello\nWorld")
+        let srt = "1\n00:00:01,000 --> 00:00:02,000\nHello\n\n2\n00:00:02,500 --> 00:00:03,000\nWorld"
+        XCTAssertEqual(try Contracts.parse(.archive,id:id,body:Data(srt.utf8)).plain,"Hello\nWorld")
+    }
+    func testAggregate() throws {
+        let data = Data(("{\"videoId\":\""+id+"\",\"language\":\"en\",\"cueCount\":1,\"text\":\"wrong\",\"cues\":[{\"text\":\"hello\",\"startMs\":0,\"durationMs\":1000}]}").utf8)
+        XCTAssertThrowsError(try Contracts.parse(.transcription,id:id,body:data))
+    }
+}

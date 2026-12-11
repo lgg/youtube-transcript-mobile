@@ -12,7 +12,7 @@
 
 [![Release](https://img.shields.io/github/v/release/lgg/youtube-transcript-mobile?label=release&color=555555)](https://github.com/lgg/youtube-transcript-mobile/releases/latest)
 ![Android 10+](https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white)
-![iOS planned](https://img.shields.io/badge/iOS-planned-8A8A8A?logo=apple&logoColor=white)
+![iOS preview](https://img.shields.io/badge/iOS-16%2B%20preview-8A8A8A?logo=apple&logoColor=white)
 ![Providers](https://img.shields.io/badge/providers-18-555555)
 ![Languages](https://img.shields.io/badge/languages-EN%20%7C%20RU-555555)
 
@@ -22,7 +22,7 @@
 
 ---
 
-## Возможности
+## Возможности Android
 
 - **Получение субтитров** по ссылке, ID видео или через меню «Поделиться» в YouTube.
 - **18 провайдеров** — 16 без личного API-ключа и два с персональными ключами.
@@ -39,7 +39,7 @@
 | Платформа | Статус |
 | --- | --- |
 | Android 10+ | [Доступен — подписанный APK](https://github.com/lgg/youtube-transcript-mobile/releases/latest) |
-| iOS | Запланирован — сборки пока нет |
+| iOS 16+ | [Предварительная версия / AltStore](../ios/README.md) |
 
 ### Android через Obtainium (рекомендуется)
 
@@ -114,7 +114,7 @@ cd android
 ./gradlew --continue :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-На Windows используйте `gradlew.bat`. CI и подписанные релизы выполняются на выделенном Windows-раннере с явным разрешением; push и мерж не запускают повторный CI автоматически.
+На Windows используйте `gradlew.bat`. Проверки Android выполняются на стандартном GitHub-hosted Windows-раннере для изменений Android или вручную. Для подписанного релиза нужен исходный ключ в secrets. iOS собирается на стандартном GitHub-hosted macOS-раннере; [инструкция AltStore](../ios/README.md).
 
 ---
 
