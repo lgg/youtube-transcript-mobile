@@ -1,0 +1,7 @@
+{
+  "id": "io.github.lgg.youtubetranscript.preview",
+  "url": "https://github.com/lgg/youtube-transcript-mobile",
+  "author": "lgg",
+  "name": "YouTube Transcript Mobile",
+  "additionalSettings": "{\"includePrereleases\":false,\"fallbackToOlderReleases\":true,\"filterReleaseTitlesByRegEx\":\"^Android \",\"apkFilterRegEx\":\"^YouTubeTranscript-Android-[0-9]+\\\\.[0-9]+\\\\.[0-9]+\\\\.apk$\"}"
+}

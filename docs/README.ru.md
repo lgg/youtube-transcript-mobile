@@ -37,6 +37,15 @@
 
 ## Установка
 
+**[Быстрая установка на телефон](https://lgg.github.io/youtube-transcript-mobile/)** — автоопределение платформы, добавление источника и ручная загрузка.
+
+<details>
+<summary>Открыть на телефоне / QR-код</summary>
+
+<a href="https://lgg.github.io/youtube-transcript-mobile/"><img src="install-qr.svg" width="124" height="124" alt="QR-код быстрой установки"></a>
+
+</details>
+
 | Платформа | Статус |
 | --- | --- |
 | Android 10+ | [Доступен — подписанный APK](https://github.com/lgg/youtube-transcript-mobile/releases/latest) |
@@ -50,7 +59,7 @@
 https://raw.githubusercontent.com/lgg/youtube-transcript-mobile/master/altstore.json
 ```
 
-[Открыть JSON](../altstore.json) · [Релизы iOS](https://github.com/lgg/youtube-transcript-mobile/releases?q=ios-v)
+[Быстрая установка](https://lgg.github.io/youtube-transcript-mobile/) · [Открыть JSON](../altstore.json) · [Релизы iOS](https://github.com/lgg/youtube-transcript-mobile/releases?q=ios-v)
 
 После этого приложение и новые версии доступны в каталоге без ручного скачивания IPA. Feather и другие клиенты с поддержкой AltStore Sources используют ту же ссылку. AltStore PAL не поддерживается. Продление личной подписи по-прежнему необходимо. Первый релиз — Preview; [инструкция и ограничения](../ios/README.md).
 

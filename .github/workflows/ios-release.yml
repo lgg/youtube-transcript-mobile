@@ -74,4 +74,6 @@ jobs:
     if: needs.publish.result == 'success'
     permissions:
       contents: write
+      pages: write
+      id-token: write
     uses: ./.github/workflows/ios-source.yml

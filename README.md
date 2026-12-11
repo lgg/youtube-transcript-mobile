@@ -37,6 +37,15 @@ A native mobile app with timestamps, local history and configurable provider fal
 
 ## Installation
 
+**[Quick install on your phone](https://lgg.github.io/youtube-transcript-mobile/)** — automatic platform selection, one-tap sources and manual downloads.
+
+<details>
+<summary>Open on mobile / QR code</summary>
+
+<a href="https://lgg.github.io/youtube-transcript-mobile/"><img src="docs/install-qr.svg" width="124" height="124" alt="Scan to open quick installation"></a>
+
+</details>
+
 | Platform | Status |
 | --- | --- |
 | Android 10+ | [Available — signed APK](https://github.com/lgg/youtube-transcript-mobile/releases/latest) |
@@ -50,7 +59,7 @@ Add the official shared source once, then install and update YouTube Transcript 
 https://raw.githubusercontent.com/lgg/youtube-transcript-mobile/master/altstore.json
 ```
 
-[Open source JSON](altstore.json) · [iOS releases](https://github.com/lgg/youtube-transcript-mobile/releases?q=ios-v)
+[Quick install](https://lgg.github.io/youtube-transcript-mobile/) · [Open source JSON](altstore.json) · [iOS releases](https://github.com/lgg/youtube-transcript-mobile/releases?q=ios-v)
 
 Feather and other clients that import AltStore-format sources can use the same URL. Personal signing/refresh still applies. AltStore PAL is not supported. The first release is a preview; see [iOS instructions](ios/README.md) for limitations and manual IPA installation.
 

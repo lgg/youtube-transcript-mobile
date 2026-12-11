@@ -145,7 +145,7 @@ def release_entry(release):
     entry = {
         "version": version,
         "buildVersion": build,
-        "date": release["published_at"],
+        "date": release["published_at"][:10],
         "localizedDescription": release["body"] or release["name"] or "iOS release",
         "downloadURL": asset["browser_download_url"],
         "size": len(payload),
@@ -181,6 +181,8 @@ def main():
         "iconURL": f"{RAW}/{ICON}",
         "tintColor": "#242424",
         "category": "utilities",
+        "screenshots": [],
+        "screenshotURLs": [],
         "versions": versions,
         "appPermissions": {"entitlements": sorted(all_permissions), "privacy": all_privacy},
         # Compatibility fields for older AltSource readers.
@@ -196,7 +198,9 @@ def main():
         "subtitle": "Official iOS releases",
         "description": "Official GitHub release feed for AltStore Classic, SideStore and compatible sideloading clients.",
         "sourceURL": SOURCE,
-        "website": f"https://github.com/{REPO}",
+        "website": "https://lgg.github.io/youtube-transcript-mobile/",
+        "nsfw": False,
+        "featuredApps": [BUNDLE],
         "iconURL": app["iconURL"],
         "tintColor": "#242424",
         "apps": [app],
@@ -204,6 +208,10 @@ def main():
     }
     (ROOT / ICON).write_bytes(records[0][3])
     (ROOT / "altstore.json").write_text(json.dumps(source, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    site = "https://lgg.github.io/youtube-transcript-mobile/"
+    source["sourceURL"] = site + "altstore.json"
+    source["iconURL"] = app["iconURL"] = site + "ios-source-icon.png"
+    (ROOT / "docs/altstore.json").write_text(json.dumps(source, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"Validated {len(versions)} published IPA(s). Latest: {current['version']} ({current['buildVersion']}), {current['size']} bytes, SHA-256 {current['sha256']}")
 
 

@@ -1,0 +1,51 @@
+{
+  "name": "YouTube Transcript Mobile",
+  "identifier": "io.github.lgg.youtubetranscript.source",
+  "subtitle": "Official iOS releases",
+  "description": "Official GitHub release feed for AltStore Classic, SideStore and compatible sideloading clients.",
+  "sourceURL": "https://lgg.github.io/youtube-transcript-mobile/altstore.json",
+  "website": "https://lgg.github.io/youtube-transcript-mobile/",
+  "iconURL": "https://lgg.github.io/youtube-transcript-mobile/ios-source-icon.png",
+  "tintColor": "#242424",
+  "apps": [
+    {
+      "name": "YouTube Transcript Mobile",
+      "bundleIdentifier": "io.github.lgg.youtubetranscript.ios",
+      "developerName": "lgg",
+      "subtitle": "Turn YouTube captions into text",
+      "localizedDescription": "Native iOS app for YouTube captions, provider fallback, timestamps, local history and TXT export. Preview builds are available for personal sideloading; see GitHub for current limitations.",
+      "iconURL": "https://lgg.github.io/youtube-transcript-mobile/ios-source-icon.png",
+      "tintColor": "#242424",
+      "category": "utilities",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "buildVersion": "1",
+          "date": "2026-12-11",
+          "localizedDescription": "First native iOS preview. Device IPA for AltStore Classic / SideStore re-signing. Requires iOS 16 or newer. No Apple developer account secrets used by CI. Physical iPhone installation and live provider acceptance remain pending; see issue #21. Download the IPA, open AltStore Classic > My Apps > + and select the file. Android stable releases remain unchanged.",
+          "downloadURL": "https://github.com/lgg/youtube-transcript-mobile/releases/download/ios-v1.0.0-preview.1/YouTubeTranscript-iOS-1.0.0.ipa",
+          "size": 190975,
+          "sha256": "68803d27574bb65ae8faad16967ce3ff1f14270bedad3e7b471d40394332417a",
+          "minOSVersion": "16.0",
+          "marketingVersion": "1.0.0 Preview 1"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      },
+      "version": "1.0.0",
+      "versionDate": "2026-12-11",
+      "versionDescription": "First native iOS preview. Device IPA for AltStore Classic / SideStore re-signing. Requires iOS 16 or newer. No Apple developer account secrets used by CI. Physical iPhone installation and live provider acceptance remain pending; see issue #21. Download the IPA, open AltStore Classic > My Apps > + and select the file. Android stable releases remain unchanged.",
+      "downloadURL": "https://github.com/lgg/youtube-transcript-mobile/releases/download/ios-v1.0.0-preview.1/YouTubeTranscript-iOS-1.0.0.ipa",
+      "size": 190975,
+      "screenshots": [],
+      "screenshotURLs": []
+    }
+  ],
+  "news": [],
+  "nsfw": false,
+  "featuredApps": [
+    "io.github.lgg.youtubetranscript.ios"
+  ]
+}

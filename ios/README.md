@@ -6,6 +6,8 @@ Build and test on a standard GitHub-hosted macOS runner. Locally with Xcode: `ba
 
 ## Install and receive updates
 
+Open the [quick install page](https://lgg.github.io/youtube-transcript-mobile/) for direct AltStore Classic, SideStore and Feather links and the HTTPS JSON mirror. If GitHub Pages is unavailable, the raw source URL below remains available.
+
 The recommended method is to add the shared AltSource in AltStore Classic or SideStore under Browse → Sources → +, using this URL:
 
 ```text
@@ -14,7 +16,7 @@ https://raw.githubusercontent.com/lgg/youtube-transcript-mobile/master/altstore.
 
 You can then install the app from Browse and use My Apps to update it. In Safari, enter the following source links in the address bar if your client supports its URL scheme (GitHub Markdown may sanitize custom-scheme hyperlinks):
 
-- AltStore Classic: `altstore://source?url=https://raw.githubusercontent.com/lgg/youtube-transcript-mobile/master/altstore.json`
+- AltStore Classic: `altstore-classic://source?url=https://raw.githubusercontent.com/lgg/youtube-transcript-mobile/master/altstore.json`
 - SideStore: `sidestore://source?url=https://raw.githubusercontent.com/lgg/youtube-transcript-mobile/master/altstore.json`
 
 Feather and other compatible AltSource readers accept the same HTTPS JSON URL; Feather requires its own compatible signing certificate. No separate SideStore/Feather JSON is needed. AltStore PAL uses notarized distribution and is not supported.

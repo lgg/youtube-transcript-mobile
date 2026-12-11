@@ -1,0 +1,61 @@
+name: Quick install Pages
+on:
+  workflow_call:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - 'docs/index.html'
+      - 'docs/install.css'
+      - 'docs/install.js'
+      - 'docs/install-qr.svg'
+      - 'docs/obtainium.json'
+      - '.github/workflows/pages.yml'
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: quick-install-pages
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.repository == 'lgg/youtube-transcript-mobile' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: master
+          persist-credentials: false
+      - name: Validate static files and source mirror
+        run: |
+          node --check docs/install.js
+          python3 -m json.tool docs/altstore.json >/dev/null
+          python3 -m json.tool docs/obtainium.json >/dev/null
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          a=json.loads(Path('altstore.json').read_text())
+          b=json.loads(Path('docs/altstore.json').read_text())
+          assert a['apps'][0]['versions']==b['apps'][0]['versions']
+          assert a['apps'][0]['bundleIdentifier']==b['apps'][0]['bundleIdentifier']
+          assert Path('docs/ios-source-icon.png').read_bytes().startswith(b'\x89PNG\r\n\x1a\n')
+          PY
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - name: Stage only public install files
+        run: |
+          mkdir -p _site
+          cp docs/{index.html,install.css,install.js,install-qr.svg,ios-source-icon.png,altstore.json,obtainium.json} _site/
+          touch _site/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -11,6 +11,8 @@ on:
       - '.github/workflows/ios-source.yml'
 permissions:
   contents: write
+  pages: write
+  id-token: write
 concurrency:
   group: ios-source-catalog
   cancel-in-progress: false
@@ -30,9 +32,17 @@ jobs:
       - name: Commit catalog and icon only
         run: |
           set -euo pipefail
-          git add altstore.json docs/ios-source-icon.png
+          git add altstore.json docs/altstore.json docs/ios-source-icon.png
           if git diff --cached --quiet; then echo "Catalog is already current."; exit 0; fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m 'Update iOS sideloading source from published releases'
           git push origin HEAD:master
+  pages:
+    needs: update
+    if: needs.update.result == 'success'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml
