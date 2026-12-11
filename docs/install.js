@@ -16,12 +16,66 @@ $("theme").addEventListener("click",()=>{const dark=theme==="dark"||(!theme&&med
 function select(group,button){if(!button)return;group.querySelectorAll('[role="tab"]').forEach(b=>{const on=b===button;b.setAttribute("aria-selected",String(on));b.tabIndex=on?0:-1;$(b.getAttribute("aria-controls")).hidden=!on})}
 document.querySelectorAll('[role="tablist"]').forEach(group=>{group.addEventListener("click",e=>{const b=e.target.closest('[role="tab"]');if(b&&b.closest('[role="tablist"]')===group)select(group,b)});group.addEventListener("keydown",e=>{const buttons=[...group.querySelectorAll('[role="tab"]')];const i=buttons.indexOf(document.activeElement);if(i<0||!["ArrowLeft","ArrowRight","Home","End"].includes(e.key))return;e.preventDefault();const n=e.key==="Home"?0:e.key==="End"?buttons.length-1:(i+(e.key==="ArrowRight"?1:-1)+buttons.length)%buttons.length;select(group,buttons[n]);buttons[n].focus()});select(group,group.querySelector('[aria-selected="true"]'))});
 const ua=navigator.userAgent||"", isIOS=/iPad|iPhone|iPod/i.test(ua)||(/Mac/i.test(navigator.platform||"")&&navigator.maxTouchPoints>1);
-const hash=location.hash.toLowerCase();select($("platform"),$(hash==="#ios"||(hash!=="#android"&&isIOS)?"ios-tab":"android-tab"));
+const hash=location.hash.toLowerCase();
+const params=new URLSearchParams(location.search);
+const installAction=params.get("install");
+const downloadAction=params.get("download");
+const forcedIOS=installAction==="altstore"||downloadAction==="ipa";
+const forcedAndroid=installAction==="obtainium"||downloadAction==="apk";
+select($("platform"),$((forcedIOS||(!forcedAndroid&&(hash==="#ios"||(hash!=="#android"&&isIOS))))?"ios-tab":"android-tab"));
+if(installAction==="altstore")select($("altstore-tab").closest('[role="tablist"]'),$("altstore-tab"));
+if(installAction==="obtainium")select($("obtainium-tab").closest('[role="tablist"]'),$("obtainium-tab"));
+if(downloadAction==="apk")select($("apk-tab").closest('[role="tablist"]'),$("apk-tab"));
+if(downloadAction==="ipa")select($("ipa-tab").closest('[role="tablist"]'),$("ipa-tab"));
 let noticeTimer;
 function notify(s){clearTimeout(noticeTimer);$("notice").textContent=s;noticeTimer=setTimeout(()=>{$("notice").textContent=""},3500)}
 document.querySelectorAll("[data-copy]").forEach(b=>{const label=ru?"Копировать":"Copy";b.title=label;b.setAttribute("aria-label",label);b.addEventListener("click",async()=>{let ok=false;try{await navigator.clipboard.writeText(b.dataset.copy);ok=true}catch{const t=document.createElement("textarea");t.value=b.dataset.copy;t.style.position="fixed";t.style.opacity="0";document.body.append(t);t.select();try{ok=document.execCommand("copy")}catch{}t.remove()}if(ok){b.classList.add("copied");const original=b.innerHTML;b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m5 12 4 4 10-10"/></svg>';setTimeout(()=>{b.innerHTML=original;b.classList.remove("copied")},1100);notify(ru?"Скопировано":"Copied")}else{const s=getSelection();const range=document.createRange();range.selectNodeContents(b.nextElementSibling);s.removeAllRanges();s.addRange(range);notify(ru?"Выделено — скопируй вручную":"Selected — copy manually")}})});
-async function loadVersions(){try{const res=await fetch("./android-release.json",{cache:"no-cache"});if(!res.ok)throw Error();const v=await res.json();if(/^\d+\.\d+\.\d+$/.test(v.version)&&v.downloadURL.startsWith(repo+"/releases/download/")){$("android-version").textContent=v.version;$("apk-link").href=v.downloadURL}}catch{}try{let res;try{res=await fetch(raw,{cache:"no-cache"});if(!res.ok)throw Error()}catch{res=await fetch("./altstore.json",{cache:"no-cache"});if(!res.ok)throw Error()}const v=(await res.json()).apps[0].versions[0];if(typeof v.downloadURL==="string"&&v.downloadURL.startsWith(repo+"/releases/download/")){$("ipa-link").href=v.downloadURL;$("ios-version").textContent=v.version;const channel=$("ios-channel");channel.textContent=v.marketingVersion?.replace(v.version,"").trim()||"";channel.hidden=!channel.textContent;if(typeof v.minOSVersion==="string")$("ios-requirement").textContent="iOS "+v.minOSVersion.replace(/\.0$/,"")+"+"}}catch{}try{const res=await fetch("https://api.github.com/repos/lgg/youtube-transcript-mobile/releases?per_page=30",{cache:"no-cache"});if(!res.ok)throw Error();const releases=await res.json();const release=releases.find(r=>!r.draft&&!r.prerelease&&/^android-v\d+\.\d+\.\d+$/.test(r.tag_name)&&r.assets.some(a=>/^YouTubeTranscript-Android-\d+\.\d+\.\d+\.apk$/.test(a.name)));if(release){const a=release.assets.find(a=>/^YouTubeTranscript-Android-\d+\.\d+\.\d+\.apk$/.test(a.name));if(a.browser_download_url.startsWith(repo+"/releases/download/")){$("apk-link").href=a.browser_download_url;$("android-version").textContent=release.tag_name.replace("android-v","")}}}catch{}}
-loadVersions();
+async function getJSON(url){
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),6000);
+  try{const res=await fetch(url,{cache:"no-cache",signal:controller.signal});if(!res.ok)throw Error("HTTP "+res.status);return await res.json()}finally{clearTimeout(timer)}
+}
+function applyAndroid(v){
+  if(typeof v?.version!=="string"||!/^\d+\.\d+\.\d+$/.test(v.version)||v.downloadURL!==repo+"/releases/download/android-v"+v.version+"/YouTubeTranscript-Android-"+v.version+".apk")return false;
+  $("android-version").textContent=v.version;$("apk-link").href=v.downloadURL;return true;
+}
+function applyIOS(v){
+  if(typeof v?.version!=="string"||!/^\d+\.\d+\.\d+$/.test(v.version)||typeof v.downloadURL!=="string"||!v.downloadURL.startsWith(repo+"/releases/download/ios-v")||!v.downloadURL.endsWith("/YouTubeTranscript-iOS-"+v.version+".ipa"))return false;
+  $("ipa-link").href=v.downloadURL;$("ios-version").textContent=v.version;
+  const channel=$("ios-channel");channel.textContent=v.marketingVersion?.replace(v.version,"").trim()||"";channel.hidden=!channel.textContent;
+  if(typeof v.minOSVersion==="string")$("ios-requirement").textContent="iOS "+v.minOSVersion.replace(/\.0$/,"")+"+";
+  return true;
+}
+function compareVersions(a,b){const x=a.split(".").map(Number),y=b.split(".").map(Number);for(let i=0;i<3;i++){if(x[i]!==y[i])return x[i]-y[i]}return 0}
+async function loadVersions(){
+  const [android,catalog,rawCatalog,releases]=await Promise.allSettled([
+    getJSON("./android-release.json"),getJSON(site+"altstore.json"),getJSON(raw),getJSON("https://api.github.com/repos/lgg/youtube-transcript-mobile/releases?per_page=100")
+  ]);
+  if(android.status==="fulfilled")applyAndroid(android.value);
+  const versions=[catalog,rawCatalog].filter(x=>x.status==="fulfilled").map(x=>x.value?.apps?.[0]?.versions?.[0]).filter(v=>typeof v?.version==="string");
+  versions.sort((a,b)=>compareVersions(b.version,a.version));
+  for(const v of versions){if(applyIOS(v))break}
+  if(releases.status==="fulfilled"&&Array.isArray(releases.value)){
+    const stable=releases.value.filter(r=>!r.draft&&!r.prerelease&&/^android-v\d+\.\d+\.\d+$/.test(r.tag_name)).map(r=>({version:r.tag_name.slice(9),downloadURL:r.assets?.find(a=>a.name==="YouTubeTranscript-Android-"+r.tag_name.slice(9)+".apk")?.browser_download_url})).filter(v=>v.downloadURL).sort((a,b)=>compareVersions(b.version,a.version));
+    if(stable[0]&&compareVersions(stable[0].version,$("android-version").textContent)>=0)applyAndroid(stable[0]);
+    const mobile=releases.value.filter(r=>!r.draft&&/^ios-v\d+\.\d+\.\d+(?:-|$)/.test(r.tag_name)).map(r=>{const version=r.tag_name.match(/^ios-v(\d+\.\d+\.\d+)/)[1];return {version,downloadURL:r.assets?.find(a=>a.name==="YouTubeTranscript-iOS-"+version+".ipa")?.browser_download_url,marketingVersion:r.prerelease?version+" Preview"+(r.tag_name.includes("-preview.")?" "+r.tag_name.split("-preview.")[1]:""):version}}).filter(v=>v.downloadURL).sort((a,b)=>compareVersions(b.version,a.version));
+    if(mobile[0]&&compareVersions(mobile[0].version,$("ios-version").textContent)>0)applyIOS(mobile[0]);
+  }
+}
+async function routeInstall(){
+  // Only launch known, preconfigured native links on the matching platform.
+  // Browsers may require a second user gesture; manual controls always remain visible.
+  if((installAction==="altstore"&&isIOS)||(installAction==="obtainium"&&/Android/i.test(ua))){
+    const link=installAction==="altstore"?document.querySelector("#altstore .primary"):$("obtainium-link");
+    if(link){try{location.href=link.href}catch{}}
+  }
+  await loadVersions();
+  if(downloadAction==="apk"||downloadAction==="ipa"){
+    const link=$(downloadAction+"-link");
+    if(link&&link.href.startsWith(repo+"/releases/download/"))location.assign(link.href);
+  }
+}
+
 
 const compactHeader=$("compact-header");
 const compactMedia=matchMedia("(max-width: 600px)");
@@ -47,3 +101,5 @@ async function refreshStars(){
   }catch{}
 }
 refreshStars();
+
+routeInstall();

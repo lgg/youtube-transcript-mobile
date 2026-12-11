@@ -8,8 +8,11 @@
 
 A native mobile app with timestamps, local history and configurable provider fallback.
 
-[![Download APK](https://img.shields.io/badge/Android-Download%20APK-242424?style=for-the-badge&logo=android&logoColor=white)](https://github.com/lgg/youtube-transcript-mobile/releases/latest)
-[![iOS Source](https://img.shields.io/badge/iOS-AltStore%20%2F%20SideStore-242424?style=for-the-badge&logo=apple&logoColor=white)](https://raw.githubusercontent.com/lgg/youtube-transcript-mobile/master/altstore.json)
+[![Quick Install](https://img.shields.io/badge/Quick%20Install-242424?style=for-the-badge&logo=githubpages&logoColor=white)](https://lgg.github.io/youtube-transcript-mobile/)
+
+[![AltStore · One Click](https://img.shields.io/badge/AltStore%20%C2%B7%20One%20Click-242424?style=for-the-badge&logo=apple&logoColor=white)](https://lgg.github.io/youtube-transcript-mobile/?install=altstore)  [![Obtainium · One Click](https://img.shields.io/badge/Obtainium%20%C2%B7%20One%20Click-242424?style=for-the-badge&logo=android&logoColor=white)](https://lgg.github.io/youtube-transcript-mobile/?install=obtainium)
+
+[![Download APK](https://img.shields.io/badge/Download%20APK-242424?style=for-the-badge&logo=android&logoColor=white)](https://lgg.github.io/youtube-transcript-mobile/?download=apk)  [![Download IPA](https://img.shields.io/badge/Download%20IPA-242424?style=for-the-badge&logo=apple&logoColor=white)](https://lgg.github.io/youtube-transcript-mobile/?download=ipa)
 
 [![Release](https://img.shields.io/github/v/release/lgg/youtube-transcript-mobile?label=release&color=555555)](https://github.com/lgg/youtube-transcript-mobile/releases/latest)
 ![Android 10+](https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white)
@@ -37,48 +40,53 @@ A native mobile app with timestamps, local history and configurable provider fal
 
 ## Installation
 
-**[Quick install on your phone](https://lgg.github.io/youtube-transcript-mobile/)** — automatic platform selection, one-tap sources and manual downloads.
+<div align="center">
 
-<details>
-<summary>Open on mobile / QR code</summary>
+**[Open the quick install website](https://lgg.github.io/youtube-transcript-mobile/)**
 
-<a href="https://lgg.github.io/youtube-transcript-mobile/"><img src="docs/install-qr.svg" width="124" height="124" alt="Scan to open quick installation"></a>
+The recommended way to install on Android and iOS: automatic platform detection, one-click setup for Obtainium, AltStore Classic, SideStore or Feather, and the latest APK and IPA downloads.
 
-</details>
+<a href="https://lgg.github.io/youtube-transcript-mobile/"><img src="docs/install-qr.svg" width="124" height="124" alt="Quick install website QR code"></a>
 
-| Platform | Status |
-| --- | --- |
-| Android 10+ | [Available — signed APK](https://github.com/lgg/youtube-transcript-mobile/releases/latest) |
-| iOS 16+ | [Available — preview via AltStore / SideStore](#ios-via-altstore-classic--sidestore-recommended) |
+<sub>Open the website on your phone or scan this QR code from another screen</sub>
+
+<table align="center">
+  <thead><tr><th>Platform</th><th>Requirements</th><th>Install</th></tr></thead>
+  <tbody>
+    <tr><td>Android</td><td>Android 10+</td><td><a href="https://lgg.github.io/youtube-transcript-mobile/?install=obtainium">Obtainium</a> · <a href="https://lgg.github.io/youtube-transcript-mobile/?download=apk">APK</a></td></tr>
+    <tr><td>iOS</td><td>iOS 16+</td><td><a href="https://lgg.github.io/youtube-transcript-mobile/?install=altstore">AltStore Classic</a> · <a href="https://lgg.github.io/youtube-transcript-mobile/#ios">SideStore / Feather</a> · <a href="https://lgg.github.io/youtube-transcript-mobile/?download=ipa">IPA (Preview)</a></td></tr>
+  </tbody>
+</table>
+
+</div>
 
 ### iOS via AltStore Classic / SideStore (recommended)
 
-Add the official shared source once, then install and update YouTube Transcript Mobile directly from the catalog. In AltStore Classic or SideStore, open **Browse → Sources → +** and paste:
+Open the [quick install website](https://lgg.github.io/youtube-transcript-mobile/#ios) and choose your installer. The One Click button attempts to open the installed manager; if your browser blocks it, use the Add Source button on the website or copy the source manually.
+
+In AltStore Classic or SideStore, open **Browse → Sources → +** and add the primary JSON:
 
 ```text
-https://raw.githubusercontent.com/lgg/youtube-transcript-mobile/master/altstore.json
+https://lgg.github.io/youtube-transcript-mobile/altstore.json
 ```
 
-[Quick install](https://lgg.github.io/youtube-transcript-mobile/) · [Open source JSON](altstore.json) · [iOS releases](https://github.com/lgg/youtube-transcript-mobile/releases?q=ios-v)
+[Primary JSON (GitHub Pages)](https://lgg.github.io/youtube-transcript-mobile/altstore.json) · [Raw JSON fallback](https://raw.githubusercontent.com/lgg/youtube-transcript-mobile/master/altstore.json) · [iOS releases](https://github.com/lgg/youtube-transcript-mobile/releases?q=ios-v)
 
-Feather and other clients that import AltStore-format sources can use the same URL. Personal signing/refresh still applies. AltStore PAL is not supported. The first release is a preview; see [iOS instructions](ios/README.md) for limitations and manual IPA installation.
+Install and update directly from the catalog without manually downloading IPA files. Feather uses the same source. AltStore PAL is not supported; periodic personal signing refresh still applies. iOS is currently a preview; see [instructions and limitations](ios/README.md).
 
 ### Android via Obtainium (recommended)
 
 1. Install [Obtainium](https://github.com/ImranR98/Obtainium).
-2. Add the repository URL as a new app:
-
-   ```text
-   https://github.com/lgg/youtube-transcript-mobile
-   ```
-
-3. Install the stable APK. Obtainium can track future stable releases (exclude pre-releases and use APK asset filter).
+2. Tap [One Click — Add to Obtainium](https://lgg.github.io/youtube-transcript-mobile/?install=obtainium) to import the configuration with Android release and APK filters.
+3. Confirm and install. If the deep link is blocked, the [quick install website](https://lgg.github.io/youtube-transcript-mobile/#android) provides manual instructions and copy buttons for all settings.
 
 ### Manual installation
 
-Download the signed `YouTubeTranscript-Android-<version>.apk` from the [latest release](https://github.com/lgg/youtube-transcript-mobile/releases/latest) and open it on Android. Allow installation from that source if prompted. A SHA-256 checksum is included in each release.
+[Download latest APK](https://lgg.github.io/youtube-transcript-mobile/?download=apk) · [Download latest IPA](https://lgg.github.io/youtube-transcript-mobile/?download=ipa)
 
-Install updates over the existing app to preserve history and settings.
+The buttons select the latest published asset for each platform (stable Android, iOS including previews). If the GitHub API is unavailable, the website uses the catalog and saved release data. On Android, allow installation from this source if prompted; the IPA requires signing with a compatible installer. SHA-256 checksums are available in [GitHub Releases](https://github.com/lgg/youtube-transcript-mobile/releases).
+
+Install updates over the existing app to preserve history and settings when signing identities are compatible.
 
 ---
 
