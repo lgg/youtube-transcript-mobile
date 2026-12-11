@@ -6,35 +6,46 @@
 
 **Turn YouTube captions into text in a few taps**
 
-A native mobile app with timestamps, local history and configurable provider fallback.
+A native app for Android and iOS with timestamps, local history and configurable provider fallback.
 
 [![Quick Install](https://img.shields.io/badge/Quick%20Install-242424?style=for-the-badge&logo=githubpages&logoColor=white)](https://lgg.github.io/youtube-transcript-mobile/)
 
-[![AltStore · One Click](https://img.shields.io/badge/AltStore%20%C2%B7%20One%20Click-242424?style=for-the-badge&logo=apple&logoColor=white)](https://lgg.github.io/youtube-transcript-mobile/?install=altstore)  [![Obtainium · One Click](https://img.shields.io/badge/Obtainium%20%C2%B7%20One%20Click-242424?style=for-the-badge&logo=android&logoColor=white)](https://lgg.github.io/youtube-transcript-mobile/?install=obtainium)
+[![Obtainium · One Click](https://img.shields.io/badge/Obtainium%20%C2%B7%20One%20Click-242424?style=for-the-badge&logo=android&logoColor=white)](https://lgg.github.io/youtube-transcript-mobile/?install=obtainium)  [![AltStore · One Click](https://img.shields.io/badge/AltStore%20%C2%B7%20One%20Click-242424?style=for-the-badge&logo=apple&logoColor=white)](https://lgg.github.io/youtube-transcript-mobile/?install=altstore)
 
 [![Download APK](https://img.shields.io/badge/Download%20APK-242424?style=for-the-badge&logo=android&logoColor=white)](https://lgg.github.io/youtube-transcript-mobile/?download=apk)  [![Download IPA](https://img.shields.io/badge/Download%20IPA-242424?style=for-the-badge&logo=apple&logoColor=white)](https://lgg.github.io/youtube-transcript-mobile/?download=ipa)
 
-[![Release](https://img.shields.io/github/v/release/lgg/youtube-transcript-mobile?label=release&color=555555)](https://github.com/lgg/youtube-transcript-mobile/releases/latest)
 ![Android 10+](https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white)
 ![iOS preview](https://img.shields.io/badge/iOS-16%2B%20preview-8A8A8A?logo=apple&logoColor=white)
 ![Providers](https://img.shields.io/badge/providers-18-555555)
 ![Languages](https://img.shields.io/badge/languages-EN%20%7C%20RU-555555)
 
-[Features](#android-features) · [Installation](#installation) · [Providers](#providers) · [Documentation](#documentation) · [Русский](docs/README.ru.md)
+[Features](#features) · [Installation](#installation) · [Providers](#providers) · [Development](#development) · [Documentation](#documentation) · [Русский](docs/README.ru.md)
 
 </div>
 
 ---
 
-## Android features
+## Features
 
-- **Get transcripts** from a YouTube URL, video ID or the YouTube share menu.
-- **18 caption providers** — 16 without a personal API key and two with optional personal credentials.
-- **Smart fallback** — save named profiles with up to 10 ordered providers, individual switches and configurable timeouts; stop at the first valid result.
-- **Read and export** — plain text, timestamps when available, paginated long transcripts, full-text copy, TXT sharing and file export.
+Native clients for Android 10+ (stable) and iOS 16+ (Preview), with the same core capabilities.
+
+- **Get transcripts** from a YouTube URL or video ID.
+- **18 caption providers** — 16 without a personal API key and two with personal credentials.
+- **Smart fallback** — choose a single provider or try up to 10 ordered providers with a configurable timeout, stopping at the first valid result.
+- **Read and export** — plain text, timestamps when available, paginated long transcripts, full-text copy and TXT export.
 - **Local history** — search by video title, ID, provider or transcript text and revisit saved results.
-- **Quick access** — clipboard, home screen widget, Quick Settings tile and launcher shortcuts.
-- **Personalization** — light, dark and system themes, English and Russian, custom app name and launcher icons.
+- **Personalization** — light, dark and system themes; English and Russian (iOS localization is still partial).
+- **Privacy** — history is stored locally; credentials use Android Keystore or iOS Keychain. Each selected third-party provider receives the video ID or public URL and only its own API key if required. The app retrieves existing captions rather than downloading audio or running speech recognition. [Android privacy details](docs/privacy.md) · [iOS details](ios/README.md).
+
+**Android:** also includes the YouTube share menu, home screen widget, Quick Settings tile, launcher shortcuts, named fallback profiles, custom app name and launcher icons.
+
+**iOS Preview:** core features are implemented, but the Share Extension, widgets, named fallback profiles and full Android feature parity are not available yet. See the [iOS documentation](ios/README.md) and [issue #21](https://github.com/lgg/youtube-transcript-mobile/issues/21).
+
+### Usage
+
+1. Paste a YouTube URL or video ID. On Android, you can also share a video directly from YouTube.
+2. Select a provider or enable sequential fallback in Settings. Android starts in manual selection mode; iOS starts with the recommended chain.
+3. Tap **Get transcript**, choose plain text or timestamps, then copy or export the result.
 
 ---
 
@@ -55,10 +66,25 @@ The recommended way to install on Android and iOS: automatic platform detection,
   <tbody>
     <tr><td>Android</td><td>Android 10+</td><td><a href="https://lgg.github.io/youtube-transcript-mobile/?install=obtainium">Obtainium</a> · <a href="https://lgg.github.io/youtube-transcript-mobile/?download=apk">APK</a></td></tr>
     <tr><td>iOS</td><td>iOS 16+</td><td><a href="https://lgg.github.io/youtube-transcript-mobile/?install=altstore">AltStore Classic</a> · <a href="https://lgg.github.io/youtube-transcript-mobile/#ios">SideStore / Feather</a> · <a href="https://lgg.github.io/youtube-transcript-mobile/?download=ipa">IPA (Preview)</a></td></tr>
+    <tr><td>Windows</td><td>Windows 10/11 · Flow Launcher 2.1.4+</td><td><a href="https://github.com/lgg/Flow.Launcher.Plugin.YouTubeTranscript#installation">YouTube Transcript for Flow Launcher</a></td></tr>
   </tbody>
 </table>
 
 </div>
+
+### Manual installation
+
+[Download latest APK](https://lgg.github.io/youtube-transcript-mobile/?download=apk) · [Download latest IPA](https://lgg.github.io/youtube-transcript-mobile/?download=ipa)
+
+The buttons select the latest published asset for each platform (stable Android, iOS including previews). If the GitHub API is unavailable, the website uses the catalog and saved release data. On Android, allow installation from this source if prompted; the IPA requires signing with a compatible installer. SHA-256 checksums are available in [GitHub Releases](https://github.com/lgg/youtube-transcript-mobile/releases).
+
+Install updates over the existing app to preserve history and settings when signing identities are compatible.
+
+### Android via Obtainium (recommended)
+
+1. Install [Obtainium](https://github.com/ImranR98/Obtainium).
+2. Tap [One Click — Add to Obtainium](https://lgg.github.io/youtube-transcript-mobile/?install=obtainium) to import the configuration with Android release and APK filters.
+3. Confirm and install. If the deep link is blocked, the [quick install website](https://lgg.github.io/youtube-transcript-mobile/#android) provides manual instructions and copy buttons for all settings.
 
 ### iOS via AltStore Classic / SideStore (recommended)
 
@@ -73,30 +99,6 @@ https://lgg.github.io/youtube-transcript-mobile/altstore.json
 [Primary JSON (GitHub Pages)](https://lgg.github.io/youtube-transcript-mobile/altstore.json) · [Raw JSON fallback](https://raw.githubusercontent.com/lgg/youtube-transcript-mobile/master/altstore.json) · [iOS releases](https://github.com/lgg/youtube-transcript-mobile/releases?q=ios-v)
 
 Install and update directly from the catalog without manually downloading IPA files. Feather uses the same source. AltStore PAL is not supported; periodic personal signing refresh still applies. iOS is currently a preview; see [instructions and limitations](ios/README.md).
-
-### Android via Obtainium (recommended)
-
-1. Install [Obtainium](https://github.com/ImranR98/Obtainium).
-2. Tap [One Click — Add to Obtainium](https://lgg.github.io/youtube-transcript-mobile/?install=obtainium) to import the configuration with Android release and APK filters.
-3. Confirm and install. If the deep link is blocked, the [quick install website](https://lgg.github.io/youtube-transcript-mobile/#android) provides manual instructions and copy buttons for all settings.
-
-### Manual installation
-
-[Download latest APK](https://lgg.github.io/youtube-transcript-mobile/?download=apk) · [Download latest IPA](https://lgg.github.io/youtube-transcript-mobile/?download=ipa)
-
-The buttons select the latest published asset for each platform (stable Android, iOS including previews). If the GitHub API is unavailable, the website uses the catalog and saved release data. On Android, allow installation from this source if prompted; the IPA requires signing with a compatible installer. SHA-256 checksums are available in [GitHub Releases](https://github.com/lgg/youtube-transcript-mobile/releases).
-
-Install updates over the existing app to preserve history and settings when signing identities are compatible.
-
----
-
-## Usage
-
-1. Share a video from YouTube or paste its link into the app.
-2. Select a provider, or open **Settings → Providers → Use recommended chain** and enable sequential fallback.
-3. Tap **Get transcript**, choose plain text or timestamps, then copy, share or save the result.
-
-Manual provider selection is the initial mode. Selecting the recommended chain preserves existing custom profiles.
 
 ---
 
@@ -127,24 +129,31 @@ See [provider contracts and limitations](docs/providers.md) for technical detail
 
 ---
 
-## Privacy
-
-History is stored locally. Each attempted provider receives the video ID or public URL and only its own API key if required. Clipboard access is limited to configured entry points or explicit paste. Retrieve only content you are authorized to use.
-
-[Privacy details](docs/privacy.md)
-
----
-
 ## Development
 
-Built with Kotlin and Jetpack Compose. Requires JDK 17–26, Android SDK 36, Build Tools 36.0.0 and Gradle 9.6.0; target SDK 35.
+### Android
+
+Kotlin and Jetpack Compose. Requires JDK 17–26 (CI uses JDK 21), Android SDK 36, Build Tools 36.0.0 and Gradle 9.6.0; minimum SDK 29, target SDK 35.
 
 ```sh
 cd android
 ./gradlew --continue :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-On Windows use `gradlew.bat`. Android verification uses standard GitHub-hosted Windows runners on relevant pull requests or manual dispatch. Signed releases require the existing signing key in repository secrets. iOS uses standard GitHub-hosted macOS runners; see [iOS preview](ios/README.md).
+On Windows use `gradlew.bat`. GitHub Actions verifies changes on `windows-latest`; signed APK publication requires configured signing secrets. A compatible signing identity is required for in-place updates.
+
+### iOS
+
+Swift, SwiftUI and Foundation; iOS 16+, ARM64. Local builds require macOS with Xcode and the iPhoneOS SDK. From the repository root:
+
+```sh
+swift test --package-path ios
+bash scripts/ios-ci.sh
+```
+
+The second command already includes tests, compilation, verification and IPA packaging. CI uses GitHub-hosted `macos-15`; the published Preview IPA requires personal re-signing with AltStore Classic / SideStore. The sideloading source is updated independently of application builds.
+
+[More about iOS development](ios/README.md) · [Build and releases](docs/releases.md)
 
 ---
 
@@ -154,13 +163,8 @@ On Windows use `gradlew.bat`. Android verification uses standard GitHub-hosted W
 | --- | --- |
 | [Changelog](CHANGELOG.md) | Release history |
 | [Providers](docs/providers.md) | Integration contracts and limitations |
-| [Privacy](docs/privacy.md) | Local data and network access |
-| [Build and releases](docs/releases.md) | Build and signing workflow |
+| [Android privacy](docs/privacy.md) | Local data and network access |
+| [Build and releases](docs/releases.md) | Android and iOS builds, signing and publication |
+| [iOS Preview](ios/README.md) | Installation, development and limitations |
 | [Contributing](CONTRIBUTING.md) | Development guidelines |
 | [Issues](https://github.com/lgg/youtube-transcript-mobile/issues) | Bug reports and feature requests |
-
----
-
-## Desktop companion
-
-Use [YouTube Transcript for Flow Launcher](https://github.com/lgg/Flow.Launcher.Plugin.YouTubeTranscript) on Windows.

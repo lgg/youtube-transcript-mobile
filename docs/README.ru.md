@@ -6,35 +6,46 @@
 
 **Субтитры YouTube — в текст за пару нажатий**
 
-Нативное мобильное приложение с таймкодами, локальной историей и гибкими цепочками провайдеров
+Нативное приложение для Android и iOS с таймкодами, локальной историей и гибкими цепочками провайдеров
 
 [![Быстрая установка](https://img.shields.io/badge/%D0%91%D1%8B%D1%81%D1%82%D1%80%D0%B0%D1%8F%20%D1%83%D1%81%D1%82%D0%B0%D0%BD%D0%BE%D0%B2%D0%BA%D0%B0-242424?style=for-the-badge&logo=githubpages&logoColor=white)](https://lgg.github.io/youtube-transcript-mobile/)
 
-[![AltStore · One Click](https://img.shields.io/badge/AltStore%20%C2%B7%20One%20Click-242424?style=for-the-badge&logo=apple&logoColor=white)](https://lgg.github.io/youtube-transcript-mobile/?install=altstore)  [![Obtainium · One Click](https://img.shields.io/badge/Obtainium%20%C2%B7%20One%20Click-242424?style=for-the-badge&logo=android&logoColor=white)](https://lgg.github.io/youtube-transcript-mobile/?install=obtainium)
+[![Obtainium · One Click](https://img.shields.io/badge/Obtainium%20%C2%B7%20One%20Click-242424?style=for-the-badge&logo=android&logoColor=white)](https://lgg.github.io/youtube-transcript-mobile/?install=obtainium)  [![AltStore · One Click](https://img.shields.io/badge/AltStore%20%C2%B7%20One%20Click-242424?style=for-the-badge&logo=apple&logoColor=white)](https://lgg.github.io/youtube-transcript-mobile/?install=altstore)
 
 [![Скачать APK](https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C%20APK-242424?style=for-the-badge&logo=android&logoColor=white)](https://lgg.github.io/youtube-transcript-mobile/?download=apk)  [![Скачать IPA](https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C%20IPA-242424?style=for-the-badge&logo=apple&logoColor=white)](https://lgg.github.io/youtube-transcript-mobile/?download=ipa)
 
-[![Release](https://img.shields.io/github/v/release/lgg/youtube-transcript-mobile?label=release&color=555555)](https://github.com/lgg/youtube-transcript-mobile/releases/latest)
 ![Android 10+](https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white)
 ![iOS preview](https://img.shields.io/badge/iOS-16%2B%20preview-8A8A8A?logo=apple&logoColor=white)
 ![Providers](https://img.shields.io/badge/providers-18-555555)
 ![Languages](https://img.shields.io/badge/languages-EN%20%7C%20RU-555555)
 
-[Возможности](#возможности-android) · [Установка](#установка) · [Провайдеры](#провайдеры) · [Документация](#документация) · [English](../README.md)
+[Возможности](#возможности) · [Установка](#установка) · [Провайдеры](#провайдеры) · [Разработка](#разработка) · [Документация](#документация) · [English](../README.md)
 
 </div>
 
 ---
 
-## Возможности Android
+## Возможности
 
-- **Получение субтитров** по ссылке, ID видео или через меню «Поделиться» в YouTube.
+Нативные клиенты для Android 10+ (стабильный релиз) и iOS 16+ (Preview) с общим набором основных возможностей.
+
+- **Получение субтитров** — по ссылке YouTube или ID видео.
 - **18 провайдеров** — 16 без личного API-ключа и два с персональными ключами.
-- **Гибкие цепочки** — именованные профили до 10 источников с заданным порядком, переключателями и таймаутами; остановка при первом валидном результате.
-- **Просмотр и экспорт** — обычный текст, таймкоды при наличии, постраничный просмотр длинных транскриптов, копирование всего текста, отправка и сохранение TXT.
-- **Локальная история** — поиск по названию, ID, провайдеру и тексту, повторный просмотр результатов.
-- **Быстрый доступ** — буфер обмена, виджет, плитка в шторке и ярлыки.
-- **Персонализация** — светлая, тёмная и системная темы, русский и английский языки, своё название и иконки приложения.
+- **Гибкая цепочка** — ручной выбор источника или последовательная проверка до 10 провайдеров в заданном порядке с настраиваемым таймаутом и остановкой при первом валидном результате.
+- **Просмотр и экспорт** — обычный текст, таймкоды при наличии, постраничный просмотр длинных транскриптов, копирование всего текста и экспорт TXT.
+- **Локальная история** — поиск по названию, ID, провайдеру или тексту, повторный просмотр сохранённых результатов.
+- **Персонализация** — светлая, тёмная и системная темы; английский и русский языки (локализация iOS пока частичная).
+- **Конфиденциальность** — история хранится локально; ключи защищены Android Keystore или iOS Keychain. Каждый выбранный сторонний сервис получает ID или публичную ссылку видео и только собственный API-ключ, если он необходим. Приложение получает готовые субтитры, не скачивает аудио и не распознаёт речь. [Подробнее о конфиденциальности Android](privacy.md) · [Особенности iOS](../ios/README.md).
+
+**Android:** дополнительно поддерживает меню «Поделиться» в YouTube, виджет, плитку быстрых настроек, ярлыки, именованные профили цепочек, своё название и иконки приложения.
+
+**iOS Preview:** основные возможности уже реализованы, но расширение «Поделиться», виджеты, именованные профили и полная функциональная идентичность Android пока отсутствуют. Подробнее — в [документации iOS](../ios/README.md) и [задаче #21](https://github.com/lgg/youtube-transcript-mobile/issues/21).
+
+### Как пользоваться
+
+1. Вставьте ссылку или ID видео; на Android также можно поделиться роликом непосредственно из YouTube.
+2. Выберите провайдера или включите последовательную цепочку в настройках. Android изначально использует ручной выбор; iOS — рекомендуемую цепочку.
+3. Нажмите «Получить транскрипт» (Get transcript), выберите обычный текст или таймкоды, затем скопируйте или экспортируйте результат.
 
 ---
 
@@ -55,10 +66,25 @@
   <tbody>
     <tr><td>Android</td><td>Android 10+</td><td><a href="https://lgg.github.io/youtube-transcript-mobile/?install=obtainium">Obtainium</a> · <a href="https://lgg.github.io/youtube-transcript-mobile/?download=apk">APK</a></td></tr>
     <tr><td>iOS</td><td>iOS 16+</td><td><a href="https://lgg.github.io/youtube-transcript-mobile/?install=altstore">AltStore Classic</a> · <a href="https://lgg.github.io/youtube-transcript-mobile/#ios">SideStore / Feather</a> · <a href="https://lgg.github.io/youtube-transcript-mobile/?download=ipa">IPA (Preview)</a></td></tr>
+    <tr><td>Windows</td><td>Windows 10/11 · Flow Launcher 2.1.4+</td><td><a href="https://github.com/lgg/Flow.Launcher.Plugin.YouTubeTranscript#installation">YouTube Transcript для Flow Launcher</a></td></tr>
   </tbody>
 </table>
 
 </div>
+
+### Ручная установка
+
+[Скачать актуальный APK](https://lgg.github.io/youtube-transcript-mobile/?download=apk) · [Скачать актуальный IPA](https://lgg.github.io/youtube-transcript-mobile/?download=ipa)
+
+Кнопки выбирают последние опубликованные файлы для соответствующей платформы (стабильный Android, iOS включая Preview). При недоступности GitHub API сайт использует каталог и сохранённые данные релизов. Для Android разрешите установку из этого источника при необходимости; IPA требует подписи через совместимый установщик. Контрольные суммы SHA-256 находятся в [релизах GitHub](https://github.com/lgg/youtube-transcript-mobile/releases).
+
+Для обновления устанавливайте новую версию поверх существующего приложения, чтобы сохранить историю и настройки (при совместимой подписи).
+
+### Android через Obtainium (рекомендуется)
+
+1. Установите [Obtainium](https://github.com/ImranR98/Obtainium).
+2. Нажмите [One Click — добавить в Obtainium](https://lgg.github.io/youtube-transcript-mobile/?install=obtainium) для готовой конфигурации с фильтрами Android-релизов и APK.
+3. Подтвердите добавление и установите приложение. Если deep link не сработал, на [сайте установки](https://lgg.github.io/youtube-transcript-mobile/#android) есть инструкция и кнопки копирования всех параметров.
 
 ### iOS через AltStore Classic / SideStore (рекомендуется)
 
@@ -73,30 +99,6 @@ https://lgg.github.io/youtube-transcript-mobile/altstore.json
 [Основной JSON (GitHub Pages)](https://lgg.github.io/youtube-transcript-mobile/altstore.json) · [Резервный Raw JSON](https://raw.githubusercontent.com/lgg/youtube-transcript-mobile/master/altstore.json) · [Релизы iOS](https://github.com/lgg/youtube-transcript-mobile/releases?q=ios-v)
 
 После добавления приложение и новые версии доступны в каталоге без ручного скачивания IPA. Feather использует тот же источник. AltStore PAL не поддерживается; периодическое продление личной подписи остаётся обязательным. iOS пока доступна как Preview; [инструкция и ограничения](../ios/README.md).
-
-### Android через Obtainium (рекомендуется)
-
-1. Установите [Obtainium](https://github.com/ImranR98/Obtainium).
-2. Нажмите [One Click — добавить в Obtainium](https://lgg.github.io/youtube-transcript-mobile/?install=obtainium) для готовой конфигурации с фильтрами Android-релизов и APK.
-3. Подтвердите добавление и установите приложение. Если deep link не сработал, на [сайте установки](https://lgg.github.io/youtube-transcript-mobile/#android) есть инструкция и кнопки копирования всех параметров.
-
-### Ручная установка
-
-[Скачать актуальный APK](https://lgg.github.io/youtube-transcript-mobile/?download=apk) · [Скачать актуальный IPA](https://lgg.github.io/youtube-transcript-mobile/?download=ipa)
-
-Кнопки выбирают последние опубликованные файлы для соответствующей платформы (стабильный Android, iOS включая Preview). При недоступности GitHub API сайт использует каталог и сохранённые данные релизов. Для Android разрешите установку из этого источника при необходимости; IPA требует подписи через совместимый установщик. Контрольные суммы SHA-256 находятся в [релизах GitHub](https://github.com/lgg/youtube-transcript-mobile/releases).
-
-Для обновления устанавливайте новую версию поверх существующего приложения, чтобы сохранить историю и настройки (при совместимой подписи).
-
----
-
-## Как пользоваться
-
-1. Поделитесь роликом из YouTube или вставьте ссылку в приложение.
-2. Выберите провайдера либо откройте **Настройки → Провайдеры → Выбрать рекомендуемую цепочку** и включите последовательный режим.
-3. Нажмите «Получить транскрипт», выберите формат текста и скопируйте, отправьте или сохраните результат.
-
-Изначально используется ручной выбор. Рекомендуемая цепочка сохраняет существующие пользовательские профили.
 
 ---
 
@@ -127,24 +129,31 @@ https://lgg.github.io/youtube-transcript-mobile/altstore.json
 
 ---
 
-## Конфиденциальность
-
-История хранится локально. Каждый используемый сервис получает ID или публичную ссылку видео и только собственный API-ключ, если он необходим. Буфер обмена читается через настроенные точки входа или при явной вставке. Получайте только разрешённый вам контент.
-
-[Подробнее о конфиденциальности](privacy.md)
-
----
-
 ## Разработка
 
-Kotlin и Jetpack Compose. Требуются JDK 17–26, Android SDK 36, Build Tools 36.0.0 и Gradle 9.6.0; целевой SDK — 35.
+### Android
+
+Kotlin и Jetpack Compose. Требуются JDK 17–26 (CI использует JDK 21), Android SDK 36, Build Tools 36.0.0 и Gradle 9.6.0; минимальный SDK — 29, целевой SDK — 35.
 
 ```sh
 cd android
 ./gradlew --continue :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-На Windows используйте `gradlew.bat`. Проверки Android выполняются на стандартном GitHub-hosted Windows-раннере для изменений Android или вручную. Для подписанного релиза нужен исходный ключ в secrets. iOS собирается на стандартном GitHub-hosted macOS-раннере; [инструкция AltStore](../ios/README.md).
+На Windows используйте `gradlew.bat`. GitHub Actions выполняет проверки на `windows-latest`; для публикации подписанного APK нужны настроенные секреты подписи. Совместимость ключа необходима для обновления без переустановки.
+
+### iOS
+
+Swift, SwiftUI и Foundation; iOS 16+, ARM64. Для локальной сборки нужен macOS с Xcode и iPhoneOS SDK; из корня репозитория:
+
+```sh
+swift test --package-path ios
+bash scripts/ios-ci.sh
+```
+
+Вторая команда уже включает тесты, компиляцию, проверку и упаковку IPA. CI использует GitHub-hosted `macos-15`; опубликованный Preview устанавливается после личной переподписи в AltStore Classic / SideStore. Каталог источника обновляется отдельно от сборки приложения.
+
+[Подробнее о разработке iOS](../ios/README.md) · [Сборка и релизы](releases.md)
 
 ---
 
@@ -154,13 +163,8 @@ cd android
 | --- | --- |
 | [История версий](../CHANGELOG.md) | Изменения в релизах |
 | [Провайдеры](providers.md) | Контракты и ограничения |
-| [Конфиденциальность](privacy.md) | Локальные данные и сетевой доступ |
-| [Сборка и релизы](releases.md) | Сборка и подпись APK |
+| [Конфиденциальность Android](privacy.md) | Локальные данные и сетевой доступ |
+| [Сборка и релизы](releases.md) | Сборка, подпись и публикация Android и iOS |
+| [iOS Preview](../ios/README.md) | Установка, разработка и ограничения |
 | [Участие в разработке](../CONTRIBUTING.md) | Правила разработки |
 | [Issues](https://github.com/lgg/youtube-transcript-mobile/issues) | Ошибки и предложения |
-
----
-
-## Версия для компьютера
-
-[YouTube Transcript для Flow Launcher](https://github.com/lgg/Flow.Launcher.Plugin.YouTubeTranscript) на Windows.
