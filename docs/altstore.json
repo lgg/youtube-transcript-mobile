@@ -1,8 +1,8 @@
 {
   "name": "YouTube Transcript Mobile",
   "identifier": "io.github.lgg.youtubetranscript.source",
-  "subtitle": "Official iOS releases",
-  "description": "Official GitHub release feed for AltStore Classic, SideStore and compatible sideloading clients.",
+  "subtitle": "Turn YouTube captions into text",
+  "description": "Turn YouTube captions into text in a few taps with YouTube Transcript Mobile, a native app for iPhone and iPad. Paste a YouTube video URL or ID, retrieve existing captions using configurable provider fallback, and read the transcript as plain text or with timestamps when available. Copy the full text, export it as a TXT file, or revisit results in local history. Choose light, dark or system appearance. Provider availability and language coverage depend on the video and third-party services. The iOS version is currently a preview. This official source tracks only YouTube Transcript Mobile and its iOS releases from GitHub, so you can install the app and discover updates in AltStore Classic, SideStore and other compatible clients.",
   "sourceURL": "https://lgg.github.io/youtube-transcript-mobile/altstore.json",
   "website": "https://lgg.github.io/youtube-transcript-mobile/",
   "nsfw": false,
@@ -17,7 +17,7 @@
       "bundleIdentifier": "io.github.lgg.youtubetranscript.ios",
       "developerName": "lgg",
       "subtitle": "Turn YouTube captions into text",
-      "localizedDescription": "Native iOS app for YouTube captions, provider fallback, timestamps, local history and TXT export. Preview builds are available for personal sideloading; see GitHub for current limitations.",
+      "localizedDescription": "Turn YouTube captions into text in a few taps with YouTube Transcript Mobile, a native app for iPhone and iPad. Paste a YouTube video URL or ID, retrieve existing captions using configurable provider fallback, and read the transcript as plain text or with timestamps when available. Copy the full text, export it as a TXT file, or revisit results in local history. Choose light, dark or system appearance. Provider availability and language coverage depend on the video and third-party services. The iOS version is currently a preview.",
       "iconURL": "https://lgg.github.io/youtube-transcript-mobile/ios-source-icon.png",
       "tintColor": "#242424",
       "category": "utilities",
@@ -47,5 +47,6 @@
       "size": 190975
     }
   ],
-  "news": []
+  "news": [],
+  "localizedDescription": "Turn YouTube captions into text in a few taps with YouTube Transcript Mobile, a native app for iPhone and iPad. Paste a YouTube video URL or ID, retrieve existing captions using configurable provider fallback, and read the transcript as plain text or with timestamps when available. Copy the full text, export it as a TXT file, or revisit results in local history. Choose light, dark or system appearance. Provider availability and language coverage depend on the video and third-party services. The iOS version is currently a preview. This official source tracks only YouTube Transcript Mobile and its iOS releases from GitHub, so you can install the app and discover updates in AltStore Classic, SideStore and other compatible clients."
 }
