@@ -2,6 +2,8 @@ name: Quick install Pages
 on:
   workflow_call:
   workflow_dispatch:
+  release:
+    types: [published]
   push:
     branches: [master]
     paths:
@@ -10,6 +12,7 @@ on:
       - 'docs/install.js'
       - 'docs/install-qr.svg'
       - 'docs/obtainium.json'
+      - 'docs/android-release.json'
       - '.github/workflows/pages.yml'
 permissions:
   contents: read
@@ -20,7 +23,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   deploy:
-    if: github.repository == 'lgg/youtube-transcript-mobile' && github.ref == 'refs/heads/master'
+    if: github.repository == 'lgg/youtube-transcript-mobile' && (github.ref == 'refs/heads/master' || (github.event_name == 'release' && startsWith(github.event.release.tag_name, 'android-v')))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:
@@ -49,9 +52,15 @@ jobs:
         with:
           enablement: true
       - name: Stage only public install files
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p _site
           cp docs/{index.html,install.css,install.js,install-qr.svg,ios-source-icon.png,altstore.json,obtainium.json} _site/
+          cp docs/android-release.json _site/android-release.json
+          if gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate --slurp > /tmp/install-releases.json; then
+            python3 scripts/stage-android-release.py /tmp/install-releases.json _site/android-release.json
+          fi
           touch _site/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:
