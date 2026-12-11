@@ -1,0 +1,333 @@
+import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
+enum Provider: String, CaseIterable, Codable, Identifiable {
+    case free = "FreeTranscriptAPI", clean = "CleanTranscript", tube = "TubeTranscript.com", co = "YouTubeTranscript.co", note = "TranscriptNote", youtu = "YouTuTranscript", transcribe = "TranscribeYouTube", transcription = "YouTubeToTranscription", scribe = "ScribeCue", tools = "YTTools.pro", web = "TranscriptYouTube", sub = "TubeScribeAI", chat = "Chatzam", archive = "CopyYouTubeTranscript", data = "DataToll", dig = "YouTube2Text", ai = "YouTube Transcript AI", yt = "YTTranscript.ai"
+    var id: String { rawValue }
+    var needsKey: Bool { self == .ai || self == .yt }
+    static let recommended = Array(allCases.prefix(10))
+}
+enum TranscriptError: LocalizedError {
+    case invalid, malformed, missingKey, http(Int), tooLarge, exhausted
+    var errorDescription: String? {
+        switch self {
+        case .invalid: return "Invalid YouTube link or video ID."
+        case .malformed: return "Invalid or incomplete transcript response."
+        case .missingKey: return "A personal API key is required."
+        case .http(let status): return "Provider returned HTTP \(status)."
+        case .tooLarge: return "Transcript exceeds the size limit."
+        case .exhausted: return "No provider returned a valid transcript."
+        }
+    }
+}
+struct Transcript: Codable, Identifiable, Equatable {
+    let video: String
+    let provider: Provider
+    let title: String
+    let plain: String
+    let timed: String?
+    let language: String?
+    let date: Date
+    var id: String { video + "|" + provider.rawValue }
+}
+enum Video {
+    static func parse(_ input: String) -> String? {
+        let s = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        func valid(_ x: String) -> Bool { x.range(of: #"^[A-Za-z0-9_-]{11}$"#, options: .regularExpression) != nil }
+        if valid(s) { return s }
+        let source = String(s.prefix(32768))
+        let regex = try! NSRegularExpression(pattern: #"https?://[^\s<>"']+"#, options: .caseInsensitive)
+        for match in regex.matches(in: source, range: NSRange(source.startIndex..., in: source)) {
+            guard let range = Range(match.range, in: source) else { continue }
+            let raw = String(source[range]).trimmingCharacters(in: CharacterSet(charactersIn: ".,)]}!"))
+            guard let u = URLComponents(string: raw), u.user == nil, u.password == nil, u.port == nil,
+                  let host = u.host?.lowercased() else { continue }
+            let p = u.path.split(separator: "/").map(String.init)
+            var candidate: String?
+            if host == "youtu.be", p.count == 1 { candidate = p[0] }
+            if ["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"].contains(host) {
+                if p == ["watch"] { candidate = u.queryItems?.first(where: { $0.name == "v" })?.value }
+                if p.count == 2, ["shorts", "live", "embed", "v"].contains(p[0]) { candidate = p[1] }
+            }
+            if let candidate = candidate, valid(candidate) { return candidate }
+        }
+        return nil
+    }
+    static func url(_ id: String) -> String { "https://www.youtube.com/watch?v=" + id }
+}
+enum Contracts {
+    static func request(_ p: Provider, id: String, key: String = "") throws -> URLRequest {
+        guard Video.parse(id) == id else { throw TranscriptError.invalid }
+        if p.needsKey && (key.isEmpty || key.utf8.count > 4096 || !key.utf8.allSatisfy({ (33...126).contains($0) })) { throw TranscriptError.missingKey }
+        let video = Video.url(id)
+        var endpoint: String
+        var query: [URLQueryItem] = []
+        var payload: [String: Any]?
+        var accept = "application/json"
+        func q(_ name: String, _ value: String) -> URLQueryItem { URLQueryItem(name: name, value: value) }
+        switch p {
+        case .free: endpoint = "https://api.freetranscriptapi.com/v1/transcript"; query = [q("video_url",id),q("format","json")]
+        case .clean: endpoint = "https://cleantranscript.com/transcript/\(id).txt"; accept = "text/plain"
+        case .tube: endpoint = "https://yt-to-text.com/api/v1/Subtitles"; payload = ["video_id":id]
+        case .co: endpoint = "https://yt-transcript-worker.info-3dproductlab.workers.dev/api/transcript"; payload = ["url":video]
+        case .note: endpoint = "https://transcriptnote.com/api/transcript"; query = [q("url",video),q("lang","")]
+        case .youtu: endpoint = "https://yoututranscript.com/transcript/\(id)"; accept = "text/html"
+        case .transcribe: endpoint = "https://transcribeyoutube.com/api/transcript"; payload = ["url":video,"lang":"auto"]
+        case .transcription: endpoint = "https://youtubetotranscription.com/api/transcript"; query = [q("v",id)]
+        case .scribe: endpoint = "https://scribecue.com/api/transcript/"; query = [q("v",id)]
+        case .tools: endpoint = "https://yttools.pro/api/youtube/transcript"; query = [q("v",id)]
+        case .web: endpoint = "https://transcriptyoutube.com/watch"; query = [q("v",id)]; accept = "text/html"
+        case .sub: endpoint = "https://tubescribeai.com/api/transcript"; query = [q("v",id)]
+        case .chat: endpoint = "https://chatzam.com/api/transcript"; payload = ["url":video,"lang":"en"]
+        case .archive: endpoint = "https://copyyoutubetranscript.com/transcript/\(id)/download/srt/"; accept = "text/plain, application/x-subrip"
+        case .data: endpoint = "https://datatoll.app/v1/extract/youtube-transcript-intel"; query = [q("video",id),q("max_videos","1")]
+        case .dig: endpoint = "https://youtube2text.diguardia.org/api/transcript"; payload = ["url":video,"lang":"en"]
+        case .ai: endpoint = "https://youtube-transcript.ai/transcript/\(id).txt"; accept = "text/plain"
+        case .yt: endpoint = "https://yttranscript.ai/api/v1/transcripts"; payload = ["ids":[id]]
+        }
+        guard var u = URLComponents(string: endpoint) else { throw TranscriptError.invalid }
+        if !query.isEmpty { u.queryItems = query }
+        guard let url = u.url else { throw TranscriptError.invalid }
+        var req = URLRequest(url: url)
+        req.setValue(accept, forHTTPHeaderField: "Accept")
+        if let payload = payload {
+            req.httpMethod = "POST"
+            req.httpBody = try JSONSerialization.data(withJSONObject: payload)
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        if p.needsKey { req.setValue("Bearer " + key, forHTTPHeaderField: "Authorization") }
+        if p == .tube { req.setValue("1",forHTTPHeaderField:"x-app-version"); req.setValue("tubetranscript",forHTTPHeaderField:"x-source") }
+        return req
+    }
+
+    typealias Object = [String: Any]
+    static func object(_ x: Any?) throws -> Object {
+        guard let o = x as? Object else { throw TranscriptError.malformed }
+        return o
+    }
+    static func list(_ x: Any?) throws -> [Object] {
+        guard let a = x as? [Object], !a.isEmpty else { throw TranscriptError.malformed }
+        return a
+    }
+    static func check(_ o: Object, id: String, identity: String? = nil, preview: Bool = false) throws {
+        if o["partial"] as? Bool == true || o["truncated"] as? Bool == true || (!preview && o["preview"] as? Bool == true) { throw TranscriptError.malformed }
+        for f in ["success","ok"] where o[f] != nil { if o[f] as? Bool != true { throw TranscriptError.malformed } }
+        if let e = o["error"], !(e is NSNull), e as? Bool != false, e as? String != "" { throw TranscriptError.malformed }
+        for f in ["videoId","video_id"] where o[f] != nil { if o[f] as? String != id { throw TranscriptError.malformed } }
+        if let f = identity, o[f] as? String != id { throw TranscriptError.malformed }
+    }
+    static func validTime(_ x: Double) -> Bool { x.isFinite && x >= 0 && x <= 315360000 }
+    static func time(_ x: Any?, divisor: Double = 1, allowString: Bool = false) -> Double? {
+        let n: Double?
+        if let x = x as? NSNumber { n = x.doubleValue }
+        else if allowString, let s = x as? String { n = Double(s) }
+        else { n = nil }
+        guard let v = n.map({ $0 / divisor }), validTime(v) else { return nil }; return v
+    }
+    static func stamp(_ s: Double) -> String {
+        let n = Int64((s * 1000).rounded())
+        return String(format:"[%02lld:%02lld:%02lld.%03lld]", n/3600000, n/60000%60, n/1000%60, n%1000)
+    }
+    static func text(_ s: String) throws -> String {
+        let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty, !t.contains("\0"), t.utf16.count <= 1_000_000 else { throw TranscriptError.malformed }; return t
+    }
+    static func normalized(_ s: String) -> String { s.filter { !$0.isWhitespace } }
+    static func language(_ x: Any?) -> String? {
+        guard let s = x as? String, s.lowercased() != "auto", s.count <= 35,
+              s.range(of: #"^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$"#, options: .regularExpression) != nil else { return nil }
+        return s
+    }
+    static func parse(_ p: Provider, id: String, body: Data) throws -> Transcript {
+        guard Video.parse(id) == id else { throw TranscriptError.invalid }
+        guard body.count <= 8*1024*1024, let raw = String(data:body,encoding:.utf8), !raw.contains("\0") else { throw TranscriptError.tooLarge }
+        let s = raw.trimmingCharacters(in: CharacterSet(charactersIn:"\u{FEFF}"))
+        var title = "", lang: String?, plain: [String] = [], timed: [String] = []
+        var timing = true, previous = -1.0, count = 0, timedCount = 0
+        func add(_ value: String, _ start: Double?, _ end: Double? = nil, strict: Bool = true, needsEnd: Bool = false) throws {
+            try Task.checkCancellation()
+            let v = value.trimmingCharacters(in:.whitespacesAndNewlines)
+            let valid = start.map { validTime($0) && $0 >= previous && (!needsEnd || end != nil) && (end.map { validTime($0) } ?? true) && (end.map { $0 >= (start ?? 0) } ?? true) } ?? false
+            if !valid { if strict { throw TranscriptError.malformed }; timing = false }
+            if let start = start, valid { previous = start }
+            if v.isEmpty { return }
+            count += v.utf16.count + 1
+            guard count <= 1_000_001 else { throw TranscriptError.tooLarge }
+            plain.append(try text(v))
+            if timing, let start = start {
+                let line = stamp(start) + " " + v
+                timedCount += line.utf16.count + 1
+                if timedCount <= 1_000_001 { timed.append(line) } else { timing = false; timed.removeAll() }
+            }
+        }
+        func seconds(_ s: String) -> Double? {
+            let pieces = s.split(separator:":").compactMap { Double($0.replacingOccurrences(of:",",with:".")) }
+            guard (2...3).contains(pieces.count), pieces.allSatisfy({$0 >= 0}), pieces.last! < 60, pieces.count != 3 || pieces[1] < 60 else { return nil }
+            let total = pieces.reduce(0) { $0 * 60 + $1 }
+            return validTime(total) ? total : nil
+        }
+        func segments(_ a: [Object], start: String, value: String = "text", duration: String? = nil, end: String? = nil, scale: Double = 1, strict: Bool = true, strings: Bool = false) throws {
+            for o in a {
+                guard let v = o[value] as? String else { throw TranscriptError.malformed }
+                let t = time(o[start],divisor:scale,allowString:strings)
+                var finish: Double?
+                if let e = end { finish = time(o[e],divisor:scale,allowString:strings) }
+                if let d = duration, let t = t, let delta = time(o[d],divisor:scale,allowString:strings) { finish = t+delta }
+                try add(v,t,finish,strict:strict,needsEnd:duration != nil || end != nil)
+            }
+        }
+        var aggregate: String?
+        func requireAggregate(_ x: Any?) throws { guard let a = x as? String else { throw TranscriptError.malformed }; aggregate = a }
+        func requireCount(_ x: Any?, _ size: Int) throws { guard let n = x as? NSNumber, n.doubleValue == Double(size) else { throw TranscriptError.malformed } }
+        let lines = s.replacingOccurrences(of:"\r\n",with:"\n").components(separatedBy:"\n")
+        if p == .clean || p == .ai {
+            let prefix = p == .clean ? "# URL: " : "Source video: "
+            guard lines.prefix(12).contains(prefix + Video.url(id)), let first = lines.first else { throw TranscriptError.malformed }
+            title = first.replacingOccurrences(of:"# Transcript:",with:"").trimmingCharacters(in:CharacterSet(charactersIn:"# "))
+            let rx = try NSRegularExpression(pattern: #"^\[(\d+:\d{2}(?::\d{2})?)\]\s+(.+)$"#)
+            var started = false
+            for line in lines {
+                if let m = rx.firstMatch(in:line,range:NSRange(line.startIndex...,in:line)), let a = Range(m.range(at:1),in:line), let b = Range(m.range(at:2),in:line) {
+                    started = true; try add(String(line[b]),seconds(String(line[a])),strict:p == .clean)
+                } else if started && !line.trimmingCharacters(in:.whitespaces).isEmpty {
+                    if p == .clean { throw TranscriptError.malformed }
+                    try add(line,nil,strict:false)
+                }
+            }
+        } else if p == .archive {
+            let blocks = s.replacingOccurrences(of:"\r\n",with:"\n").trimmingCharacters(in:.whitespacesAndNewlines).components(separatedBy:"\n\n")
+            for (index, block) in blocks.enumerated() {
+                let l = block.components(separatedBy:"\n")
+                guard l.count >= 3, Int(l[0]) == index+1 else { throw TranscriptError.malformed }
+                let t = l[1].components(separatedBy:" --> ")
+                guard t.count == 2, let end = seconds(t[1]) else { throw TranscriptError.malformed }
+                try add(l.dropFirst(2).joined(separator:"\n"),seconds(t[0]),end)
+            }
+        } else if p == .youtu || p == .web {
+            func matches(_ pattern: String, _ input: String) throws -> [[String]] {
+                let regex = try NSRegularExpression(pattern:pattern)
+                return regex.matches(in:input,range:NSRange(input.startIndex...,in:input)).map { m in
+                    (0..<m.numberOfRanges).map { Range(m.range(at:$0),in:input).map { String(input[$0]) } ?? "" }
+                }
+            }
+            func decode(_ value: String) throws -> String {
+                var out = value
+                let entities = try matches(#"&(#x[0-9a-fA-F]+|#[0-9]+|[A-Za-z]+);"#,value)
+                for e in entities {
+                    let common = ["amp":"&","lt":"<","gt":">","quot":"\"","apos":"'","nbsp":" ","ndash":"–","mdash":"—","hellip":"…","rsquo":"’","lsquo":"‘","rdquo":"”","ldquo":"“"]
+                    var decoded = common[e[1]]
+                    if decoded == nil, e[1].hasPrefix("#") {
+                        let hex = e[1].hasPrefix("#x")
+                        if let n = UInt32(e[1].dropFirst(hex ? 2 : 1),radix:hex ? 16 : 10), n != 0, let scalar = UnicodeScalar(n) { decoded = String(scalar) }
+                    }
+                    guard let d = decoded else { throw TranscriptError.malformed }
+                    out = out.replacingOccurrences(of:e[0],with:d)
+                }
+                return out
+            }
+            let visible = s.replacingOccurrences(of:#"(?is)<(script|style|template)\b[^>]*>.*?</\1\s*>|<!--.*?-->"#,with:"",options:.regularExpression)
+            let lists = try matches(#"(?is)<ol\b([^>]{0,2048})>(.*?)</ol>"#,visible)
+            var candidates: [[(String,Double)]] = []
+            for l in lists where p != .web || l[1].contains("transcript-list") {
+                let rows = try matches(#"(?is)<li\b[^>]{0,2048}>(.*?)</li>"#,l[2])
+                let remainder = l[2].replacingOccurrences(of:#"(?is)<li\b[^>]{0,2048}>.*?</li>"#,with:"",options:.regularExpression)
+                if rows.isEmpty || !remainder.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty { continue }
+                var result: [(String,Double)] = []
+                for row in rows {
+                    let m = try matches(#"(?is)^\s*<a\b([^>]+)>([^<]+)</a>\s*<(p|div)\b[^>]*>(.*?)</\3>\s*$"#,row[1])
+                    guard let a = m.first, let href = try matches(#"(?i)\bhref\s*=\s*["']([^"']+)["']"#,a[1]).first else { result=[]; break }
+                    let url = try decode(href[1])
+                    guard Video.parse(url) == id, let t = seconds(try decode(a[2]).trimmingCharacters(in:.whitespaces)), let q = URLComponents(string:url)?.queryItems?.first(where:{$0.name=="t"})?.value, let target = Double(q.hasSuffix("s") ? String(q.dropLast()) : q), abs(t-target)<=1 else { result=[]; break }
+                    var v = a[4].replacingOccurrences(of:#"(?is)^\s*<p\b[^>]*>(.*?)</p>\s*$"#,with:"$1",options:.regularExpression)
+                    v = v.replacingOccurrences(of:#"(?i)<br\s*/?>"#,with:"\n",options:.regularExpression)
+                    guard !v.contains("<") else { result=[]; break }
+                    result.append((try decode(v),t))
+                }
+                if result.count == rows.count { candidates.append(result) }
+            }
+            guard candidates.count == 1 else { throw TranscriptError.malformed }
+            for (v,t) in candidates[0] { try add(v,t) }
+        } else {
+            let root = try object(JSONSerialization.jsonObject(with:body))
+            try check(root,id:id,preview:p == .data)
+            title = root["title"] as? String ?? ""
+            lang = language(root["language"] ?? root["lang"])
+            switch p {
+            case .free: guard lang != nil else { throw TranscriptError.malformed }; try segments(list(root["transcript"]),start:"start",duration:"duration",strict:false)
+            case .tube:
+                guard root["status"] as? String == "READY", root["videoID"] == nil || root["videoID"] as? String == id || root["videoID"] as? String == "" else { throw TranscriptError.malformed }
+                let d = try object(root["data"]); try check(d,id:id)
+                if title.isEmpty { title = d["title"] as? String ?? "" }
+                try segments(list(d["transcripts"]),start:"s",value:"t",end:"e",strings:true)
+            case .co:
+                let m = try object(root["metadata"]); try check(m,id:id,identity:"id")
+                title = m["title"] as? String ?? ""; lang = language(m["language"])
+                try segments(list(root["transcript"]),start:"startMs",end:"endMs",scale:1000,strings:true)
+            case .note: try check(root,id:id,identity:"videoId"); try segments(list(root["segments"]),start:"start")
+            case .transcribe:
+                try check(root,id:id,identity:"videoId"); lang = language(root["selectedLang"])
+                guard root["ok"] as? Bool == true, lang != nil else { throw TranscriptError.malformed }
+                try segments(list(root["transcript"]),start:"start",duration:"dur",strict:false)
+            case .transcription:
+                try check(root,id:id,identity:"videoId"); guard lang != nil else { throw TranscriptError.malformed }
+                let a = try list(root["cues"]); try requireCount(root["cueCount"],a.count); try requireAggregate(root["text"])
+                try segments(a,start:"startMs",duration:"durationMs",scale:1000,strict:false)
+            case .scribe:
+                let m = try object(root["meta"]); try check(m,id:id,identity:"id"); title = m["title"] as? String ?? ""
+                try segments(list(root["segments"]),start:"s",value:"t",duration:"d")
+            case .tools:
+                guard root["success"] as? Bool == true else { throw TranscriptError.malformed }
+                let d = try object(root["data"]); try check(d,id:id,identity:"videoId"); title = d["title"] as? String ?? ""; lang = language(d["language"])
+                try requireAggregate(d["fullText"]); try segments(list(d["segments"]),start:"offset",duration:"duration")
+            case .sub: try check(root,id:id,identity:"videoId"); try segments(list(root["cues"]),start:"startMs",end:"endMs",scale:1000)
+            case .chat: try requireAggregate(root["text"]); try segments(list(root["segments"]),start:"start",duration:"dur")
+            case .dig:
+                try check(root,id:id,identity:"video_id"); let a = try list(root["segments"]); try requireCount(root["segment_count"],a.count); try requireAggregate(root["text"])
+                try segments(a,start:"start",duration:"duration",strict:false)
+            case .data:
+                guard root["extractor"] as? String == "youtube_transcript_intel", root["charged"] as? Bool == false, root["preview"] as? Bool == true else { throw TranscriptError.malformed }
+                let items = try list(root["items"]); try requireCount(root["count"],items.count)
+                guard items.count == 1 else { throw TranscriptError.malformed }
+                let d = items[0]; try check(d,id:id,identity:"video_id")
+                guard d["is_live"] as? Bool == false, Video.parse(d["video_url"] as? String ?? "") == id else { throw TranscriptError.malformed }
+                title = d["title"] as? String ?? ""; lang = language(d["language_code"])
+                let a = try list(d["segments"]); try requireCount(d["segment_count"],a.count); try requireAggregate(d["transcript_text"])
+                try segments(a,start:"start_ms",duration:"duration_ms",scale:1000,strict:false)
+            case .yt:
+                guard root["success"] as? Bool == true else { throw TranscriptError.malformed }
+                let a = try list(root["data"]).filter {$0["videoId"] as? String == id}
+                guard a.count == 1 else { throw TranscriptError.malformed }
+                let d = a[0]; try check(d,id:id); title = d["title"] as? String ?? ""
+                try segments(list(d["transcript"]),start:"offset",strict:false)
+            default: throw TranscriptError.malformed
+            }
+        }
+        let output = try text(plain.joined(separator:p == .tube ? " " : "\n"))
+        if let aggregate = aggregate, normalized(try text(aggregate)) != normalized(output) { throw TranscriptError.malformed }
+        let cleanTitle = String(title.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) }.prefix(500))
+        return Transcript(video:id,provider:p,title:cleanTitle.isEmpty ? id : cleanTitle,plain:output,timed:timing ? try text(timed.joined(separator:"\n")) : nil,language:lang,date:Date())
+    }
+}
+final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
+}
+struct Client {
+    static func fetch(_ p: Provider, id: String, key: String, timeout: Double) async throws -> Transcript {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpShouldSetCookies = false
+        config.httpCookieStorage = nil
+        config.urlCache = nil
+        config.timeoutIntervalForRequest = timeout
+        config.timeoutIntervalForResource = timeout
+        let session = URLSession(configuration:config,delegate:NoRedirect(),delegateQueue:nil)
+        defer { session.invalidateAndCancel() }
+        var req = try Contracts.request(p,id:id,key:key); req.timeoutInterval = timeout
+        let (body,response) = try await session.data(for:req)
+        guard let status = (response as? HTTPURLResponse)?.statusCode else { throw TranscriptError.malformed }
+        guard (200...299).contains(status) else { throw TranscriptError.http(status) }
+        try Task.checkCancellation()
+        return try Contracts.parse(p,id:id,body:body)
+    }
+}

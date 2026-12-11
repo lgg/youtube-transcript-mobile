@@ -12,7 +12,7 @@ A native mobile app with timestamps, local history and configurable provider fal
 
 [![Release](https://img.shields.io/github/v/release/lgg/youtube-transcript-mobile?label=release&color=555555)](https://github.com/lgg/youtube-transcript-mobile/releases/latest)
 ![Android 10+](https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white)
-![iOS planned](https://img.shields.io/badge/iOS-planned-8A8A8A?logo=apple&logoColor=white)
+![iOS preview](https://img.shields.io/badge/iOS-16%2B%20preview-8A8A8A?logo=apple&logoColor=white)
 ![Providers](https://img.shields.io/badge/providers-18-555555)
 ![Languages](https://img.shields.io/badge/languages-EN%20%7C%20RU-555555)
 
@@ -22,7 +22,7 @@ A native mobile app with timestamps, local history and configurable provider fal
 
 ---
 
-## Features
+## Android features
 
 - **Get transcripts** from a YouTube URL, video ID or the YouTube share menu.
 - **18 caption providers** — 16 without a personal API key and two with optional personal credentials.
@@ -39,7 +39,7 @@ A native mobile app with timestamps, local history and configurable provider fal
 | Platform | Status |
 | --- | --- |
 | Android 10+ | [Available — signed APK](https://github.com/lgg/youtube-transcript-mobile/releases/latest) |
-| iOS | Planned — no build available yet |
+| iOS 16+ | [Preview build instructions / AltStore](ios/README.md) |
 
 ### Android via Obtainium (recommended)
 
@@ -50,7 +50,7 @@ A native mobile app with timestamps, local history and configurable provider fal
    https://github.com/lgg/youtube-transcript-mobile
    ```
 
-3. Install the stable APK. Obtainium can track future releases.
+3. Install the stable APK. Obtainium can track future stable releases (exclude pre-releases and use APK asset filter).
 
 ### Manual installation
 
@@ -114,7 +114,7 @@ cd android
 ./gradlew --continue :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-On Windows use `gradlew.bat`. CI and signed releases use a dedicated self-hosted Windows runner with explicit authorization; pushes and merges do not automatically rerun CI.
+On Windows use `gradlew.bat`. Android verification uses standard GitHub-hosted Windows runners on relevant pull requests or manual dispatch. Signed releases require the existing signing key in repository secrets. iOS uses standard GitHub-hosted macOS runners; see [iOS preview](ios/README.md).
 
 ---
 

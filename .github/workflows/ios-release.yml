@@ -1,0 +1,68 @@
+name: iOS
+on:
+  pull_request:
+    branches: [master]
+    types: [opened, synchronize, reopened, closed]
+    paths:
+      - 'ios/**'
+      - 'scripts/ios-ci.sh'
+      - '.github/workflows/ios-release.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ios-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.event.action != 'closed'
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - run: bash scripts/ios-ci.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-ipa-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            dist/*.ipa
+            dist/*.sha256
+          retention-days: 1
+          if-no-files-found: error
+  publish:
+    if: github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          persist-credentials: false
+      - name: Recover verified IPA and publish preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+        run: |
+          set -euo pipefail
+          head_tree=$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$HEAD_SHA" --jq .tree.sha)
+          merge_tree=$(git rev-parse HEAD^{tree})
+          test "$head_tree" = "$merge_tree"
+          run_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ios-release.yml/runs?event=pull_request&head_sha=$HEAD_SHA&status=success" --jq '.workflow_runs[0].id // empty')
+          test -n "$run_id"
+          gh run download "$run_id" --name "ios-ipa-$HEAD_SHA" --dir dist
+          cd dist
+          sha256sum -c *.sha256
+          ipa=$(find . -maxdepth 1 -name '*.ipa' -printf '%f\n')
+          version=${ipa#YouTubeTranscript-iOS-}
+          version=${version%.ipa}
+          test -n "$version"
+          tag="ios-v$version-preview.1"
+          if gh release view "$tag" >/dev/null 2>&1; then echo "Release already exists; bump iOS version before publishing another preview."; exit 0; fi
+          gh release create "$tag" "$ipa" "$ipa.sha256" --target "$MERGE_SHA" --title "iOS $version Preview 1" --prerelease --latest=false --notes "First native iOS preview. Device IPA for AltStore Classic / SideStore re-signing. Requires iOS 16 or newer. No Apple developer account secrets used by CI. Physical iPhone installation and live provider acceptance remain pending; see issue #21. Download the IPA, open AltStore Classic > My Apps > + and select the file. Android stable releases remain unchanged."

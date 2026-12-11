@@ -1,5 +1,10 @@
 # Changelog
 
+## iOS 1.0.0 preview (in development)
+
+- Native SwiftUI initial implementation, 18 provider request/response adapters, configurable fallback, local history, Keychain, copying and TXT export.
+- Standard GitHub-hosted iOS and Android CI; device IPA packaging for personal sideloading. Physical device acceptance pending (#21).
+
 ## 1.4.3
 
 - Honor the configured whole-call timeout rather than OkHttp's shorter default phase timeout; bound all attempts.
