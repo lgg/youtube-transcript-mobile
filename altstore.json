@@ -5,6 +5,10 @@
   "description": "Official GitHub release feed for AltStore Classic, SideStore and compatible sideloading clients.",
   "sourceURL": "https://raw.githubusercontent.com/lgg/youtube-transcript-mobile/master/altstore.json",
   "website": "https://lgg.github.io/youtube-transcript-mobile/",
+  "nsfw": false,
+  "featuredApps": [
+    "io.github.lgg.youtubetranscript.ios"
+  ],
   "iconURL": "https://raw.githubusercontent.com/lgg/youtube-transcript-mobile/master/docs/ios-source-icon.png",
   "tintColor": "#242424",
   "apps": [
@@ -17,6 +21,8 @@
       "iconURL": "https://raw.githubusercontent.com/lgg/youtube-transcript-mobile/master/docs/ios-source-icon.png",
       "tintColor": "#242424",
       "category": "utilities",
+      "screenshots": [],
+      "screenshotURLs": [],
       "versions": [
         {
           "version": "1.0.0",
@@ -38,14 +44,8 @@
       "versionDate": "2026-12-11",
       "versionDescription": "First native iOS preview. Device IPA for AltStore Classic / SideStore re-signing. Requires iOS 16 or newer. No Apple developer account secrets used by CI. Physical iPhone installation and live provider acceptance remain pending; see issue #21. Download the IPA, open AltStore Classic > My Apps > + and select the file. Android stable releases remain unchanged.",
       "downloadURL": "https://github.com/lgg/youtube-transcript-mobile/releases/download/ios-v1.0.0-preview.1/YouTubeTranscript-iOS-1.0.0.ipa",
-      "size": 190975,
-      "screenshots": [],
-      "screenshotURLs": []
+      "size": 190975
     }
   ],
-  "news": [],
-  "nsfw": false,
-  "featuredApps": [
-    "io.github.lgg.youtubetranscript.ios"
-  ]
+  "news": []
 }
