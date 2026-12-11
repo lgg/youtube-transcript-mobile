@@ -1,74 +1,80 @@
 <div align="center">
 
-  <img src="docs/logo.svg" width="112" height="112" alt="YouTube Transcript Mobile logo">
+<img src="docs/logo.svg" width="128" alt="YouTube Transcript Mobile">
 
-  <h1>YouTube Transcript Mobile</h1>
+# YouTube Transcript Mobile
 
-  <p><strong>Turn YouTube captions into text in a few taps</strong></p>
-  <p>A native mobile app with timestamps, local history and sequential provider fallback</p>
+**Turn YouTube captions into text in a few taps**
 
-  <a href="https://github.com/lgg/youtube-transcript-mobile/releases/latest"><img src="https://img.shields.io/badge/Download-APK-242424?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK"></a>
+A native mobile app with timestamps, local history and configurable provider fallback.
 
-  <p>
-    <a href="https://github.com/lgg/youtube-transcript-mobile/releases/latest"><img src="https://img.shields.io/github/v/release/lgg/youtube-transcript-mobile?label=release" alt="Latest release"></a>
-    <a href="https://github.com/lgg/youtube-transcript-mobile/releases/latest"><img src="https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white" alt="Android 10+"></a>
-    <img src="https://img.shields.io/badge/iOS-planned-8A8A8A?logo=apple&logoColor=white" alt="iOS planned">
-    <img src="https://img.shields.io/badge/Providers-18-555555" alt="18 providers">
-    <img src="https://img.shields.io/badge/Languages-EN%20%7C%20RU-555555" alt="English and Russian">
-  </p>
+[![Download APK](https://img.shields.io/badge/Android-Download%20APK-242424?style=for-the-badge&logo=android&logoColor=white)](https://github.com/lgg/youtube-transcript-mobile/releases/latest)
 
-  <p><a href="docs/README.ru.md">Русский</a> · <a href="https://github.com/lgg/youtube-transcript-mobile/releases">All releases</a> · <a href="https://github.com/lgg/youtube-transcript-mobile/issues">Feedback</a></p>
+[![Release](https://img.shields.io/github/v/release/lgg/youtube-transcript-mobile?label=release&color=555555)](https://github.com/lgg/youtube-transcript-mobile/releases/latest)
+![Android 10+](https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white)
+![iOS planned](https://img.shields.io/badge/iOS-planned-8A8A8A?logo=apple&logoColor=white)
+![Providers](https://img.shields.io/badge/providers-18-555555)
+![Languages](https://img.shields.io/badge/languages-EN%20%7C%20RU-555555)
+
+[Features](#features) · [Installation](#installation) · [Providers](#providers) · [Documentation](#documentation) · [Русский](docs/README.ru.md)
 
 </div>
 
+---
+
 ## Features
 
-- **Get captions** from a YouTube link or video ID, or share a video directly from YouTube.
-- **18 hosted providers**, including 16 that do not require a personal API key.
-- **Sequential fallback:** try up to 10 sources in order, stop at the first valid result, and save custom named chains with individual switches and timeouts.
-- **Read and export:** plain text or timestamps when available, paginated long transcripts, copy all text, share a TXT attachment or save a file.
-- **Local history:** search by title, video ID, provider or transcript text; revisit results without fetching them again.
-- **Quick access:** clipboard, home screen widget, Quick Settings tile and launcher shortcuts.
-- **Personalization:** light, dark and system themes, English and Russian, custom display name and launcher icons.
+- **Get transcripts** from a YouTube URL, video ID or the YouTube share menu.
+- **18 caption providers** — 16 without a personal API key and two with optional personal credentials.
+- **Smart fallback** — save named profiles with up to 10 ordered providers, individual switches and configurable timeouts; stop at the first valid result.
+- **Read and export** — plain text, timestamps when available, paginated long transcripts, full-text copy, TXT sharing and file export.
+- **Local history** — search by video title, ID, provider or transcript text and revisit saved results.
+- **Quick access** — clipboard, home screen widget, Quick Settings tile and launcher shortcuts.
+- **Personalization** — light, dark and system themes, English and Russian, custom app name and launcher icons.
+
+---
 
 ## Installation
 
-### Android — available
+| Platform | Status |
+| --- | --- |
+| Android 10+ | [Available — signed APK](https://github.com/lgg/youtube-transcript-mobile/releases/latest) |
+| iOS | Planned — no build available yet |
 
-Requires **Android 10 or later**.
-
-**Recommended: Obtainium**
+### Android via Obtainium (recommended)
 
 1. Install [Obtainium](https://github.com/ImranR98/Obtainium).
-2. Add the repository as a new app:
+2. Add the repository URL as a new app:
 
    ```text
    https://github.com/lgg/youtube-transcript-mobile
    ```
 
-3. Select the stable release APK and install. Obtainium can then track future updates.
+3. Install the stable APK. Obtainium can track future releases.
 
-**Manual installation:** open the [latest release](https://github.com/lgg/youtube-transcript-mobile/releases/latest), download the signed `YouTubeTranscript-Android-<version>.apk` file from Assets, and open it on Android. Allow installation from that source if prompted. For updates, install over the existing app to preserve settings and history. The release also includes a SHA-256 checksum.
+### Manual installation
 
-### iOS — planned
+Download the signed `YouTubeTranscript-Android-<version>.apk` from the [latest release](https://github.com/lgg/youtube-transcript-mobile/releases/latest) and open it on Android. Allow installation from that source if prompted. A SHA-256 checksum is included in each release.
 
-An iOS version is planned. No iOS build is available yet.
+Install updates over the existing app to preserve history and settings.
+
+---
 
 ## Usage
 
 1. Share a video from YouTube or paste its link into the app.
 2. Select a provider, or open **Settings → Providers → Use recommended chain** and enable sequential fallback.
-3. Tap **Get transcript**, then choose plain text or timestamps and copy, share or save the result.
+3. Tap **Get transcript**, choose plain text or timestamps, then copy, share or save the result.
 
-Manual provider selection remains the initial mode. Selecting the recommended chain does not overwrite your saved profiles.
+Manual provider selection is the initial mode. Selecting the recommended chain preserves existing custom profiles.
+
+---
 
 ## Providers
 
-### Recommended keyless chain
+The recommended keyless preset tries the following sources in order:
 
-The app offers the following preset, in this order:
-
-| Priority | Provider |
+| # | Provider |
 | :---: | --- |
 | 1 | FreeTranscriptAPI |
 | 2 | CleanTranscript |
@@ -81,37 +87,49 @@ The app offers the following preset, in this order:
 | 9 | ScribeCue |
 | 10 | YTTools.pro |
 
-### Other providers
+**Additional keyless sources:** TranscriptYouTube, TubeScribeAI, Chatzam (English captions), CopyYouTubeTranscript (archive only), DataToll and YouTube2Text. Some are experimental and may be unavailable.
 
-| Service | Access |
-| --- | --- |
-| TranscriptYouTube | No key · experimental; device probe failed |
-| TubeScribeAI | No key · experimental |
-| Chatzam | No key · requests English captions |
-| CopyYouTubeTranscript | No key · archived transcripts only |
-| DataToll | No key · experimental; last device probe unavailable |
-| YouTube2Text | No key · experimental; last device probe unavailable |
-| YouTube Transcript AI | Personal API key |
-| YTTranscript.ai | Personal API key and API-enabled plan |
+**Personal API keys:** YouTube Transcript AI and YTTranscript.ai (an API-enabled plan may be required).
 
-The recommended order is based on available testing, not guaranteed availability. Third-party services may impose quotas, change their interfaces or fail on individual videos. The app uses existing captions; it does not download audio, run speech recognition or operate a transcription backend. See [provider contracts](docs/providers.md) for limitations and supported response formats.
+The app retrieves existing captions rather than downloading audio or running speech recognition. Third-party availability, quotas and language coverage vary; no provider is guaranteed to work for every video.
+
+See [provider contracts and limitations](docs/providers.md) for technical details.
+
+---
 
 ## Privacy
 
-Your history is stored locally. Each attempted service receives the video ID or public URL and its own API key only if required. Clipboard access is limited to the configured entry points or explicit paste. Use only content you are authorized to retrieve. [Privacy details](docs/privacy.md).
+History is stored locally. Each attempted provider receives the video ID or public URL and only its own API key if required. Clipboard access is limited to configured entry points or explicit paste. Retrieve only content you are authorized to use.
+
+[Privacy details](docs/privacy.md)
+
+---
 
 ## Development
 
-Built with Kotlin and Jetpack Compose. Requires JDK 17–26, Android SDK 36, Build Tools 36.0.0 and Gradle 9.6.0.
+Built with Kotlin and Jetpack Compose. Requires JDK 17–26, Android SDK 36, Build Tools 36.0.0 and Gradle 9.6.0; target SDK 35.
 
 ```sh
 cd android
 ./gradlew --continue :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-On Windows use `gradlew.bat`. The app targets SDK 35. CI and signed releases use the designated self-hosted Windows runner with explicit authorization; pushes and merges do not automatically rerun CI.
+On Windows use `gradlew.bat`. CI and signed releases use a dedicated self-hosted Windows runner with explicit authorization; pushes and merges do not automatically rerun CI.
 
-[Contributing](CONTRIBUTING.md) · [Release workflow](docs/releases.md) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/lgg/youtube-transcript-mobile/issues)
+---
+
+## Documentation
+
+| Resource | Description |
+| --- | --- |
+| [Changelog](CHANGELOG.md) | Release history |
+| [Providers](docs/providers.md) | Integration contracts and limitations |
+| [Privacy](docs/privacy.md) | Local data and network access |
+| [Build and releases](docs/releases.md) | Build and signing workflow |
+| [Contributing](CONTRIBUTING.md) | Development guidelines |
+| [Issues](https://github.com/lgg/youtube-transcript-mobile/issues) | Bug reports and feature requests |
+
+---
 
 ## Desktop companion
 
