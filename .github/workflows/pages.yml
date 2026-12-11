@@ -7,6 +7,7 @@ on:
   push:
     branches: [master]
     paths:
+      - 'index.html'
       - 'docs/index.html'
       - 'docs/install.css'
       - 'docs/install.js'
@@ -48,10 +49,18 @@ jobs:
           assert a['apps'][0]['bundleIdentifier']==b['apps'][0]['bundleIdentifier']
           assert Path('docs/ios-source-icon.png').read_bytes().startswith(b'\x89PNG\r\n\x1a\n')
           PY
+      - name: Check Pages publishing mode
+        id: mode
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mode=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)
+          echo "type=$mode" >> "$GITHUB_OUTPUT"
+          echo "Pages publishing mode: $mode"
       - uses: actions/configure-pages@v5
-        with:
-          enablement: true
+        if: steps.mode.outputs.type == 'workflow'
       - name: Stage only public install files
+        if: steps.mode.outputs.type == 'workflow'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -63,8 +72,10 @@ jobs:
           fi
           touch _site/.nojekyll
       - uses: actions/upload-pages-artifact@v3
+        if: steps.mode.outputs.type == 'workflow'
         with:
           path: _site
       - name: Deploy
+        if: steps.mode.outputs.type == 'workflow'
         id: deployment
         uses: actions/deploy-pages@v4
