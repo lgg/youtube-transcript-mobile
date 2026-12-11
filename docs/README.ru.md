@@ -9,6 +9,7 @@
 Нативное мобильное приложение с таймкодами, локальной историей и гибкими цепочками провайдеров
 
 [![Скачать APK](https://img.shields.io/badge/Android-Download%20APK-242424?style=for-the-badge&logo=android&logoColor=white)](https://github.com/lgg/youtube-transcript-mobile/releases/latest)
+[![iOS Source](https://img.shields.io/badge/iOS-AltStore%20%2F%20SideStore-242424?style=for-the-badge&logo=apple&logoColor=white)](https://raw.githubusercontent.com/lgg/youtube-transcript-mobile/master/altstore.json)
 
 [![Release](https://img.shields.io/github/v/release/lgg/youtube-transcript-mobile?label=release&color=555555)](https://github.com/lgg/youtube-transcript-mobile/releases/latest)
 ![Android 10+](https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white)
@@ -16,7 +17,7 @@
 ![Providers](https://img.shields.io/badge/providers-18-555555)
 ![Languages](https://img.shields.io/badge/languages-EN%20%7C%20RU-555555)
 
-[Возможности](#возможности) · [Установка](#установка) · [Провайдеры](#провайдеры) · [Документация](#документация) · [English](../README.md)
+[Возможности](#возможности-android) · [Установка](#установка) · [Провайдеры](#провайдеры) · [Документация](#документация) · [English](../README.md)
 
 </div>
 
@@ -39,7 +40,19 @@
 | Платформа | Статус |
 | --- | --- |
 | Android 10+ | [Доступен — подписанный APK](https://github.com/lgg/youtube-transcript-mobile/releases/latest) |
-| iOS 16+ | [Предварительная версия / AltStore](../ios/README.md) |
+| iOS 16+ | [Доступна — Preview через AltStore / SideStore](#ios-через-altstore-classic--sidestore-рекомендуется) |
+
+### iOS через AltStore Classic / SideStore (рекомендуется)
+
+Один раз добавьте официальный источник: **Browse → Sources → +**, затем вставьте адрес:
+
+```text
+https://raw.githubusercontent.com/lgg/youtube-transcript-mobile/master/altstore.json
+```
+
+[Открыть JSON](../altstore.json) · [Релизы iOS](https://github.com/lgg/youtube-transcript-mobile/releases?q=ios-v)
+
+После этого приложение и новые версии доступны в каталоге без ручного скачивания IPA. Feather и другие клиенты с поддержкой AltStore Sources используют ту же ссылку. AltStore PAL не поддерживается. Продление личной подписи по-прежнему необходимо. Первый релиз — Preview; [инструкция и ограничения](../ios/README.md).
 
 ### Android через Obtainium (рекомендуется)
 

@@ -31,3 +31,7 @@ The 1.4.3 Verify and signed Release completed successfully via owner-authorized 
 ## iOS
 
 See [native iOS preview and sideloading](../ios/README.md). The macOS PR check tests contracts, compiles an arm64 device app, validates and packages the IPA. After a same-repository PR merges with an identical tree, the release job reuses the verified one-day artifact and publishes a pre-release without changing Android's latest stable release. Physical device acceptance is tracked in #21.
+
+### Shared iOS sideloading source
+
+The official catalog is [altstore.json](../altstore.json), shared by AltStore Classic, SideStore and compatible clients. After iOS publication the reusable Ubuntu-only iOS source workflow verifies the existing release IPA and checksum, reads its Info.plist and signed entitlements, extracts its PNG icon, and generates the catalog in descending version order. It retains published preview releases, excludes Android, and never builds or signs an IPA. It also runs on manually published iOS releases and can be dispatched independently to recover a missing catalog. GitHub token-triggered releases explicitly call the reusable workflow because such events do not normally start other workflows. Each new iOS release must increment CFBundleShortVersionString (and build number) for compatible update detection. Published release assets must remain immutable. The catalog is committed directly to master by the Actions bot; only catalog and icon files are committed. The initial source setup does not invoke iOS or Android build CI.

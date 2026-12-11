@@ -4,7 +4,10 @@ on:
     branches: [master]
     types: [opened, synchronize, reopened, closed]
     paths:
-      - 'ios/**'
+      - 'ios/App/**'
+      - 'ios/Core/**'
+      - 'ios/Tests/**'
+      - 'ios/Package.swift'
       - 'scripts/ios-ci.sh'
       - '.github/workflows/ios-release.yml'
   workflow_dispatch:
@@ -64,5 +67,11 @@ jobs:
           version=${version%.ipa}
           test -n "$version"
           tag="ios-v$version-preview.1"
-          if gh release view "$tag" >/dev/null 2>&1; then echo "Release already exists; bump iOS version before publishing another preview."; exit 0; fi
-          gh release create "$tag" "$ipa" "$ipa.sha256" --target "$MERGE_SHA" --title "iOS $version Preview 1" --prerelease --latest=false --notes "First native iOS preview. Device IPA for AltStore Classic / SideStore re-signing. Requires iOS 16 or newer. No Apple developer account secrets used by CI. Physical iPhone installation and live provider acceptance remain pending; see issue #21. Download the IPA, open AltStore Classic > My Apps > + and select the file. Android stable releases remain unchanged."
+          if gh release view "$tag" >/dev/null 2>&1; then echo "Release already exists; bump iOS version before publishing another preview."; exit 1; fi
+          gh release create "$tag" "$ipa" "$ipa.sha256" --target "$MERGE_SHA" --title "iOS $version Preview 1" --prerelease --latest=false --notes "First native iOS preview. Device IPA for AltStore Classic / SideStore re-signing. Requires iOS 16 or newer. No Apple developer account secrets used by CI. Physical iPhone installation and live provider acceptance remain pending; see issue #21. Add the official source https://raw.githubusercontent.com/lgg/youtube-transcript-mobile/master/altstore.json to AltStore Classic or SideStore; direct IPA download remains available. Android stable releases remain unchanged."
+  update-source:
+    needs: publish
+    if: needs.publish.result == 'success'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/ios-source.yml

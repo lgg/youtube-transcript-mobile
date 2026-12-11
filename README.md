@@ -9,6 +9,7 @@
 A native mobile app with timestamps, local history and configurable provider fallback.
 
 [![Download APK](https://img.shields.io/badge/Android-Download%20APK-242424?style=for-the-badge&logo=android&logoColor=white)](https://github.com/lgg/youtube-transcript-mobile/releases/latest)
+[![iOS Source](https://img.shields.io/badge/iOS-AltStore%20%2F%20SideStore-242424?style=for-the-badge&logo=apple&logoColor=white)](https://raw.githubusercontent.com/lgg/youtube-transcript-mobile/master/altstore.json)
 
 [![Release](https://img.shields.io/github/v/release/lgg/youtube-transcript-mobile?label=release&color=555555)](https://github.com/lgg/youtube-transcript-mobile/releases/latest)
 ![Android 10+](https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white)
@@ -16,7 +17,7 @@ A native mobile app with timestamps, local history and configurable provider fal
 ![Providers](https://img.shields.io/badge/providers-18-555555)
 ![Languages](https://img.shields.io/badge/languages-EN%20%7C%20RU-555555)
 
-[Features](#features) · [Installation](#installation) · [Providers](#providers) · [Documentation](#documentation) · [Русский](docs/README.ru.md)
+[Features](#android-features) · [Installation](#installation) · [Providers](#providers) · [Documentation](#documentation) · [Русский](docs/README.ru.md)
 
 </div>
 
@@ -39,7 +40,19 @@ A native mobile app with timestamps, local history and configurable provider fal
 | Platform | Status |
 | --- | --- |
 | Android 10+ | [Available — signed APK](https://github.com/lgg/youtube-transcript-mobile/releases/latest) |
-| iOS 16+ | [Preview build instructions / AltStore](ios/README.md) |
+| iOS 16+ | [Available — preview via AltStore / SideStore](#ios-via-altstore-classic--sidestore-recommended) |
+
+### iOS via AltStore Classic / SideStore (recommended)
+
+Add the official shared source once, then install and update YouTube Transcript Mobile directly from the catalog. In AltStore Classic or SideStore, open **Browse → Sources → +** and paste:
+
+```text
+https://raw.githubusercontent.com/lgg/youtube-transcript-mobile/master/altstore.json
+```
+
+[Open source JSON](altstore.json) · [iOS releases](https://github.com/lgg/youtube-transcript-mobile/releases?q=ios-v)
+
+Feather and other clients that import AltStore-format sources can use the same URL. Personal signing/refresh still applies. AltStore PAL is not supported. The first release is a preview; see [iOS instructions](ios/README.md) for limitations and manual IPA installation.
 
 ### Android via Obtainium (recommended)
 
