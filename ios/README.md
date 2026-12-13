@@ -25,7 +25,11 @@ Feather and other compatible AltSource readers accept the same HTTPS JSON URL; F
 
 Manual fallback: download the IPA from the iOS **pre-release** in GitHub Releases, save it in Files, open AltStore Classic > My Apps > +, choose the IPA and follow the signing prompts. Enable Developer Mode if required. Refresh through your sideloading tool before the personal provisioning profile expires. AltStore PAL is not the arbitrary-IPA installer. Do not remove the previous installation when updating if you wish to preserve its local data.
 
-Physical device acceptance is tracked in #21 and the 1.5.1 review in #30. The coordinated 1.5.1 release includes the review changes described below. Widgets, a native guest Share Extension and provider-specific cooldowns remain unavailable. Android sideload releases use disposable signing keys; uninstall/reinstall is required when the signature changes. Third-party provider availability is not guaranteed.
+Physical device acceptance is tracked in #21 and the 1.5.1 review in #30. The coordinated 1.5.1 release includes the review changes described below. Widgets, independent guest extension registration inside LiveContainer and provider-specific cooldowns remain unavailable. In 1.6.0 direct installations can retain the native Share Extension and Shortcuts action if the signer supports them. Android sideload releases use disposable signing keys; uninstall/reinstall is required when the signature changes. Third-party provider availability is not guaranteed.
+
+## 1.6.0 automation
+
+See the [automation guide](../docs/automation.md) for native Shortcuts, direct share extension, nested guest URL and completion callback configuration. Keep the extension when signing if the installer supports it; free profiles may limit the available app IDs and entitlements. The extension runs independently with keyless public providers and its own opt-in settings; the main app action uses the configured provider profile and history. No private API or paid membership is required by the app. Physical-device compatibility still needs acceptance.
 
 ## 1.5.1 review changes
 
@@ -59,7 +63,7 @@ Open the Guide tab and select direct installation or LiveContainer. TestFlight/A
 
 For a separate Home Screen icon, create an Apple Shortcut with Open App → YouTube Transcript, then Add to Home Screen; export the bundled icon from the Guide if desired.
 
-For sharing a video: create a shortcut, enable Show in Share Sheet, receive URLs or Text. Use URL Encode on Shortcut Input; append the encoded input to `youtubetranscript://transcript?url=` and use Open URLs. The app validates the URL and prefills the input. Tap Get transcript. No automatic network request is triggered by an incoming link.
+For sharing a video: create a shortcut, enable Show in Share Sheet, receive URLs or Text. Use URL Encode on Shortcut Input; append the encoded input to `youtubetranscript://transcript?url=` and use Open URLs. The app validates the URL and prefills the input by default. Enable automatic deep links in Settings to retrieve immediately; explicit request options can override the default within the enabled channel.
 
 ### LiveContainer
 
@@ -73,7 +77,7 @@ If the host's Share Extension is installed, share a YouTube URL to LiveContainer
 4. Append to the launch prefix copied from the Guide (ending in open-url=) and Open URLs.
 5. Test using the Guide's test-link builder. If your LiveContainer version does not forward guest URLs, use Copy to Clipboard then Open URLs with your original launch link, and paste in the guest if iOS asks.
 
-The native host extension and cold/warm launch forwarding require real-device verification on the installed LiveContainer version. Guest extensions generally cannot register separately inside LiveContainer. This release intentionally does not ship a new native Share Extension. Signed Shortcuts are generated through optional Shortcuty signing below; unsigned file import is not promised. The in-app guide supplies exact copyable parameters, test links, the exported 1024px PNG icon and manual setup without a paid developer account. See [Apple Shortcuts input types](https://support.apple.com/guide/shortcuts/input-types-apd7644168e1/ios) and [Apple shortcut signing](https://support.apple.com/guide/shortcuts-mac/apd455c82f02/mac).
+The native host extension and cold/warm launch forwarding require real-device verification on the installed LiveContainer version. Guest extensions generally cannot register separately inside LiveContainer. The 1.6.0 IPA includes a separate native Share Extension for compatible direct signing, not an independently registered LiveContainer guest extension. Signed Shortcuts are generated through optional Shortcuty signing below; unsigned file import is not promised. The in-app guide supplies exact copyable parameters, test links, the exported 1024px PNG icon and manual setup without a paid developer account. See [Apple Shortcuts input types](https://support.apple.com/guide/shortcuts/input-types-apd7644168e1/ios) and [Apple shortcut signing](https://support.apple.com/guide/shortcuts-mac/apd455c82f02/mac).
 
 ### Optional ready-made shortcuts
 
