@@ -27,7 +27,7 @@ A native app for Android and iOS with timestamps, local history and configurable
 
 ## Automation in 1.6.0
 
-Current releases: [Android 1.6.0](https://github.com/lgg/youtube-transcript-mobile/releases/tag/android-v1.6.0) · [iOS 1.6.0](https://github.com/lgg/youtube-transcript-mobile/releases/tag/ios-v1.6.0-preview.1).
+Current releases: [Android 1.7.0](https://github.com/lgg/youtube-transcript-mobile/releases/tag/android-v1.7.0) · [iOS 1.7.0](https://github.com/lgg/youtube-transcript-mobile/releases/tag/ios-v1.7.0).
 
 Android supports opt-in automatic processing of shared links and deep links, trusted result callbacks, an authenticated local IPC service, an explicit activity-result contract and Locale-compatible Tasker/MacroDroid actions. Direct iOS builds include native Shortcuts and Share Extension targets; LiveContainer guests support nested request forwarding and optional completion shortcuts. See [automation guide](docs/automation.md) for parameters, permissions, long-text transport, and installation-specific limitations.
 

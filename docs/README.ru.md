@@ -27,7 +27,7 @@
 
 ## Автоматизация в 1.6.0
 
-Актуальные релизы: [Android 1.6.0](https://github.com/lgg/youtube-transcript-mobile/releases/tag/android-v1.6.0) · [iOS 1.6.0](https://github.com/lgg/youtube-transcript-mobile/releases/tag/ios-v1.6.0-preview.1).
+Актуальные релизы: [Android 1.7.0](https://github.com/lgg/youtube-transcript-mobile/releases/tag/android-v1.7.0) · [iOS 1.7.0](https://github.com/lgg/youtube-transcript-mobile/releases/tag/ios-v1.7.0).
 
 Android: отключаемая обработка ссылок, доверенные обратные вызовы, авторизованный локальный IPC, возврат результата вызывающей Activity, действия Tasker/MacroDroid. iOS при прямой установке: нативное действие Команд и расширение «Поделиться». LiveContainer: передача параметров гостю и настраиваемая команда завершения. [Руководство по автоматизации](automation.md) — параметры, разрешения, передача длинного текста и ограничения установки.
 

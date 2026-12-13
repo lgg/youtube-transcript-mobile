@@ -1,6 +1,6 @@
-# Automation / Автоматизация — 1.6.0
+# Automation / Автоматизация — 1.7.0
 
-This describes the published [Android 1.6.0](https://github.com/lgg/youtube-transcript-mobile/releases/tag/android-v1.6.0) and [iOS 1.6.0](https://github.com/lgg/youtube-transcript-mobile/releases/tag/ios-v1.6.0-preview.1) from [#32](https://github.com/lgg/youtube-transcript-mobile/issues/32). Automated build and package verification passed; physical-device acceptance remains open. Все каналы добровольные; включите нужные в Settings / Настройки → Automation / Автоматизация. No local HTTP server or persistent background daemon is required.
+This describes the published [Android 1.7.0](https://github.com/lgg/youtube-transcript-mobile/releases/tag/android-v1.7.0) and [iOS 1.7.0](https://github.com/lgg/youtube-transcript-mobile/releases/tag/ios-v1.7.0) from [#32](https://github.com/lgg/youtube-transcript-mobile/issues/32). Automated build and package verification passed; the owner confirmed basic Android/iOS operation. Additional integration acceptance remains in #32. Все каналы добровольные; включите нужные в Settings / Настройки → Automation / Автоматизация. No local HTTP server or persistent background daemon is required.
 
 ## Link contract / Формат диплинка
 
