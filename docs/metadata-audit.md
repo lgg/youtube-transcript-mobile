@@ -37,7 +37,7 @@ Scope: Mobile 1.6.0, issue [#32](https://github.com/lgg/youtube-transcript-mobil
 
 ## Release gate
 
-The automated portions of M01–M08 are recorded below with release evidence. Runtime/installer acceptance and the repository About update remain open; see #32 and #21. No catalog should advertise an unimplemented feature or an unpublished version. Preserve historical asset identity, existing signature policy and CI content-key reuse.
+The automated portions of M01–M08 are recorded below with release evidence. Runtime/installer acceptance and the repository About update remain open; see #32. No catalog should advertise an unimplemented feature or an unpublished version. Preserve historical asset identity, existing signature policy and CI content-key reuse.
 
 ## Source implementation checkpoint (historical, before final CI)
 

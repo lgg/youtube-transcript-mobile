@@ -101,10 +101,10 @@ class ArtifactLookup(unittest.TestCase):
 class CatalogReuse(unittest.TestCase):
     def test_unchanged_ipa_not_downloaded_again(self):
         name = "YouTubeTranscript-iOS-1.0.1.ipa"
-        url = f"https://github.com/{catalog.REPO}/releases/download/ios-v1.0.1-preview.1/"
+        url = f"https://github.com/{catalog.REPO}/releases/download/ios-v1.0.1/"
         digest = "a" * 64
-        release = {"tag_name": "ios-v1.0.1-preview.1", "published_at": "2026-01-01T00:00:00Z",
-                   "body": "notes", "name": "preview", "prerelease": True,
+        release = {"tag_name": "ios-v1.0.1", "published_at": "2026-01-01T00:00:00Z",
+                   "body": "notes", "name": "iOS 1.0.1", "prerelease": False, "draft": False,
                    "assets": [{"id": 1, "name": name, "size": 3, "digest": "sha256:" + digest, "browser_download_url": url + name},
                               {"id": 2, "name": name + ".sha256", "size": 100, "digest": "sha256:" + "b" * 64, "browser_download_url": url + name + ".sha256"}]}
         cache = {}
@@ -119,6 +119,29 @@ class CatalogReuse(unittest.TestCase):
             release["assets"][0]["id"] = 3
             with self.assertRaises(AssertionError):
                 catalog.release_entry(release, cache, {})
+
+class StableReleasePolicy(unittest.TestCase):
+    def test_only_stable_ios_releases_are_discoverable(self):
+        def release(tag, prerelease=False, draft=False):
+            return {"tag_name": tag, "prerelease": prerelease, "draft": draft}
+        stable = release("ios-v1.7.0")
+        self.assertEqual(catalog.stable_releases([[release("android-v1.7.0"),
+            release("ios-v1.6.0-preview.1", True), release("ios-v1.8.0-beta.1"),
+            release("ios-v1.9.0", True), release("ios-v2.0.0", draft=True)],
+            [stable]]), [stable])
+        self.assertEqual(catalog.stable_releases([[]]), [])
+
+    def test_publication_and_site_stable_policy(self):
+        repo = ROOT.parent
+        workflow = (repo / ".github/workflows/ios-release.yml").read_text()
+        self.assertIn('tag="ios-v$version"', workflow)
+        self.assertNotIn("--prerelease", workflow)
+        self.assertNotIn("-preview.", workflow)
+        site = (repo / "docs/install.js").read_text()
+        self.assertNotIn("marketingVersion", site)
+        self.assertNotIn("ios-channel", site)
+        self.assertIn('!r.draft&&!r.prerelease&&/^ios-v', site)
+        self.assertIn('v.downloadURL!==repo+"/releases/download/ios-v"+v.version+', site)
 
 class DistributionMetadata(unittest.TestCase):
     def test_existing_catalogs_and_obtainium(self):
