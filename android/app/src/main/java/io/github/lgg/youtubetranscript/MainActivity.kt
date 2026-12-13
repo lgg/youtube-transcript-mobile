@@ -76,7 +76,7 @@ class MainActivity: AppCompatActivity() {
         }
         val copied=event.status==AutomationStatus.SUCCESS && request.copy==true && model.automationCopy && copy(event.payload)
         if(destination==null || !model.automationCallbacks || destination !in model.trustedCallbacks.lineSequence().map(String::trim).toSet()) {
-            if(request.returnFocus==true && event.status==AutomationStatus.SUCCESS && copied) finish()
+            if(request.returnFocus==true && event.status==AutomationStatus.SUCCESS && copied && destination==null) finish()
             return
         }
         val callback=request.callbackUrl(event.status,event.payload) ?: if(copied) request.callbackUrl(event.status,clipboard=true) else null

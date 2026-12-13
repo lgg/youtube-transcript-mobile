@@ -359,7 +359,7 @@ struct TextDocument: FileDocument {
         task=Task {
             do {
                 let item=try await fetchTranscript(id:id,selection:plan,custom:configs,totalTimeout:request?.timeout,
-                    key:Keys.read,onAttempt:{ p in self.status=self.name(p)+"…" })
+                    key:Keys.read,onAttempt:{ p in self.status=self.name(p)+"…" },accepts:{ item in request?.format != .timed || item.timed?.isEmpty == false })
                 try Task.checkCancellation()
                 guard generation==token else { return }
                 result=item
@@ -383,7 +383,7 @@ struct TextDocument: FileDocument {
         intentBusy=true
         defer { intentBusy=false }
         let item=try await fetchTranscript(id:request.video,selection:plan,custom:customProviders,
-            totalTimeout:request.timeout,key:Keys.read,onAttempt:{ _ in })
+            totalTimeout:request.timeout,key:Keys.read,onAttempt:{ _ in },accepts:{ item in request.format != .timed || item.timed?.isEmpty == false })
         try Task.checkCancellation()
         guard automationIntents else { throw AutomationExecutionError.disabled }
         let output=try request.render(item)

@@ -440,7 +440,8 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
                         key={ source -> withContext(Dispatchers.IO) { storage.key(source) } },
                         custom=::customConfig,
                         onAttempt={ index,source -> attemptStartedMs=android.os.SystemClock.elapsedRealtime(); attempt=index+1 to source },
-                        onFailure={ source,reason -> attemptFailures=attemptFailures+(source to reason) }
+                        onFailure={ source,reason -> attemptFailures=attemptFailures+(source to reason) },
+                        accepts={ item -> request?.accepts(item) ?: true }
                     )
                 }
                 val fetched=if(request?.timeout!=null) {

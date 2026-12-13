@@ -58,7 +58,7 @@ struct FetchSelection: Equatable {
 /// One awaited provider at a time; cancellation and an exhausted global budget
 /// must never fall through into another network attempt.
 @MainActor func fetchTranscript(id: String,selection: FetchSelection,custom: [CustomProvider],totalTimeout: Int?,
-                                key: (Provider)->String,onAttempt: (Provider)->Void) async throws -> Transcript {
+                                key: (Provider)->String,onAttempt: (Provider)->Void,accepts: (Transcript)->Bool={_ in true}) async throws -> Transcript {
     guard !selection.sources.isEmpty, selection.sources.count<=10,
           Set(selection.sources).count==selection.sources.count,
           selection.perProviderTimeout.isFinite, (1...90).contains(selection.perProviderTimeout) else { throw TranscriptError.invalid }
@@ -80,6 +80,7 @@ struct FetchSelection: Equatable {
             let result=try await Client.fetch(p,id:id,key:key(p),timeout:limit,custom:custom.first{$0.provider==p})
             try Task.checkCancellation()
             _=try remaining()
+            guard accepts(result) else { throw TranscriptError.malformed }
             return result
         } catch {
             try Task.checkCancellation()

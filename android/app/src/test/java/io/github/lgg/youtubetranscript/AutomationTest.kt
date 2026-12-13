@@ -31,12 +31,29 @@ class AutomationTest {
         assertEquals(item.plain,JSONObject(AutomationRequest(id,format=AutomationFormat.JSON).render(item)).getString("text"))
         assertThrows(TranscriptException::class.java) { AutomationRequest(id,format=AutomationFormat.TIMED).render(item) }
     }
+    @Test fun explicitSelectionAndResultRequirements() {
+        val plain=Transcript(id,Provider.FREE,"Test","text",null)
+        val timed=plain.copy(timed="[00:00:00.000] text")
+        assertTrue(AutomationRequest(id).accepts(plain))
+        assertFalse(AutomationRequest(id,format=AutomationFormat.TIMED).accepts(plain))
+        assertTrue(AutomationRequest(id,format=AutomationFormat.TIMED).accepts(timed))
+        val profile=defaultChainProfiles(listOf(Provider.FREE,Provider.TUBE),30)
+        val selected=resolveFetchSelection(AutomationRequest(id,provider="FREE"),Provider.TUBE,true,profile,Provider.entries)
+        assertEquals(listOf(Provider.FREE),selected.sources)
+        assertFalse(selected.sequential)
+        assertThrows(IllegalArgumentException::class.java) {
+            resolveFetchSelection(AutomationRequest(id,provider="unknown"),Provider.TUBE,false,profile,Provider.entries)
+        }
+        assertNull(AutomationRequest.parseExternal("x".repeat(32769)))
+        assertEquals(id,AutomationRequest.parseExternal("https://youtu.be/"+id)?.video)
+    }
     @Test fun callbacksEncodeWithoutTruncationOrInjection() {
         val r=AutomationRequest(id,requestId="request-1",success="shortcuts://callback?token=abc",error="app://error",cancel="app://cancel")
         assertEquals("shortcuts://callback?token=abc&status=success&request_id=request-1&result=a%2Bb%26c%0A",r.callbackUrl(AutomationStatus.SUCCESS,"a+b&c\n"))
         assertEquals("app://error?status=error&request_id=request-1&error=missing",r.callbackUrl(AutomationStatus.ERROR,"missing"))
         assertEquals("app://cancel?status=cancel&request_id=request-1",r.callbackUrl(AutomationStatus.CANCEL))
         assertNull(r.callbackUrl(AutomationStatus.SUCCESS,"x".repeat(20_000)))
+        assertEquals("shortcuts://callback?token=abc&status=success&request_id=request-1&transport=clipboard",r.callbackUrl(AutomationStatus.SUCCESS,clipboard=true))
         assertNull(AutomationRequest(id,success="file://local/path").callbackUrl(AutomationStatus.SUCCESS,"text"))
     }
 }

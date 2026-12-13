@@ -41,6 +41,19 @@ final class AutomationTests: XCTestCase {
         let r=AutomationRequest(video:self.id,success:URL(string:"app://done"))
         XCTAssertEqual(r.callbackURL(.success,clipboard:true)?.absoluteString,"app://done?status=success&transport=clipboard")
     }
+    func testSelectionUsesExplicitProviderOrProfile() throws {
+        let profile=FallbackProfile(name:"My chain",order:[.free,.tube],timeout:15)
+        let args=Provider.allCases
+        let single=try FetchSelection.resolve(AutomationRequest(video:id,provider:Provider.tube.rawValue),
+            selected:.free,chain:true,order:Provider.recommended,timeout:30,profiles:[profile],catalog:args,custom:[])
+        XCTAssertEqual(single.sources,[.tube])
+        let chain=try FetchSelection.resolve(AutomationRequest(video:id,profile:profile.id.uuidString),
+            selected:.free,chain:false,order:Provider.recommended,timeout:30,profiles:[profile],catalog:args,custom:[])
+        XCTAssertEqual(chain.sources,[.free,.tube])
+        XCTAssertEqual(chain.perProviderTimeout,15)
+        XCTAssertThrowsError(try FetchSelection.resolve(AutomationRequest(video:id,provider:"unknown"),
+            selected:.free,chain:false,order:Provider.recommended,timeout:30,profiles:[profile],catalog:args,custom:[]))
+    }
     func testNestedContainerPreservesFullRequest() throws {
         let r=AutomationRequest(video:id,auto:true,copy:false,format:.json,profile:"My + profile",timeout:45,
             saveHistory:false,requestID:"nested-1",returnFocus:true,success:URL(string:"app://done?token=a%2Bb"))

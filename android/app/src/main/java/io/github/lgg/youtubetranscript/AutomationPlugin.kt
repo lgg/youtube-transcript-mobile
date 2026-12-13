@@ -70,7 +70,7 @@ internal object AutomationPlugin {
         val raw=data.getString(URL).orEmpty()
         require(raw.length in 1..32768)
         val request=AutomationRequest.parseExternal(raw)
-        require(request!=null && !request.hasCallbacks && request.copy!=true)
+        require(request!=null && request.auto!=false && !request.hasCallbacks && request.copy!=true)
         val callback=Intent.parseUri(intent.getStringExtra(PREFIX+"COMPLETION_INTENT") ?: error("completion"),Intent.URI_INTENT_SCHEME)
         require(callback.selector==null && callback.clipData==null && (callback.component?.packageName ?: host)==host && (callback.`package` ?: host)==host)
         val servicePackage=callback.getStringExtra(SERVICE_PREFIX+"_PACKAGE")

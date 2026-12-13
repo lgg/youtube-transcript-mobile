@@ -17,6 +17,7 @@ class Storage(context: Context) {
     companion object {
         private val historyLock=Any()
         private val tokenLock=Any()
+        private val keyLock=Any()
     }
     private val prefs = context.getSharedPreferences("settings",Context.MODE_PRIVATE)
     private val records = context.getSharedPreferences("history",Context.MODE_PRIVATE)
@@ -132,16 +133,14 @@ class Storage(context: Context) {
     }
     fun hasKey(provider: Provider): Boolean = prefs.contains("key_"+provider.name)
 
-    @Synchronized
-    fun key(provider: Provider): String = runCatching {
+    fun key(provider: Provider): String = synchronized(keyLock) { runCatching {
         val value = prefs.getString("key_"+provider.name,null) ?: return ""
         val fields = value.split(':')
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE,secret(),GCMParameterSpec(128,Base64.decode(fields[0],Base64.NO_WRAP)))
         String(cipher.doFinal(Base64.decode(fields[1],Base64.NO_WRAP)),Charsets.UTF_8)
-    }.getOrElse { throw TranscriptException(Failure.KEY_STORAGE) }
-    @Synchronized
-    fun saveKey(provider: Provider,value: String): Boolean = runCatching {
+    }.getOrElse { throw TranscriptException(Failure.KEY_STORAGE) } }
+    fun saveKey(provider: Provider,value: String): Boolean = synchronized(keyLock) { runCatching {
         if(value.isEmpty()) return prefs.edit().remove("key_"+provider.name).commit()
         require(validApiKey(value))
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -150,7 +149,7 @@ class Storage(context: Context) {
         val editor = prefs.edit()
         editor.putString("key_"+provider.name,encoded)
         editor.commit()
-    }.getOrDefault(false)
+    }.getOrDefault(false) }
     private fun decodeItem(it: JSONObject): Transcript =
         Transcript(it.getString("id"),resolveProvider(it.getString("provider")) ?: Provider.historical(it.getString("provider"),it.optString("providerLabel","Custom provider")),it.getString("title"),it.getString("plain"),if(it.isNull("timed")) null else it.getString("timed"),it.getLong("created"),captionLanguage(it.opt("language"))).also { item ->
             require(Video.parse(item.id) == item.id && item.plain.isNotBlank() && item.plain.length <= 1_000_000 && (item.timed?.length ?: 0) <= 1_000_000)

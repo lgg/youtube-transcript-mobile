@@ -24,6 +24,7 @@ internal data class AutomationRequest(
     val cancel: String? = null
 ) {
     val hasCallbacks get() = success != null || error != null || cancel != null
+    fun accepts(item: Transcript): Boolean = item.id==video && (format!=AutomationFormat.TIMED || !item.timed.isNullOrBlank())
     fun render(item: Transcript): String {
         require(item.id == video)
         return when(format) {

@@ -33,12 +33,15 @@ internal fun resolveFetchSelection(request: AutomationRequest?,selected: Provide
 internal suspend fun fetchTranscript(
     id: String, selection: FetchSelection,client: ProviderClient,history: List<Transcript>,refresh: Boolean,
     keyAvailable: (Provider)->Boolean,key: suspend (Provider)->String,custom: (Provider)->CustomProvider?,
-    onAttempt: (Int,Provider)->Unit={_,_->},onFailure: (Provider,Failure)->Unit={_,_->}
+    onAttempt: (Int,Provider)->Unit={_,_->},onFailure: (Provider,Failure)->Unit={_,_->},
+    accepts: (Transcript)->Boolean={true}
 ): Transcript = AutomationRuntime.fetchLock.withLock {
     suspend fun attempt(source: Provider): Transcript {
-        if(!refresh && !source.isCustom) history.firstOrNull { it.id==id && it.provider==source }?.let { return it }
+        if(!refresh && !source.isCustom) history.firstOrNull { it.id==id && it.provider==source && accepts(it) }?.let { return it }
         if(source.requiresKey && !keyAvailable(source)) throw TranscriptException(Failure.KEY)
-        return client.get(source,id,if(source.requiresKey) key(source) else "",selection.perProviderTimeout,custom(source))
+        val item=client.get(source,id,if(source.requiresKey) key(source) else "",selection.perProviderTimeout,custom(source))
+        if(!accepts(item)) throw TranscriptException(Failure.MISSING)
+        return item
     }
     if(selection.sequential) firstSuccessful(selection.sources,onAttempt,onFailure,::attempt)
         ?: throw TranscriptException(Failure.EXHAUSTED)
@@ -58,7 +61,7 @@ internal suspend fun executeBackground(storage: Storage,request: AutomationReque
     val item=withTimeoutOrNull((request.timeout ?: 90)*1000L) {
         fetchTranscript(request.video,selection,AutomationRuntime.client,cache,false,
             keyAvailable=storage::hasKey,key={ withContext(Dispatchers.IO) { storage.key(it) } },
-            custom={ p -> config.firstOrNull { it.provider==p } })
+            custom={ p -> config.firstOrNull { it.provider==p } },accepts=request::accepts)
     } ?: throw TranscriptException(Failure.TIMEOUT)
     val output=request.render(item)
     currentCoroutineContext().ensureActive()
