@@ -14,6 +14,11 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 class Storage(context: Context) {
+    companion object {
+        private val historyLock=Any()
+        private val tokenLock=Any()
+        private val keyLock=Any()
+    }
     private val prefs = context.getSharedPreferences("settings",Context.MODE_PRIVATE)
     private val records = context.getSharedPreferences("history",Context.MODE_PRIVATE)
     var customProviders: List<CustomProvider>
@@ -59,6 +64,56 @@ class Storage(context: Context) {
     var autoFetch: Boolean
         get() = prefs.getBoolean("autoFetch",false)
         set(value) { prefs.edit { putBoolean("autoFetch",value) } }
+    var automationLinks: Boolean
+        get() = prefs.getBoolean("automationLinks",false)
+        set(value) { prefs.edit { putBoolean("automationLinks",value) } }
+    var automationShares: Boolean
+        get() = prefs.getBoolean("automationShares",false)
+        set(value) { prefs.edit { putBoolean("automationShares",value) } }
+    var automationCopy: Boolean
+        get() = prefs.getBoolean("automationCopy",false)
+        set(value) { prefs.edit { putBoolean("automationCopy",value) } }
+    var automationCallbacks: Boolean
+        get() = prefs.getBoolean("automationCallbacks",false)
+        set(value) { prefs.edit { putBoolean("automationCallbacks",value) } }
+    var trustedCallbacks: String
+        get() = prefs.getString("trustedCallbacks","").orEmpty()
+        set(value) { prefs.edit { putString("trustedCallbacks",value.take(8192)) } }
+    var automationPlugins: Boolean
+        get() = prefs.getBoolean("automationPlugins",false)
+        set(value) { prefs.edit { putBoolean("automationPlugins",value) } }
+    fun pluginToken(host: String): String = synchronized(tokenLock) {
+        require(host in AutomationPlugin.HOSTS)
+        val keyName="automationPluginToken_"+host
+        prefs.getString(keyName,null)?.let { return@synchronized it }
+        val value=java.util.UUID.randomUUID().toString()+java.util.UUID.randomUUID().toString()
+        check(prefs.edit().putString(keyName,value).commit())
+        value
+    }
+    fun authorizedPlugin(host: String, candidate: String?): Boolean = synchronized(tokenLock) {
+        if(!automationPlugins || host !in AutomationPlugin.HOSTS || candidate==null) return@synchronized false
+        val token=prefs.getString("automationPluginToken_"+host,null) ?: return@synchronized false
+        candidate.length==token.length && java.security.MessageDigest.isEqual(token.toByteArray(Charsets.UTF_8),candidate.toByteArray(Charsets.UTF_8))
+    }
+    fun revokePlugins(): Boolean = synchronized(tokenLock) {
+        val edit=prefs.edit()
+        AutomationPlugin.HOSTS.forEach { edit.remove("automationPluginToken_"+it) }
+        edit.commit()
+    }
+    var automationBackground: Boolean
+        get() = prefs.getBoolean("automationBackground",false)
+        set(value) { prefs.edit { putBoolean("automationBackground",value) } }
+    val automationToken: String get() = synchronized(tokenLock) { prefs.getString("automationToken","").orEmpty() }
+    fun rotateAutomationToken(): String = synchronized(tokenLock) {
+        val token=java.util.UUID.randomUUID().toString()+java.util.UUID.randomUUID().toString()
+        check(prefs.edit().putString("automationToken",token).commit())
+        token
+    }
+    fun authorizedAutomationToken(candidate: String?): Boolean {
+        val token=automationToken
+        return automationBackground && token.isNotEmpty() && candidate!=null && candidate.length==token.length &&
+            java.security.MessageDigest.isEqual(token.toByteArray(Charsets.UTF_8),candidate.toByteArray(Charsets.UTF_8))
+    }
     var trashRetention: Int
         get() = prefs.getInt("trashRetention",30).takeIf { it in trashRetentionChoices } ?: 30
         set(value) { require(value in trashRetentionChoices); prefs.edit { putInt("trashRetention",value) } }
@@ -78,16 +133,14 @@ class Storage(context: Context) {
     }
     fun hasKey(provider: Provider): Boolean = prefs.contains("key_"+provider.name)
 
-    @Synchronized
-    fun key(provider: Provider): String = runCatching {
+    fun key(provider: Provider): String = synchronized(keyLock) { runCatching {
         val value = prefs.getString("key_"+provider.name,null) ?: return ""
         val fields = value.split(':')
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE,secret(),GCMParameterSpec(128,Base64.decode(fields[0],Base64.NO_WRAP)))
         String(cipher.doFinal(Base64.decode(fields[1],Base64.NO_WRAP)),Charsets.UTF_8)
-    }.getOrElse { throw TranscriptException(Failure.KEY_STORAGE) }
-    @Synchronized
-    fun saveKey(provider: Provider,value: String): Boolean = runCatching {
+    }.getOrElse { throw TranscriptException(Failure.KEY_STORAGE) } }
+    fun saveKey(provider: Provider,value: String): Boolean = synchronized(keyLock) { runCatching {
         if(value.isEmpty()) return prefs.edit().remove("key_"+provider.name).commit()
         require(validApiKey(value))
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -96,7 +149,7 @@ class Storage(context: Context) {
         val editor = prefs.edit()
         editor.putString("key_"+provider.name,encoded)
         editor.commit()
-    }.getOrDefault(false)
+    }.getOrDefault(false) }
     private fun decodeItem(it: JSONObject): Transcript =
         Transcript(it.getString("id"),resolveProvider(it.getString("provider")) ?: Provider.historical(it.getString("provider"),it.optString("providerLabel","Custom provider")),it.getString("title"),it.getString("plain"),if(it.isNull("timed")) null else it.getString("timed"),it.getLong("created"),captionLanguage(it.opt("language"))).also { item ->
             require(Video.parse(item.id) == item.id && item.plain.isNotBlank() && item.plain.length <= 1_000_000 && (item.timed?.length ?: 0) <= 1_000_000)
@@ -114,11 +167,27 @@ class Storage(context: Context) {
         )
     }
     fun history(): Result<List<Transcript>> = archive().map { it.history }
-    internal fun saveArchive(archive: HistoryArchive): Boolean = runCatching {
+    internal fun pendingExternal(): Result<List<Transcript>> = synchronized(historyLock) { runCatching {
+        val array=JSONArray(records.getString("automationPending","[]"))
+        (0 until array.length()).map { decodeItem(array.getJSONObject(it)) }
+    } }
+    internal fun appendExternal(item: Transcript): Boolean = synchronized(historyLock) {
+        runCatching {
+            val pending=pendingExternal().getOrThrow().filterNot { it.id==item.id && it.provider==item.provider }+item
+            require(pending.size<=30 && pending.sumOf { it.plain.length.toLong()+(it.timed?.length ?: 0) }<=8_000_000L)
+            records.edit().putString("automationPending",JSONArray().apply { pending.forEach { put(encodeItem(it)) } }.toString()).commit()
+        }.getOrDefault(false)
+    }
+    internal fun saveArchive(archive: HistoryArchive, acknowledged: List<Transcript> = emptyList()): Boolean = synchronized(historyLock) { runCatching {
         val active=JSONArray().apply { archive.history.forEach { put(encodeItem(it)) } }
         val deleted=JSONArray().apply { archive.trash.forEach { put(JSONObject().put("id",it.id).put("deletedAt",it.deletedAt).put("transcript",encodeItem(it.transcript))) } }
-        records.edit().putString("items",active.toString()).putString("trashV1",deleted.toString()).commit()
-    }.getOrDefault(false)
+        val editor=records.edit().putString("items",active.toString()).putString("trashV1",deleted.toString())
+        if(acknowledged.isNotEmpty()) {
+            val remaining=pendingExternal().getOrThrow().filterNot { item -> acknowledged.any { it==item } }
+            editor.putString("automationPending",JSONArray().apply { remaining.forEach { put(encodeItem(it)) } }.toString())
+        }
+        editor.commit()
+    }.getOrDefault(false) }
 
 }
 

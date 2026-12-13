@@ -17,6 +17,7 @@ def load(name):
 identity = load("build-inputs")
 finder = load("find-build")
 catalog = load("update-ios-source")
+metadata = load("verify-mobile-metadata")
 
 class Fingerprints(unittest.TestCase):
     def test_build_inputs_only(self):
@@ -118,6 +119,31 @@ class CatalogReuse(unittest.TestCase):
             release["assets"][0]["id"] = 3
             with self.assertRaises(AssertionError):
                 catalog.release_entry(release, cache, {})
+
+class DistributionMetadata(unittest.TestCase):
+    def test_existing_catalogs_and_obtainium(self):
+        import json
+        import plistlib
+        import re
+        repo = ROOT.parent
+        source = json.loads((repo / "altstore.json").read_text())
+        pages = json.loads((repo / "docs/altstore.json").read_text())
+        a, b = source["apps"][0], pages["apps"][0]
+        self.assertEqual(a["versions"], b["versions"])
+        self.assertEqual(a["bundleIdentifier"], b["bundleIdentifier"])
+        self.assertEqual(a["bundleIdentifier"], metadata.IOS)
+        config = json.loads((repo / "docs/obtainium.json").read_text())
+        self.assertEqual(config["id"], metadata.ANDROID)
+        settings = json.loads(config["additionalSettings"])
+        p = metadata.properties()
+        self.assertRegex("Android " + p["appVersion"], settings["filterReleaseTitlesByRegEx"])
+        self.assertNotRegex("iOS " + p["appVersion"], settings["filterReleaseTitlesByRegEx"])
+        name = "YouTubeTranscript-Android-" + p["appVersion"] + ".apk"
+        self.assertIsNotNone(re.fullmatch(settings["apkFilterRegEx"], name))
+        self.assertIsNone(re.fullmatch(settings["apkFilterRegEx"], name + ".sha256"))
+        expected = plistlib.loads((repo / "ios/App/Info.plist").read_bytes())
+        self.assertEqual(p["appVersion"], expected["CFBundleShortVersionString"])
+        self.assertEqual(expected["CFBundleDisplayName"], metadata.NAME)
 
 if __name__ == "__main__":
     unittest.main()

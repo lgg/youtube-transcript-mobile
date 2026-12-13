@@ -153,24 +153,28 @@ enum LaunchLink {
     static let scheme = "youtubetranscript"
     static func video(_ url: URL) -> String? {
         if url.scheme?.lowercased() == "https" || url.scheme?.lowercased() == "http" { return Video.parse(url.absoluteString) }
-        guard let c=URLComponents(url:url,resolvingAgainstBaseURL:false), c.scheme?.lowercased() == scheme,
-              c.host == "transcript", c.path.isEmpty, c.user == nil, c.password == nil, c.port == nil, c.fragment == nil,
-              let items=c.queryItems, items.count==1, items[0].name=="url", let input=items[0].value else { return nil }
-        return Video.parse(input)
+        return AutomationRequest.parse(url)?.video
     }
-    static func guestURL(id: String) -> URL? {
-        guard Video.parse(id) == id else { return nil }
-        var c=URLComponents(); c.scheme=scheme; c.host="transcript"; c.queryItems=[URLQueryItem(name:"url",value:Video.url(id))]; return c.url
-    }
+    static func guestURL(id: String) -> URL? { AutomationRequest(video:id).url() }
     static func container(_ input: String, videoID: String? = nil) -> URL? {
+        if let id=videoID {
+            guard let guest=guestURL(id:id) else { return nil }
+            return container(input,guest:guest)
+        }
+        return container(input,guest:nil)
+    }
+    static func container(_ input: String, guest: URL?) -> URL? {
         guard var c=URLComponents(string:input.trimmingCharacters(in:.whitespacesAndNewlines)),
               let scheme=c.scheme?.lowercased(), ["livecontainer","livecontainer2","livecontainer3"].contains(scheme),
               c.host == "livecontainer-launch", c.path.isEmpty, c.user == nil, c.password == nil, c.port == nil, c.fragment == nil,
               var items=c.queryItems, items.filter({$0.name=="bundle-name"}).count==1,
               let bundle=items.first(where:{$0.name=="bundle-name"})?.value, !bundle.isEmpty, bundle != "ui" else { return nil }
         items.removeAll { $0.name == "open-url" }
-        if let id=videoID {
-            guard let guest=guestURL(id:id) else { return nil }
+        guard Set(items.map(\.name)).count==items.count,
+              items.allSatisfy({ $0.value != nil && $0.name.utf16.count<=80 && ($0.value?.utf16.count ?? 0)<=2048 }),
+              input.utf16.count<=32768 else { return nil }
+        if let guest {
+            guard AutomationRequest.parse(guest) != nil else { return nil }
             items.append(URLQueryItem(name:"open-url",value:Data(guest.absoluteString.utf8).base64EncodedString()))
         }
         c.queryItems=items
@@ -180,7 +184,7 @@ enum LaunchLink {
 }
 
 enum ShortcutBuilder {
-    static func build(container: String?, share: Bool, iconPNG: Data? = nil) throws -> Data {
+    static func build(container: String?, share: Bool, iconPNG: Data? = nil, automate: Bool = false) throws -> Data {
         let launch: URL?
         if let container=container {
             guard let url=LaunchLink.container(container) else { throw TranscriptError.invalid }
@@ -201,7 +205,7 @@ enum ShortcutBuilder {
         }
         if share {
             let encoded=action("urlencode",["WFEncodeMode":"Encode","WFInput":token("",["Type":"ExtensionInput"])])
-            let guest=action("gettext",["WFTextActionText":token("youtubetranscript://transcript?url=",output(encoded,"URL Encoded Text"))])
+            let guest=action("gettext",["WFTextActionText":token(automate ? "youtubetranscript://transcript?auto=1&url=" : "youtubetranscript://transcript?url=",output(encoded,"URL Encoded Text"))])
             var target=output(guest,"Text")
             if let launch=launch {
                 let b64=action("base64encode",["WFEncodeMode":"Encode","WFBase64LineBreakMode":"None","WFInput":["WFSerializationType":"WFTextTokenAttachment","Value":target]])

@@ -1,5 +1,6 @@
 <resources>
     <string name="app_name">YouTube Transcript Mobile</string>
+    <string name="app_description">Retrieve existing YouTube captions, copy or export the full transcript, and revisit local history.</string>
     <string name="widget_label">Transcript</string>
     <string name="widget_description">Open the transcript tool</string>
     <string name="subtitle">Video to text</string>
@@ -238,4 +239,33 @@
     <string name="empty_trash">Empty Trash</string>
     <string name="deleted_date">Deleted: %1$s</string>
     <string name="restore">Restore</string>
+    <string name="automation_links">Automatically process deep links</string>
+    <string name="automation_shares">Automatically process shared links</string>
+    <string name="automation_copy">Allow automatic result copy</string>
+    <string name="automation_callbacks">Allow trusted result callbacks</string>
+    <string name="automation_trusted">Trusted callback URLs</string>
+    <string name="automation_trusted_hint">One exact destination per line, including its query parameters. Only authorize apps and workflows you trust with transcript text.</string>
+    <string name="automation_callback_too_large">Result is too large for a URL callback. Full text remains in the app; copy or export it.</string>
+    <string name="automation_callback_failed">Could not open the callback destination. The result remains in the app.</string>
+    <string name="automation_background">Allow authenticated background requests</string>
+    <string name="automation_show_token">Show access token</string>
+    <string name="automation_hide_token">Hide access token</string>
+    <string name="automation_rotate_token">Rotate access token</string>
+    <string name="automation_token_hint">Share this token only with trusted local apps. Rotating it revokes old configurations. No service is started until a client binds.</string>
+    <string name="automation_plugins">Allow Tasker and MacroDroid actions</string>
+    <string name="automation_plugin_title">Get YouTube Transcript</string>
+    <string name="automation_plugin_hint">Configure Get YouTube Transcript in a trusted automation host. It may show a temporary system notification while processing.</string>
+    <string name="automation_plugin_revoke">Revoke configured plugin actions</string>
+    <string name="automation_plugin_url">YouTube link or host variable</string>
+    <string name="automation_plugin_disabled">Enable automation plugins in the app settings first.</string>
+    <string name="automation_plugin_consent">Allow this automation host to request transcripts and receive the result using your configured providers.</string>
+    <string name="automation_plugin_notification">Retrieving YouTube transcript</string>
+    <string name="automation_plugin_text">Full transcript</string>
+    <string name="automation_plugin_uri">Full result file URI for large text</string>
+    <string name="automation_plugin_size">Result size in bytes</string>
+    <string name="automation_plugin_save">Save action</string>
+    <string name="discovery_short">Get transcript</string>
+    <string name="discovery_long">Get YouTube captions as text</string>
+    <string name="automation_activity_cancel">Cancel request</string>
+    <string name="automation_activity_working">Retrieving YouTube transcript…</string>
 </resources>

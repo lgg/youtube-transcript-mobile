@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.0 — Android and iOS
+
+- Opt-in automation for incoming links, shares, automatic copying and trusted callbacks; structured request parameters and result formats.
+- Android: token-protected on-demand Messenger IPC and Locale-compatible Tasker/MacroDroid actions; return long text via file instead of truncation.
+- iOS: native App Intent and Share Extension targets for direct installation; LiveContainer nested URL forwarding and configurable completion shortcut. Share Extension uses keyless providers separately from the main app.
+- Consistent product identity, localized metadata, Siri alternative names, website sharing metadata and documented discovery boundaries.
+- Explicit activity-result integration, localized launcher discovery, compiled metadata checks and distribution catalog consistency. Physical-device acceptance is separate from build verification. See [#32](https://github.com/lgg/youtube-transcript-mobile/issues/32).
+
 ## 1.5.1 — Android and iOS
 
 - Separate opt-in automatic transcript retrieval after allowed clipboard paste; detect different YouTube links even with a previous result, cancel stale requests and suppress repeat processing after clear.

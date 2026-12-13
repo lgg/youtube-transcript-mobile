@@ -1,1 +1,3 @@
+"CFBundleDisplayName" = "YouTube Transcript Mobile";
+"CFBundleName" = "YT Transcript";
 "NSLocalNetworkUsageDescription" = "Подключение к указанному вами провайдеру транскриптов в локальной сети.";

@@ -1,5 +1,6 @@
 <resources>
     <string name="app_name">YouTube Transcript Mobile</string>
+    <string name="app_description">Получайте готовые субтитры YouTube, копируйте или сохраняйте полный текст и просматривайте локальную историю.</string>
     <string name="widget_label">Транскрипт</string>
     <string name="widget_description">Открыть транскрипцию</string>
     <string name="subtitle">Видео в текст</string>
@@ -238,4 +239,33 @@
     <string name="empty_trash">Очистить корзину</string>
     <string name="deleted_date">Удалено: %1$s</string>
     <string name="restore">Восстановить</string>
+    <string name="automation_links">Автоматически обрабатывать диплинки</string>
+    <string name="automation_shares">Автоматически обрабатывать ссылки из меню Поделиться</string>
+    <string name="automation_copy">Разрешить автоматическое копирование</string>
+    <string name="automation_callbacks">Разрешить доверенные обратные вызовы</string>
+    <string name="automation_trusted">Доверенные URL обратных вызовов</string>
+    <string name="automation_trusted_hint">Один точный адрес на строку, включая параметры запроса. Разрешайте только приложения и сценарии, которым доверяете текст транскрипции.</string>
+    <string name="automation_callback_too_large">Результат слишком длинный для URL. Полный текст остаётся в приложении; скопируйте или сохраните его.</string>
+    <string name="automation_callback_failed">Не удалось открыть обратный вызов. Результат остаётся в приложении.</string>
+    <string name="automation_background">Разрешить авторизованные фоновые запросы</string>
+    <string name="automation_show_token">Показать токен доступа</string>
+    <string name="automation_hide_token">Скрыть токен доступа</string>
+    <string name="automation_rotate_token">Обновить токен доступа</string>
+    <string name="automation_token_hint">Передавайте токен только доверенным локальным приложениям. Обновление аннулирует старые настройки. Сервис запускается только при подключении клиента.</string>
+    <string name="automation_plugins">Разрешить действия Tasker и MacroDroid</string>
+    <string name="automation_plugin_title">Получить транскрипцию YouTube</string>
+    <string name="automation_plugin_hint">Настройте действие получения транскрипции в доверенном приложении автоматизации. Во время обработки может появиться системное уведомление.</string>
+    <string name="automation_plugin_revoke">Отозвать настроенные действия</string>
+    <string name="automation_plugin_url">Ссылка YouTube или переменная</string>
+    <string name="automation_plugin_disabled">Сначала разрешите плагины автоматизации в настройках приложения.</string>
+    <string name="automation_plugin_consent">Разрешить приложению автоматизации запрашивать транскрипции и получать результат с помощью настроенных провайдеров.</string>
+    <string name="automation_plugin_notification">Получение транскрипции YouTube</string>
+    <string name="automation_plugin_text">Полный текст</string>
+    <string name="automation_plugin_uri">URI файла для длинного результата</string>
+    <string name="automation_plugin_size">Размер результата в байтах</string>
+    <string name="automation_plugin_save">Сохранить действие</string>
+    <string name="discovery_short">Транскрипция</string>
+    <string name="discovery_long">Получить субтитры YouTube текстом</string>
+    <string name="automation_activity_cancel">Отменить запрос</string>
+    <string name="automation_activity_working">Получение транскрипции YouTube…</string>
 </resources>

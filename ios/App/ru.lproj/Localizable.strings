@@ -183,3 +183,47 @@
 "Star Project on GitHub" = "Поставить звезду на GitHub";
 "Include app icon (experimental)" = "Встроить иконку приложения (экспериментально)";
 "The icon is embedded in the shortcut before signing. iOS may ignore custom shortcut images for Home Screen icons. If signing or importing fails, turn this option off and regenerate." = "Иконка встраивается в команду до подписания. iOS может игнорировать её при добавлении на экран Домой. Если подпись или импорт не удаются, выключите опцию и создайте команду снова.";
+
+"Automation" = "Автоматизация";
+"Automatically process deep links" = "Автоматически обрабатывать диплинки";
+"Automatically process shared links" = "Автоматически обрабатывать ссылки из меню Поделиться";
+"Allow automatic result copy" = "Разрешить автоматическое копирование";
+"Allow trusted result callbacks" = "Разрешить доверенные обратные вызовы";
+"Trusted callback URLs" = "Доверенные URL обратных вызовов";
+"One exact destination per line, including its query parameters. Only authorize apps and workflows you trust with transcript text." = "Один точный адрес на строку, включая параметры запроса. Разрешайте только приложения и сценарии, которым доверяете текст транскрипции.";
+"Untrusted callback destination." = "Недоверенный адрес обратного вызова.";
+"Invalid provider or profile." = "Некорректный провайдер или профиль.";
+"Result is too large for a URL callback. Copy or export the full result." = "Результат слишком длинный для URL. Скопируйте или сохраните полный текст.";
+"Could not open the callback destination." = "Не удалось открыть обратный вызов.";
+"Automation is disabled in Settings." = "Автоматизация отключена в настройках.";
+"Another transcript request is in progress." = "Уже выполняется другой запрос транскрипции.";
+"Automation request timed out." = "Истекло время выполнения запроса.";
+
+"Allow native Shortcuts actions" = "Разрешить нативные действия Команд";
+"Get YouTube Transcript" = "Получить транскрипцию YouTube";
+"Get existing YouTube captions as text." = "Получить готовые субтитры YouTube в виде текста.";
+"YouTube URL or video ID" = "Ссылка YouTube или ID видео";
+"Include timestamps" = "Добавить таймкоды";
+"Save to history" = "Сохранить в истории";
+"Provider (optional)" = "Провайдер (необязательно)";
+"Profile (optional)" = "Профиль (необязательно)";
+"Timeout in seconds" = "Тайм-аут в секундах";
+
+"Allow system Shortcuts callbacks" = "Разрешить системные обратные вызовы Команд";
+"Completion shortcut name (optional)" = "Имя команды завершения (необязательно)";
+"A completion shortcut receives status metadata. Enable automatic copy to pass the full text through the clipboard. Configure Open App in that shortcut to return to a chosen app." = "Команда завершения получает статус. Включите автокопирование для передачи полного текста через буфер обмена. Настройте действие «Открыть приложение» для возврата в выбранное приложение.";
+"Automation and return" = "Автоматизация и возврат";
+"For direct installation, use Get YouTube Transcript in Shortcuts. For LiveContainer, enable automatic deep links and configure a completion shortcut in Settings. Copy the full text only if desired." = "При прямой установке используйте действие получения транскрипции в Командах. Для LiveContainer включите автоматические диплинки и задайте команду завершения в настройках. Копирование полного текста необязательно.";
+"On iOS 18.2 or newer, try Get Current App before opening the guest and Open App after a successful callback. If it captures Shortcuts or cannot resume, choose a fixed return app in the completion shortcut instead. Test on your device." = "На iOS 18.2 и новее попробуйте определить текущее приложение перед запуском гостя и открыть его после успешного обратного вызова. Если определяются Команды или сценарий не возобновляется, выберите конкретное приложение в команде завершения. Проверьте на устройстве.";
+"Automation guide" = "Руководство по автоматизации";
+"Automatically process shared video" = "Автоматически обрабатывать переданное видео";
+"Enable automatic deep links in Settings first. The shortcut does not force the app to close." = "Сначала включите автоматические диплинки в настройках. Команда не закрывает приложение принудительно.";
+
+"Automatically process test link" = "Автоматически обрабатывать тестовую ссылку";
+"Copy test result" = "Копировать тестовый результат";
+"Return to completion shortcut" = "Вернуться через команду завершения";
+"Success callback URL (optional)" = "URL успешного обратного вызова (необязательно)";
+"When retained during signing, the native share extension appears in Share. It uses public providers and can copy the full transcript. Use a Shortcut with Get YouTube Transcript to use your saved profile." = "Если расширение сохранено при подписи, оно доступно в меню «Поделиться». Оно использует публичные провайдеры и копирует полный текст. Для сохранённого профиля используйте действие получения транскрипции в Командах.";
+"Output format" = "Формат результата";
+"Timestamped text" = "Текст с таймкодами";
+"Get transcript for %@" = "Получить транскрипцию для %@";

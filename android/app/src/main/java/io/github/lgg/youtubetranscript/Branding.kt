@@ -115,6 +115,24 @@ internal class Branding(private val context: Context) {
             val shortcuts = context.getSystemService(ShortcutManager::class.java)
             if (shortcuts.pinnedShortcuts.any { it.id == "transcript-personal" })
                 shortcuts.updateShortcuts(listOf(personalShortcut(title,icon,bitmap)))
+            publishDiscoveryShortcut(shortcuts,icon)
+        }
+    }
+
+    fun refreshDiscoveryShortcut(icon: BrandIcon) {
+        runCatching { publishDiscoveryShortcut(context.getSystemService(ShortcutManager::class.java),icon) }
+    }
+    private fun publishDiscoveryShortcut(manager: ShortcutManager,icon: BrandIcon) {
+        val shortcut=ShortcutInfo.Builder(context,"transcript-get")
+            .setActivity(ComponentName(context,MainActivity::class.java.name.substringBeforeLast('.')+"."+icon.alias))
+            .setShortLabel(context.getString(R.string.discovery_short))
+            .setLongLabel(context.getString(R.string.discovery_long))
+            .setIcon(Icon.createWithResource(context,icon.badge))
+            .setIntent(Intent(context,MainActivity::class.java).setAction(ACTION_OPEN_TRANSCRIPT))
+            .build()
+        val current=manager.dynamicShortcuts.firstOrNull { it.id==shortcut.id }
+        if(current==null || current.activity!=shortcut.activity || current.shortLabel!=shortcut.shortLabel || current.longLabel!=shortcut.longLabel) {
+            manager.addDynamicShortcuts(listOf(shortcut))
         }
     }
 

@@ -1,0 +1,115 @@
+package io.github.lgg.youtubetranscript
+
+import android.app.Service
+import android.content.Intent
+import android.os.Bundle
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.Message
+import android.os.Messenger
+import android.os.ParcelFileDescriptor
+import kotlinx.coroutines.*
+import java.io.File
+
+/**
+ * On-demand local IPC. No listening socket, started service, or permanent job.
+ * A caller binds explicitly, supplies its configured token and receives a reply.
+ * Result files are sent as read-only descriptors, not large Binder strings.
+ */
+class AutomationService : Service() {
+    private val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
+    private lateinit var storage: Storage
+    private var running: Job?=null
+    private var ownerUid=-1
+    private var ownerRequest: String?=null
+
+    private val messenger=Messenger(object: Handler(Looper.getMainLooper()) {
+        override fun handleMessage(msg: Message) {
+            val reply=msg.replyTo ?: return
+            val data=msg.data
+            val token=data.getString("token")
+            val requestId=data.getString("request_id")?.takeIf { it.matches(Regex("[A-Za-z0-9._-]{1,80}")) }
+            if(msg.sendingUid<0 || !storage.authorizedAutomationToken(token)) {
+                respond(reply,requestId,"error","unauthorized"); return
+            }
+            if(msg.what==CANCEL) {
+                if(ownerUid==msg.sendingUid && ownerRequest==requestId && requestId!=null) running?.cancel()
+                else respond(reply,requestId,"error","not_found")
+                return
+            }
+            if(msg.what!=FETCH || requestId==null) { respond(reply,requestId,"error","invalid"); return }
+            if(running?.isCompleted==false) { respond(reply,requestId,"error","busy"); return }
+            val raw=data.getString("url").orEmpty()
+            val request=AutomationRequest.parseExternal(raw)
+            if(request==null || request.auto==false || request.hasCallbacks || request.copy==true ||
+                (request.requestId!=null && request.requestId!=requestId)) {
+                respond(reply,requestId,"error","invalid"); return
+            }
+            ownerUid=msg.sendingUid; ownerRequest=requestId
+            running=scope.launch {
+                try {
+                    val result=executeBackground(storage,request.copy(requestId=requestId)) { storage.authorizedAutomationToken(token) }
+                    ensureActive()
+                    if(storage.authorizedAutomationToken(token)) deliver(reply,requestId,result.first,result.second) { storage.authorizedAutomationToken(token) }
+                    else respond(reply,requestId,"error","unauthorized")
+                } catch(e: CancellationException) {
+                    respond(reply,requestId,"cancel","cancelled")
+                    throw e
+                } catch(e: TranscriptException) {
+                    respond(reply,requestId,"error",e.reason.name.lowercase(java.util.Locale.ROOT))
+                } catch(_: SecurityException) {
+                    respond(reply,requestId,"error","unauthorized")
+                } catch(_: IllegalArgumentException) {
+                    respond(reply,requestId,"error","invalid")
+                } catch(_: Exception) {
+                    respond(reply,requestId,"error","network")
+                } finally { ownerUid=-1; ownerRequest=null }
+            }
+        }
+    })
+
+    override fun onCreate() { super.onCreate(); storage=Storage(this) }
+    override fun onBind(intent: Intent?): IBinder = messenger.binder
+    override fun onUnbind(intent: Intent?): Boolean { running?.cancel(); return false }
+    override fun onDestroy() { scope.cancel(); super.onDestroy() }
+
+    private fun respond(reply: Messenger,id: String?,status: String,error: String) {
+        val message=Message.obtain(null,RESULT).apply { data=Bundle().apply {
+            putString("request_id",id); putString("status",status); putString("error",error)
+        } }
+        runCatching { reply.send(message) }
+    }
+
+    private suspend fun deliver(reply: Messenger,id: String,text: String,saved: Boolean?,authorized: ()->Boolean) {
+        val bytes=text.toByteArray(Charsets.UTF_8)
+        val message=Message.obtain(null,RESULT)
+        val bundle=Bundle().apply {
+            putString("request_id",id); putString("status","success")
+            if(saved!=null) putBoolean("history_saved",saved)
+            putInt("size",bytes.size)
+        }
+        if(bytes.size<=64*1024 && text.length<=64*1024) {
+            bundle.putString("result",text); message.data=bundle
+            if(!authorized()) throw SecurityException("unauthorized")
+            reply.send(message); return
+        }
+        withContext(Dispatchers.IO) {
+            val file=File.createTempFile("automation-", ".txt",cacheDir)
+            try {
+                file.writeBytes(bytes)
+                ParcelFileDescriptor.open(file,ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
+                    ensureActive()
+                    if(!authorized()) throw SecurityException("unauthorized")
+                    bundle.putParcelable("file",descriptor); message.data=bundle; reply.send(message)
+                }
+            } finally { file.delete() }
+        }
+    }
+
+    companion object {
+        const val FETCH=1
+        const val CANCEL=2
+        const val RESULT=3
+    }
+}

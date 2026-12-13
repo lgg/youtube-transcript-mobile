@@ -461,6 +461,37 @@ private fun AutomationSettings(model: TranscriptModel) {
         Switch(checked=model.autoFetch,onCheckedChange=model::selectAutoFetch,enabled=model.autoPaste,colors=green)
     }
     SupportingText(stringResource(R.string.auto_fetch_hint))
+    val options=listOf(
+        Triple(R.string.automation_links,model.automationLinks,model::selectAutomationLinks),
+        Triple(R.string.automation_shares,model.automationShares,model::selectAutomationShares),
+        Triple(R.string.automation_copy,model.automationCopy,model::selectAutomationCopy),
+        Triple(R.string.automation_callbacks,model.automationCallbacks,model::selectAutomationCallbacks),
+        Triple(R.string.automation_background,model.automationBackground,model::selectAutomationBackground),
+        Triple(R.string.automation_plugins,model.automationPlugins,model::selectAutomationPlugins)
+    )
+    for((label,value,update) in options) {
+        HorizontalDivider()
+        Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically) {
+            Text(stringResource(label),Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
+            Switch(checked=value,onCheckedChange=update,colors=green)
+        }
+    }
+    if(model.automationPlugins) {
+        SupportingText(stringResource(R.string.automation_plugin_hint))
+        TextButton(onClick=model::revokePlugins) { Text(stringResource(R.string.automation_plugin_revoke)) }
+    }
+    if(model.automationBackground) {
+        var reveal by remember { mutableStateOf(false) }
+        TextButton(onClick={reveal=!reveal}) { Text(stringResource(if(reveal) R.string.automation_hide_token else R.string.automation_show_token)) }
+        if(reveal) SelectionContainer { Text(model.automationToken,style=MaterialTheme.typography.bodySmall) }
+        TextButton(onClick={model.rotateAutomationToken(); reveal=false}) { Text(stringResource(R.string.automation_rotate_token)) }
+        SupportingText(stringResource(R.string.automation_token_hint))
+    }
+    if(model.automationCallbacks) {
+        OutlinedTextField(value=model.trustedCallbacks,onValueChange=model::updateTrustedCallbacks,
+            modifier=Modifier.fillMaxWidth(),label={Text(stringResource(R.string.automation_trusted))},minLines=2,maxLines=5)
+        SupportingText(stringResource(R.string.automation_trusted_hint))
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

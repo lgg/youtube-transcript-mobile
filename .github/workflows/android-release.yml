@@ -5,6 +5,8 @@ on:
     types: [opened, synchronize, reopened, closed]
     paths:
       - 'scripts/android-ci.ps1'
+      - 'scripts/android-build.ps1'
+      - 'scripts/verify-mobile-metadata.py'
       - 'android/**'
       - '!android/README.md'
       - '!android/README.ru.md'
