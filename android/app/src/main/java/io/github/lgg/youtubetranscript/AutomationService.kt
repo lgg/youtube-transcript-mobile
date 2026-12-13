@@ -50,7 +50,7 @@ class AutomationService : Service() {
             ownerUid=msg.sendingUid; ownerRequest=requestId
             running=scope.launch {
                 try {
-                    val result=execute(request.copy(requestId=requestId))
+                    val result=executeBackground(storage,request.copy(requestId=requestId)) { storage.authorizedAutomationToken(token) }
                     ensureActive()
                     if(storage.authorizedAutomationToken(token)) deliver(reply,requestId,result.first,result.second)
                     else respond(reply,requestId,"error","unauthorized")
@@ -59,6 +59,8 @@ class AutomationService : Service() {
                     throw e
                 } catch(e: TranscriptException) {
                     respond(reply,requestId,"error",e.reason.name.lowercase(java.util.Locale.ROOT))
+                } catch(_: SecurityException) {
+                    respond(reply,requestId,"error","unauthorized")
                 } catch(_: IllegalArgumentException) {
                     respond(reply,requestId,"error","invalid")
                 } catch(_: Exception) {
@@ -72,25 +74,6 @@ class AutomationService : Service() {
     override fun onBind(intent: Intent?): IBinder = messenger.binder
     override fun onUnbind(intent: Intent?): Boolean { running?.cancel(); return false }
     override fun onDestroy() { scope.cancel(); super.onDestroy() }
-
-    private suspend fun execute(request: AutomationRequest): Pair<String,Boolean?> {
-        val config=withContext(Dispatchers.IO) { storage.customProviders }
-        val selection=resolveFetchSelection(request,storage.provider,storage.chainEnabled,storage.chainProfiles,
-            orderedProviders+config.map { it.provider })
-        val cache=withContext(Dispatchers.IO) {
-            mergeHistory(storage.history().getOrDefault(emptyList()),storage.pendingExternal().getOrDefault(emptyList()))
-        }
-        val item=withTimeoutOrNull((request.timeout ?: 90)*1000L) {
-            fetchTranscript(request.video,selection,AutomationRuntime.client,cache,false,
-                keyAvailable=storage::hasKey,key={ withContext(Dispatchers.IO) { storage.key(it) } },
-                custom={ p -> config.firstOrNull { it.provider==p } })
-        } ?: throw TranscriptException(Failure.TIMEOUT)
-        val output=request.render(item)
-        currentCoroutineContext().ensureActive()
-        val saved=if(request.saveHistory!=false) withContext(Dispatchers.IO) { storage.appendExternal(item) } else null
-        if(saved==true) AutomationRuntime.historyRevision.value=AutomationRuntime.historyRevision.value+1
-        return output to saved
-    }
 
     private fun respond(reply: Messenger,id: String?,status: String,error: String) {
         val message=Message.obtain(null,RESULT).apply { data=Bundle().apply {

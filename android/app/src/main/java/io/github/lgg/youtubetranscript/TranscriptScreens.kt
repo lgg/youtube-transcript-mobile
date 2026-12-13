@@ -466,7 +466,8 @@ private fun AutomationSettings(model: TranscriptModel) {
         Triple(R.string.automation_shares,model.automationShares,model::selectAutomationShares),
         Triple(R.string.automation_copy,model.automationCopy,model::selectAutomationCopy),
         Triple(R.string.automation_callbacks,model.automationCallbacks,model::selectAutomationCallbacks),
-        Triple(R.string.automation_background,model.automationBackground,model::selectAutomationBackground)
+        Triple(R.string.automation_background,model.automationBackground,model::selectAutomationBackground),
+        Triple(R.string.automation_plugins,model.automationPlugins,model::selectAutomationPlugins)
     )
     for((label,value,update) in options) {
         HorizontalDivider()
@@ -474,6 +475,10 @@ private fun AutomationSettings(model: TranscriptModel) {
             Text(stringResource(label),Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
             Switch(checked=value,onCheckedChange=update,colors=green)
         }
+    }
+    if(model.automationPlugins) {
+        SupportingText(stringResource(R.string.automation_plugin_hint))
+        TextButton(onClick=model::revokePlugins) { Text(stringResource(R.string.automation_plugin_revoke)) }
     }
     if(model.automationBackground) {
         var reveal by remember { mutableStateOf(false) }

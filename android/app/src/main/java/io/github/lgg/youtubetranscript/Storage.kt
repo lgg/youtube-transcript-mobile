@@ -78,6 +78,27 @@ class Storage(context: Context) {
     var trustedCallbacks: String
         get() = prefs.getString("trustedCallbacks","").orEmpty()
         set(value) { prefs.edit { putString("trustedCallbacks",value.take(8192)) } }
+    var automationPlugins: Boolean
+        get() = prefs.getBoolean("automationPlugins",false)
+        set(value) { prefs.edit { putBoolean("automationPlugins",value) } }
+    fun pluginToken(host: String): String = synchronized(tokenLock) {
+        require(host in AutomationPlugin.HOSTS)
+        val keyName="automationPluginToken_"+host
+        prefs.getString(keyName,null)?.let { return@synchronized it }
+        val value=java.util.UUID.randomUUID().toString()+java.util.UUID.randomUUID().toString()
+        check(prefs.edit().putString(keyName,value).commit())
+        value
+    }
+    fun authorizedPlugin(host: String, candidate: String?): Boolean = synchronized(tokenLock) {
+        if(!automationPlugins || host !in AutomationPlugin.HOSTS || candidate==null) return@synchronized false
+        val token=prefs.getString("automationPluginToken_"+host,null) ?: return@synchronized false
+        candidate.length==token.length && java.security.MessageDigest.isEqual(token.toByteArray(Charsets.UTF_8),candidate.toByteArray(Charsets.UTF_8))
+    }
+    fun revokePlugins(): Boolean = synchronized(tokenLock) {
+        val edit=prefs.edit()
+        AutomationPlugin.HOSTS.forEach { edit.remove("automationPluginToken_"+it) }
+        edit.commit()
+    }
     var automationBackground: Boolean
         get() = prefs.getBoolean("automationBackground",false)
         set(value) { prefs.edit { putBoolean("automationBackground",value) } }

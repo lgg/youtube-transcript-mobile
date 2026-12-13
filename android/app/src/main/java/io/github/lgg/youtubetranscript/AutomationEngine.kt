@@ -1,5 +1,6 @@
 package io.github.lgg.youtubetranscript
 
+import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,4 +43,27 @@ internal suspend fun fetchTranscript(
     if(selection.sequential) firstSuccessful(selection.sources,onAttempt,onFailure,::attempt)
         ?: throw TranscriptException(Failure.EXHAUSTED)
     else attempt(selection.sources.single())
+}
+
+
+/** Called only after a channel-specific authorization check. Recheck before writing or returning data. */
+internal suspend fun executeBackground(storage: Storage,request: AutomationRequest,authorized: ()->Boolean): Pair<String,Boolean?> {
+    if(!authorized()) throw SecurityException("unauthorized")
+    val config=withContext(Dispatchers.IO) { storage.customProviders }
+    val selection=resolveFetchSelection(request,storage.provider,storage.chainEnabled,storage.chainProfiles,
+        orderedProviders+config.map { it.provider })
+    val cache=withContext(Dispatchers.IO) {
+        mergeHistory(storage.history().getOrDefault(emptyList()),storage.pendingExternal().getOrDefault(emptyList()))
+    }
+    val item=withTimeoutOrNull((request.timeout ?: 90)*1000L) {
+        fetchTranscript(request.video,selection,AutomationRuntime.client,cache,false,
+            keyAvailable=storage::hasKey,key={ withContext(Dispatchers.IO) { storage.key(it) } },
+            custom={ p -> config.firstOrNull { it.provider==p } })
+    } ?: throw TranscriptException(Failure.TIMEOUT)
+    val output=request.render(item)
+    currentCoroutineContext().ensureActive()
+    if(!authorized()) throw SecurityException("unauthorized")
+    val saved=if(request.saveHistory!=false) withContext(Dispatchers.IO) { storage.appendExternal(item) } else null
+    if(saved==true) AutomationRuntime.historyRevision.value=AutomationRuntime.historyRevision.value+1
+    return output to saved
 }

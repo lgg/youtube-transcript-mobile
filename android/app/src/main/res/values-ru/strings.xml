@@ -252,4 +252,16 @@
     <string name="automation_hide_token">Скрыть токен доступа</string>
     <string name="automation_rotate_token">Обновить токен доступа</string>
     <string name="automation_token_hint">Передавайте токен только доверенным локальным приложениям. Обновление аннулирует старые настройки. Сервис запускается только при подключении клиента.</string>
+    <string name="automation_plugins">Разрешить действия Tasker и MacroDroid</string>
+    <string name="automation_plugin_title">Получить транскрипцию YouTube</string>
+    <string name="automation_plugin_hint">Настройте действие получения транскрипции в доверенном приложении автоматизации. Во время обработки может появиться системное уведомление.</string>
+    <string name="automation_plugin_revoke">Отозвать настроенные действия</string>
+    <string name="automation_plugin_url">Ссылка YouTube или переменная</string>
+    <string name="automation_plugin_disabled">Сначала разрешите плагины автоматизации в настройках приложения.</string>
+    <string name="automation_plugin_consent">Разрешить приложению автоматизации запрашивать транскрипции и получать результат с помощью настроенных провайдеров.</string>
+    <string name="automation_plugin_notification">Получение транскрипции YouTube</string>
+    <string name="automation_plugin_text">Полный текст</string>
+    <string name="automation_plugin_uri">URI файла для длинного результата</string>
+    <string name="automation_plugin_size">Размер результата в байтах</string>
+    <string name="automation_plugin_save">Сохранить действие</string>
 </resources>

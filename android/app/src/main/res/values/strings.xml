@@ -252,4 +252,16 @@
     <string name="automation_hide_token">Hide access token</string>
     <string name="automation_rotate_token">Rotate access token</string>
     <string name="automation_token_hint">Share this token only with trusted local apps. Rotating it revokes old configurations. No service is started until a client binds.</string>
+    <string name="automation_plugins">Allow Tasker and MacroDroid actions</string>
+    <string name="automation_plugin_title">Get YouTube Transcript</string>
+    <string name="automation_plugin_hint">Configure Get YouTube Transcript in a trusted automation host. It may show a temporary system notification while processing.</string>
+    <string name="automation_plugin_revoke">Revoke configured plugin actions</string>
+    <string name="automation_plugin_url">YouTube link or host variable</string>
+    <string name="automation_plugin_disabled">Enable automation plugins in the app settings first.</string>
+    <string name="automation_plugin_consent">Allow this automation host to request transcripts and receive the result using your configured providers.</string>
+    <string name="automation_plugin_notification">Retrieving YouTube transcript</string>
+    <string name="automation_plugin_text">Full transcript</string>
+    <string name="automation_plugin_uri">Full result file URI for large text</string>
+    <string name="automation_plugin_size">Result size in bytes</string>
+    <string name="automation_plugin_save">Save action</string>
 </resources>

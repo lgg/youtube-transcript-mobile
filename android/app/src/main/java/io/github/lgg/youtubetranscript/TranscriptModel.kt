@@ -88,6 +88,9 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     var automationShares by mutableStateOf(storage.automationShares); private set
     var automationCopy by mutableStateOf(storage.automationCopy); private set
     var automationCallbacks by mutableStateOf(storage.automationCallbacks); private set
+    var automationPlugins by mutableStateOf(storage.automationPlugins); private set
+    fun selectAutomationPlugins(value: Boolean) { storage.automationPlugins=value; automationPlugins=value }
+    fun revokePlugins() { storage.revokePlugins() }
     var automationBackground by mutableStateOf(storage.automationBackground); private set
     var automationToken by mutableStateOf(storage.automationToken); private set
     fun selectAutomationBackground(value: Boolean) {
