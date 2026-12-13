@@ -13,23 +13,11 @@ android {
         versionCode = providers.gradleProperty("appVersionCode").get().toInt()
         versionName = providers.gradleProperty("appVersion").get()
     }
-    signingConfigs {
-        if (System.getenv("ANDROID_KEYSTORE") != null) {
-            create("production") {
-                storeFile = file(System.getenv("ANDROID_KEYSTORE"))
-                val compatibility = System.getenv("ANDROID_EXISTING_SIGNER") == "true"
-                storePassword = if (compatibility) "android" else System.getenv("ANDROID_KEYSTORE_PASSWORD")
-                keyAlias = if (compatibility) "androiddebugkey" else System.getenv("ANDROID_KEY_ALIAS")
-                keyPassword = if (compatibility) "android" else System.getenv("ANDROID_KEY_PASSWORD")
-            }
-        }
-    }
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
         }
-        release { signingConfig = signingConfigs.findByName("production") }
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
