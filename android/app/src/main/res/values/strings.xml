@@ -206,7 +206,7 @@
     <string name="custom_invalid">Check endpoint settings and credentials.</string>
     <string name="custom_test_ok">Connection OK, characters received</string>
     <string name="custom_test">Test connection</string>
-    <string name="custom_confirm_delete">Remove this provider from all fallback profiles? The saved key is retained unless explicitly deleted.</string>
+    <string name="custom_confirm_delete">Delete this provider, remove it from all fallback profiles and delete its saved key?</string>
     <string name="custom_delete">Delete provider</string>
     <string name="guide_test_link">Test link forwarding</string>
 </resources>
