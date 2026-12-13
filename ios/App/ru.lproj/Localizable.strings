@@ -152,3 +152,34 @@
 "Archive only" = "Только архив";
 
 "Recommended profile" = "Рекомендуемый профиль";
+
+
+"Automatically get transcript after pasting" = "Автоматически получать транскрипт после вставки";
+"New clipboard links replace the current link. When automatic retrieval is enabled, the detected link is sent to your configured providers after you allow paste." = "Новая ссылка из буфера заменяет текущую. Если включено автополучение, после разрешения вставки ссылка отправляется настроенным провайдерам.";
+"No transcripts yet" = "Пока нет транскриптов";
+"No matching transcripts" = "Ничего не найдено";
+"Copy transcript" = "Копировать транскрипт";
+"Move to Trash" = "В корзину";
+"Trash" = "Корзина";
+"Move all to Trash" = "Переместить всё в корзину";
+"Move all history to Trash?" = "Переместить всю историю в корзину?";
+"You can restore deleted transcripts from Trash." = "Удалённые транскрипты можно восстановить из корзины.";
+"Trash is empty" = "Корзина пуста";
+"Deleted %@" = "Удалено: %@";
+"Restore" = "Восстановить";
+"Delete permanently" = "Удалить навсегда";
+"Automatic deletion is off." = "Автоочистка отключена.";
+"Items are permanently removed %lld days after their own deletion date." = "Записи удаляются навсегда через %lld дней после их удаления в корзину.";
+"Empty Trash" = "Очистить корзину";
+"Permanently empty Trash?" = "Очистить корзину навсегда?";
+"This cannot be undone." = "Это действие нельзя отменить.";
+"Delete permanently?" = "Удалить навсегда?";
+"Automatically empty Trash" = "Автоочистка корзины";
+"7 days" = "7 дней";
+"30 days" = "30 дней";
+"90 days" = "90 дней";
+"Never" = "Никогда";
+"Each item expires based on when it was deleted, not when the Trash was last emptied. Cleanup runs while the app is open." = "Срок хранения считается с момента удаления каждой записи, а не с последней очистки корзины. Очистка выполняется при открытом приложении.";
+"Star Project on GitHub" = "Поставить звезду на GitHub";
+"Include app icon (experimental)" = "Встроить иконку приложения (экспериментально)";
+"The icon is embedded in the shortcut before signing. iOS may ignore custom shortcut images for Home Screen icons. If signing or importing fails, turn this option off and regenerate." = "Иконка встраивается в команду до подписания. iOS может игнорировать её при добавлении на экран Домой. Если подпись или импорт не удаются, выключите опцию и создайте команду снова.";
