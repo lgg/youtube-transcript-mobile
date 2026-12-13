@@ -190,4 +190,22 @@
     <string name="guide_test_share">Проверить меню Поделиться</string>
     <string name="guide_quick_title">Быстрый доступ</string>
     <string name="guide_quick_steps">Добавьте ярлык, виджет или плитку, подтвердите системный запрос. Нажмите добавленный элемент для проверки. Если запрос не появляется, проверьте разрешения лаунчера и приложения.</string>
+    <string name="custom_providers">Свои провайдеры</string>
+    <string name="add_custom_provider">Добавить свой провайдер</string>
+    <string name="custom_name">Название</string>
+    <string name="custom_endpoint">HTTPS-адрес</string>
+    <string name="custom_https">На Android только HTTPS; локальному серверу нужен доверенный сертификат.</string>
+    <string name="custom_parameter">Имя параметра</string>
+    <string name="custom_send_id">Передавать ID вместо ссылки</string>
+    <string name="custom_path">Путь к ответу (пустой для корня)</string>
+    <string name="custom_text_field">Поле текста сегмента</string>
+    <string name="custom_start_field">Поле времени в секундах</string>
+    <string name="custom_header">Заголовок авторизации (пустой — без ключа)</string>
+    <string name="custom_bearer">Bearer-токен</string>
+    <string name="custom_delete_key">Удалить сохранённый ключ</string>
+    <string name="custom_invalid">Проверьте настройки адреса и ключ.</string>
+    <string name="custom_test_ok">Подключение успешно, символов получено</string>
+    <string name="custom_test">Проверить подключение</string>
+    <string name="custom_confirm_delete">Удалить провайдера из всех цепочек? Ключ сохраняется, пока его не удалят явно.</string>
+    <string name="custom_delete">Удалить провайдер</string>
 </resources>
