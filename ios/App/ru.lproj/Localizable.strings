@@ -132,3 +132,13 @@
 "The generated workflow, including your LiveContainer launch URL and container identifier if configured, will be sent to Shortcuty. No API keys, transcripts or video links are sent." = "Сгенерированная команда, включая вашу ссылку запуска LiveContainer и идентификатор контейнера при наличии, будет отправлена в Shortcuty. API-ключи, транскрипты и ссылки на видео не отправляются.";
 "Signing failed" = "Не удалось подписать";
 "Try again or use the manual Shortcuts instructions." = "Попробуйте снова или используйте ручную инструкцию.";
+
+"Quick access" = "Быстрый доступ";
+"Automatically paste YouTube links" = "Автоматически вставлять ссылки YouTube";
+"Fallback profile" = "Профиль цепочки";
+"Default profile" = "Основной профиль";
+"New profile" = "Новый профиль";
+"Rename profile" = "Переименовать профиль";
+"Delete profile" = "Удалить профиль";
+"Profile name" = "Название профиля";
+"Invalid or duplicate profile name" = "Недопустимое или повторяющееся имя профиля";
