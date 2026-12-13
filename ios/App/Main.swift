@@ -40,6 +40,28 @@ struct TextDocument: FileDocument {
     @Published var selected: Provider = .free
     @Published var chain = true
     @Published var order = Provider.recommended
+    @Published var customProviders: [CustomProvider] = []
+    var catalog: [Provider] { Provider.allCases + customProviders.map(\.provider) }
+    func config(_ p: Provider) -> CustomProvider? { customProviders.first { $0.provider == p } }
+    func name(_ p: Provider) -> String { config(p)?.name ?? p.rawValue }
+    func requiresKey(_ p: Provider) -> Bool { p.needsKey || config(p)?.requiresKey == true }
+    func saveCustom(_ p: CustomProvider) {
+        if let index=customProviders.firstIndex(where:{$0.id==p.id}) { customProviders[index]=p }
+        else { customProviders.append(p) }
+        preferences()
+    }
+    func deleteCustom(_ p: CustomProvider) {
+        customProviders.removeAll {$0.id==p.id}
+        order.removeAll {$0==p.provider}
+        if order.isEmpty { order=Provider.recommended }
+        if selected == p.provider { selected = .free }
+        // Credentials are removed only by an explicit Delete API key action.
+        preferences()
+    }
+    func acceptURL(_ url: URL) -> Bool {
+        guard let id=LaunchLink.video(url) else { return false }
+        cancel(); result=nil; input=Video.url(id); return true
+    }
     @Published var timeout = 30.0
     @Published var theme = "system"
     @Published var locale = "system"
@@ -70,13 +92,15 @@ struct TextDocument: FileDocument {
     private let path = FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0].appendingPathComponent("history.json")
     init() {
         if let d = try? Data(contentsOf:path), let a = try? JSONDecoder().decode([Transcript].self,from:d) { history = a }
-        if let p = store.string(forKey:"provider").flatMap(Provider.init(rawValue:)) { selected = p }
+        if let d=store.data(forKey:"customProviders"),let saved=try? JSONDecoder().decode([CustomProvider].self,from:d) { customProviders=saved }
+        if let p = store.string(forKey:"provider").flatMap(Provider.init(rawValue:)), catalog.contains(p) { selected = p }
         if store.object(forKey:"chain") != nil { chain = store.bool(forKey:"chain") }
-        if let a = store.stringArray(forKey:"order") { let p = a.compactMap(Provider.init(rawValue:)); if !p.isEmpty { order = Array(p.prefix(10)) } }
+        if let a = store.stringArray(forKey:"order") { let p = a.compactMap(Provider.init(rawValue:)).filter { catalog.contains($0) }; if !p.isEmpty { order = Array(p.prefix(10)) } }
         if store.double(forKey:"timeout") >= 10 { timeout = min(90,store.double(forKey:"timeout")) }
         theme = store.string(forKey:"theme") ?? "system"; locale = store.string(forKey:"locale") ?? "system"
     }
     func preferences() {
+        if let data=try? JSONEncoder().encode(customProviders) { store.set(data,forKey:"customProviders") }
         store.set(selected.rawValue,forKey:"provider"); store.set(chain,forKey:"chain"); store.set(order.map(\.rawValue),forKey:"order"); store.set(timeout,forKey:"timeout"); store.set(theme,forKey:"theme"); store.set(locale,forKey:"locale")
     }
     func persist() {
@@ -95,14 +119,14 @@ struct TextDocument: FileDocument {
             var last = ""
             for p in providers {
                 if Task.isCancelled || generation != token { return }
-                status = p.rawValue + "…"
+                status = name(p) + "…"
                 do {
-                    let t = try await Client.fetch(p,id:id,key:Keys.read(p),timeout:limit)
+                    let t = try await Client.fetch(p,id:id,key:Keys.read(p),timeout:limit,custom:config(p))
                     guard !Task.isCancelled, generation == token else { return }
                     result = t; history.removeAll {$0.id == t.id}; history.insert(t,at:0)
                     if history.count > 200 { history = Array(history.prefix(200)) }
                     status = ""; busy = false; persist(); return
-                } catch { last = p.rawValue + ": " + error.localizedDescription }
+                } catch { last = name(p) + ": " + error.localizedDescription }
             }
             guard !Task.isCancelled, generation == token else { return }
             busy = false; status = last.isEmpty ? "No provider selected." : last
@@ -128,8 +152,8 @@ struct Home: View {
             GeometryReader { geometry in
             ScrollView {
                 VStack(alignment:.leading,spacing:18) {
-                    if model.result == nil && !model.busy { Spacer(minLength: 0) }
-                    HStack(spacing: 10) { Image(systemName:"text.bubble.fill").font(.title2); Text("YouTube Transcript").font(.title2.bold()) }.frame(maxWidth:.infinity)
+                    if model.result == nil && !model.busy { Spacer(minLength: 0).contentShape(Rectangle()).onTapGesture { inputFocused=false } }
+                    HStack(spacing: 10) { Image(systemName:"text.bubble.fill").font(.title2); Text("YouTube Transcript").font(.title2.bold()) }.frame(maxWidth:.infinity).onTapGesture { inputFocused=false }
                     Text("Turn YouTube captions into text").foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth:.infinity)
                     HStack {
                         TextField("YouTube link or video ID",text:$model.input)
@@ -141,7 +165,7 @@ struct Home: View {
                         }
                         Button { if let value = UIPasteboard.general.string { model.input = value }; inputFocused=false } label: { Image(systemName:"clipboard") }.accessibilityLabel("Paste")
                     }.padding(12).background(Color(uiColor:.secondarySystemBackground),in:RoundedRectangle(cornerRadius:14))
-                    if !model.chain { Picker("Provider",selection:$model.selected) { ForEach(Provider.allCases) { Text($0.rawValue).tag($0) } }.onChange(of:model.selected) { _ in model.preferences() } }
+                    if !model.chain { Picker("Provider",selection:$model.selected) { ForEach(model.catalog) { Text(model.name($0)).tag($0) } }.onChange(of:model.selected) { _ in model.preferences() } }
                     else { Text("Fallback · \(model.order.count) providers").font(.footnote).foregroundStyle(.secondary).frame(maxWidth:.infinity) }
                     if model.busy { HStack { ProgressView(); Text(model.status); Spacer(); Button("Cancel") { model.cancel() } } }
                     else { Button { inputFocused=false; model.run(); page=0; timed=false } label: {
@@ -151,7 +175,7 @@ struct Home: View {
                     if let t = model.result {
                         Divider()
                         Text(t.title).font(.title3.bold())
-                        Text(t.provider.rawValue + (t.language.map { " · "+$0 } ?? "")).font(.subheadline).foregroundStyle(.secondary)
+                        Text((t.providerName ?? model.name(t.provider)) + (t.language.map { " · "+$0 } ?? "")).font(.subheadline).foregroundStyle(.secondary)
                         if t.timed != nil { Picker("Format",selection:$timed) { Text("Plain").tag(false); Text("Timestamps").tag(true) }.pickerStyle(.segmented).onChange(of:timed) { _ in page=0 } }
                         HStack {
                             Button { UIPasteboard.general.string=output; copied=true } label: { Label("Copy all",systemImage:"doc.on.doc").frame(maxWidth:.infinity) }
@@ -162,11 +186,12 @@ struct Home: View {
                             if chunks.count > 1 { HStack { Button("Previous") { page=max(0,page-1) }.disabled(page==0); Spacer(); Text("\(page+1) / \(chunks.count)").font(.caption); Spacer(); Button("Next") { page=min(chunks.count-1,page+1) }.disabled(page+1>=chunks.count) } }
                         }
                     }
-                    if model.result == nil && !model.busy { Spacer(minLength: 0) }
+                    if model.result == nil && !model.busy { Spacer(minLength: 0).contentShape(Rectangle()).onTapGesture { inputFocused=false } }
                 }.frame(minHeight: max(0, geometry.size.height - 32)).padding()
-                .contentShape(Rectangle()).onTapGesture { inputFocused=false }
+                .background(Color.clear.contentShape(Rectangle()).onTapGesture { inputFocused=false })
             }.scrollDismissesKeyboard(.interactively)
             }.navigationTitle("Transcript").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItemGroup(placement:.keyboard) { Spacer(); Button("Done") { inputFocused=false } } }
         }.fileExporter(isPresented:$export,document:TextDocument(output),contentType:.plainText,defaultFilename:"YouTube-\(model.result?.video ?? "transcript")\(timed ? "-timed" : "").txt") { r in if case .failure(let e) = r { model.status=e.localizedDescription } }
         .alert("Copied",isPresented:$copied) { Button("OK",role:.cancel) {} }
         .onChange(of:model.result) { _ in page=0; timed=false; inputFocused=false }
@@ -181,9 +206,9 @@ struct HistoryView: View {
     var body: some View {
         NavigationStack {
             List {
-                ForEach(model.history.filter { search.isEmpty || ($0.title+" "+$0.video+" "+$0.provider.rawValue+" "+$0.plain).localizedCaseInsensitiveContains(search) }) { t in
+                ForEach(model.history.filter { search.isEmpty || ($0.title+" "+ $0.video+" "+($0.providerName ?? model.name($0.provider))+" "+$0.plain).localizedCaseInsensitiveContains(search) }) { t in
                     Button { model.cancel(); model.result=t; model.input=Video.url(t.video); open() } label: {
-                        VStack(alignment:.leading) { Text(t.title).font(.headline); Text(t.provider.rawValue+" · "+t.date.formatted(date:.abbreviated,time:.omitted)).font(.caption).foregroundStyle(.secondary) }
+                        VStack(alignment:.leading) { Text(t.title).font(.headline); Text((t.providerName ?? model.name(t.provider))+" · "+t.date.formatted(date:.abbreviated,time:.omitted)).font(.caption).foregroundStyle(.secondary) }
                     }.swipeActions { Button(role:.destructive) { model.history.removeAll{$0.id==t.id}; model.persist() } label: { Label("Delete",systemImage:"trash") } }
                 }
             }.searchable(text:$search).navigationTitle("History")
@@ -206,6 +231,7 @@ struct KeyEditor: View {
 struct SettingsView: View {
     @ObservedObject var model: Model
     @State private var keyProvider: Provider?
+    @State private var customEditor: CustomProvider?
     var body: some View {
         NavigationStack {
             Form {
@@ -229,9 +255,9 @@ struct SettingsView: View {
                     ForEach(Array(model.order.enumerated()),id:\.element.id) { index,p in
                         HStack(spacing:10) {
                             Text("\(index+1)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                            Text(p.rawValue)
+                            Text(model.name(p))
                             Spacer(minLength:4)
-                            if p.needsKey { Text("API").font(.caption2.weight(.semibold)).padding(4).background(.quaternary,in:Capsule()) }
+                            if model.requiresKey(p) { Text("API").font(.caption2.weight(.semibold)).padding(4).background(.quaternary,in:Capsule()) }
                             Button { if index > 0 { model.order.swapAt(index,index-1) } } label: { Image(systemName:"chevron.up") }.buttonStyle(.borderless).disabled(index==0).accessibilityLabel("Move up")
                             Button { if index+1 < model.order.count { model.order.swapAt(index,index+1) } } label: { Image(systemName:"chevron.down") }.buttonStyle(.borderless).disabled(index+1>=model.order.count).accessibilityLabel("Move down")
                             Button { model.order.removeAll{$0==p} } label: { Image(systemName:"minus.circle").foregroundStyle(.red) }.buttonStyle(.borderless).disabled(model.order.count<=1).accessibilityLabel("Remove provider")
@@ -241,25 +267,34 @@ struct SettingsView: View {
                     HStack { Text("Active chain"); Spacer(); Text("\(model.order.count)/10").monospacedDigit() }
                 } footer: { Text("Providers are tried in order. Use Edit to drag and reorder.") }
                 Section("Available providers") {
-                    ForEach(Provider.allCases.filter{!model.order.contains($0)}) { p in
+                    ForEach(model.catalog.filter{!model.order.contains($0)}) { p in
                         HStack {
                             VStack(alignment:.leading,spacing:4) {
-                                Text(p.rawValue)
-                                if p.needsKey { Text(Keys.read(p).isEmpty ? "API key required" : "API key saved").font(.caption).foregroundStyle(.secondary) }
+                                Text(model.name(p))
+                                if model.requiresKey(p) { Text(Keys.read(p).isEmpty ? "API key required" : "API key saved").font(.caption).foregroundStyle(.secondary) }
+                                else if p.isCustom { Text("Self-hosted").font(.caption).foregroundStyle(.secondary) }
                                 else if !Provider.recommended.contains(p) { Text("Experimental").font(.caption).foregroundStyle(.secondary) }
                             }
                             Spacer()
                             Button {
-                                if p.needsKey && Keys.read(p).isEmpty { keyProvider=p }
+                                if model.requiresKey(p) && Keys.read(p).isEmpty { keyProvider=p }
                                 else if model.order.count<10 { model.order.append(p) }
                             } label: { Image(systemName:"plus.circle").foregroundStyle(.green) }.buttonStyle(.borderless).disabled(model.order.count>=10).accessibilityLabel("Add provider")
                         }
                     }
                 }
+                Section("Custom providers") {
+                    ForEach(model.customProviders) { p in
+                        Button { customEditor=p } label: {
+                            HStack { VStack(alignment:.leading) { Text(p.name); Text(p.endpoint).font(.caption).foregroundStyle(.secondary).lineLimit(1) }; Spacer(); Image(systemName:"chevron.right").foregroundStyle(.secondary) }
+                        }
+                    }
+                    Button { customEditor=CustomProvider() } label: { Label("Add custom provider",systemImage:"plus.circle") }
+                }
                 Section("Personal API keys") {
-                    ForEach(Provider.allCases.filter(\.needsKey)) { p in
+                    ForEach(model.catalog.filter { model.requiresKey($0) }) { p in
                         DisclosureGroup { KeyEditor(provider:p) } label: {
-                            VStack(alignment:.leading) { Text(p.rawValue); Text(Keys.read(p).isEmpty ? "API key required" : "API key saved").font(.caption).foregroundStyle(.secondary) }
+                            VStack(alignment:.leading) { Text(model.name(p)); Text(Keys.read(p).isEmpty ? "API key required" : "API key saved").font(.caption).foregroundStyle(.secondary) }
                         }
                     }
                 }
@@ -268,12 +303,162 @@ struct SettingsView: View {
                     Link(destination:URL(string:"https://github.com/lgg/youtube-transcript-mobile")!) { Label("GitHub",systemImage:"arrow.up.right.square") }
                 }
             }.navigationTitle("Settings").toolbar { EditButton() }
-            .sheet(item:$keyProvider) { p in NavigationStack { Form { Section { KeyEditor(provider:p,onSave:{ if model.order.count<10 && !model.order.contains(p) { model.order.append(p) }; keyProvider=nil }) } }.navigationTitle(p.rawValue).toolbar { ToolbarItem(placement:.cancellationAction) { Button("Cancel") { keyProvider=nil } } } } }
+            .sheet(item:$keyProvider) { p in NavigationStack { Form { Section { KeyEditor(provider:p,onSave:{ if model.order.count<10 && !model.order.contains(p) { model.order.append(p) }; keyProvider=nil }) } }.navigationTitle(model.name(p)).toolbar { ToolbarItem(placement:.cancellationAction) { Button("Cancel") { keyProvider=nil } } } } }
+            .sheet(item:$customEditor) { p in CustomProviderEditor(profile:p,model:model) }
             .onChange(of:model.theme) { _ in model.preferences() }
             .onChange(of:model.locale) { _ in model.preferences() }
             .onChange(of:model.chain) { _ in model.preferences() }
             .onChange(of:model.order) { _ in model.preferences() }
             .onChange(of:model.timeout) { _ in model.preferences() }
+        }
+    }
+}
+struct CustomProviderEditor: View {
+    @State var profile: CustomProvider
+    @ObservedObject var model: Model
+    @Environment(\.dismiss) private var dismiss
+    @State private var testInput=""
+    @State private var testStatus=""
+    @State private var testing=false
+    @State private var token=""
+    @State private var deleteConfirm=false
+    @State private var testTask: Task<Void,Never>?
+    private var existing: Bool { model.customProviders.contains{$0.id==profile.id} }
+    private var key: String { token.isEmpty ? Keys.read(profile.provider) : token }
+    private var valid: Bool { (try? profile.request(id:"dQw4w9WgXcQ",key:key)) != nil }
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Endpoint") {
+                    TextField("Name",text:$profile.name)
+                    TextField("https://server.example/transcript",text:$profile.endpoint).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    Picker("Method",selection:$profile.method) { Text("GET").tag("GET"); Text("POST").tag("POST") }
+                    TextField("Parameter name",text:$profile.parameter).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    Toggle("Send video ID instead of URL",isOn:$profile.sendID)
+                    Text("HTTPS recommended. HTTP is limited to local host names without credentials.").font(.caption).foregroundStyle(.secondary)
+                }
+                Section("Response") {
+                    Picker("Format",selection:$profile.format) { Text("JSON").tag("json"); Text("Plain text").tag("text") }
+                    if profile.format=="json" {
+                        TextField("Response path (e.g. data.transcript)",text:$profile.responsePath).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        TextField("Segment text field",text:$profile.textField).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        TextField("Segment start field (seconds)",text:$profile.startField).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        Text("Use an empty path for a root JSON string or array.").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Section("Authentication") {
+                    TextField("Header (empty = no authentication)",text:$profile.authHeader).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    if profile.requiresKey {
+                        Toggle("Bearer token",isOn:$profile.bearer)
+                        SecureField(Keys.read(profile.provider).isEmpty ? "Enter API key" : "Replace saved key",text:$token).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    }
+                    if existing && !Keys.read(profile.provider).isEmpty {
+                        Button("Delete API key",role:.destructive) { if Keys.save(profile.provider,"") { token=""; testStatus="Removed" } else { testStatus="Keychain error" } }.disabled(testing)
+                    }
+                }
+                Section("Test connection") {
+                    TextField("YouTube link or video ID",text:$testInput).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    Button("Test connection") {
+                        guard let id=Video.parse(testInput) else { return }
+                        testing=true; testStatus=""
+                        let p=profile, k=key
+                        testTask=Task {
+                            defer { testing=false }
+                            do {
+                                let transcript=try await Client.fetch(p.provider,id:id,key:k,timeout:model.timeout,custom:p)
+                                if !Task.isCancelled { testStatus="OK · \(transcript.plain.count)" }
+                            } catch { if !Task.isCancelled { testStatus=error.localizedDescription } }
+                        }
+                    }.disabled(!valid || Video.parse(testInput)==nil || testing)
+                    if testing { ProgressView() }
+                    if !testStatus.isEmpty { Text(LocalizedStringKey(testStatus)).font(.caption) }
+                }
+                if existing { Section { Button("Delete provider",role:.destructive) { deleteConfirm=true } } }
+            }.disabled(testing)
+            .navigationTitle("Custom provider")
+            .toolbar {
+                ToolbarItem(placement:.cancellationAction) { Button("Cancel") { testTask?.cancel(); dismiss() } }
+                ToolbarItem(placement:.confirmationAction) {
+                    Button("Save") {
+                        if !token.isEmpty && !Keys.save(profile.provider,token) { testStatus="Keychain error"; return }
+                        model.saveCustom(profile); dismiss()
+                    }.disabled(!valid || testing)
+                }
+            }
+            .confirmationDialog("Delete provider",isPresented:$deleteConfirm,titleVisibility:.visible) {
+                Button("Delete provider",role:.destructive) { model.deleteCustom(profile); dismiss() }
+            } message: { Text("Remove the saved API key separately if desired.") }
+            .onDisappear { testTask?.cancel() }
+        }
+    }
+}
+struct GuideView: View {
+    @AppStorage("guideMethod") private var method="direct"
+    @AppStorage("containerLaunchURL") private var launch=""
+    @State private var example=""
+    @Environment(\.openURL) private var openURL
+    @State private var copied=false
+    private var launchURL: URL? { LaunchLink.container(launch) }
+    private var testURL: URL? {
+        guard let id=Video.parse(example) else { return nil }
+        return method=="container" ? LaunchLink.container(launch,videoID:id) : LaunchLink.guestURL(id:id)
+    }
+    private var sharePrefix: String? {
+        guard let url=launchURL else { return nil }
+        return url.absoluteString + "&open-url="
+    }
+    func copy(_ text: String) { UIPasteboard.general.string=text; copied=true }
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Installation method") {
+                    Picker("Installation method",selection:$method) { Text("Direct / AltStore / SideStore").tag("direct"); Text("LiveContainer").tag("container") }
+                    Link(destination:URL(string:"https://lgg.github.io/youtube-transcript-mobile/#ios")!) { Label("Installation and updates",systemImage:"arrow.up.right.square") }
+                }
+                if method=="container" {
+                    Section("Home screen icon") {
+                        Text("In LiveContainer, hold the app, choose Add to Home Screen, then Copy Launch URL and Save App Icon.")
+                        TextField("LiveContainer launch URL",text:$launch).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        Button { launch=UIPasteboard.general.string ?? "" } label: { Label("Paste",systemImage:"clipboard") }
+                        if let url=launchURL {
+                            Button { copy(url.absoluteString) } label: { Label("Copy launch URL",systemImage:"doc.on.doc") }
+                            Button { openURL(url) } label: { Label("Test launch",systemImage:"play.circle") }
+                        } else if !launch.isEmpty { Text("Invalid LiveContainer launch URL").foregroundStyle(.red) }
+                        Text("Create a shortcut using Open URLs, or LiveContainer’s Launch App action if available. Paste the copied URL and test it. Choose Add to Home Screen and select the saved icon.")
+                        Link(destination:URL(string:"https://livecontainer.github.io/docs/guides/add-to-home-screen")!) { Text("LiveContainer instructions") }
+                    }
+                } else {
+                    Section("Home screen icon") { Text("A directly installed app already has a Home Screen icon. To create another, use Open App in Shortcuts and add it to the Home Screen.") }
+                }
+                Section("Share from YouTube") {
+                    if method=="container" {
+                        Text("If LiveContainer appears in the share sheet, choose it and select YouTube Transcript. Otherwise create a shortcut using the following actions.")
+                        Text("Enable Show in Share Sheet and accept URLs or Text. Encode Shortcut Input for the URL query, build the guest URL, Base64 Encode it without line breaks, URL Encode that result, append it to the launch prefix and use Open URLs.")
+                        if let prefix=sharePrefix { Button { copy(prefix) } label: { Label("Copy launch prefix",systemImage:"doc.on.doc") } }
+                        Text("Fallback: copy Shortcut Input to the clipboard, then open the saved launch URL. Allow paste in the app if prompted.")
+                    } else {
+                        Text("Create a shortcut, enable Show in Share Sheet and accept URLs or Text. URL Encode Shortcut Input, append to the guest URL prefix, then use Open URLs.")
+                    }
+                    Button { copy("youtubetranscript://transcript?url=") } label: { Label("Copy guest URL prefix",systemImage:"doc.on.doc") }
+                    Link(destination:URL(string:"https://support.apple.com/guide/shortcuts/input-types-apd7644168e1/ios")!) { Text("Apple Shortcuts instructions") }
+                    Button { if let url=URL(string:"shortcuts://") { openURL(url) } } label: { Label("Open Shortcuts",systemImage:"arrow.up.right.square") }
+                    Text("Shortcuts must be signed for file import. These steps do not require a separate Apple signing account.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Section("Test link forwarding") {
+                    TextField("YouTube link or video ID",text:$example).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    if let url=testURL {
+                        Button { copy(url.absoluteString) } label: { Label("Copy test URL",systemImage:"doc.on.doc") }
+                        Button { openURL(url) } label: { Label("Test launch",systemImage:"play.circle") }
+                    }
+                }
+                Section("App icon") {
+                    if let imageURL=Bundle.main.url(forResource:"AppIcon60x60@3x",withExtension:"png") {
+                        ShareLink(item:imageURL) { Label("Export app icon",systemImage:"square.and.arrow.up") }
+                    } else { Text("For LiveContainer, use Save App Icon in its app menu.") }
+                }
+            }.navigationTitle("Guide")
+            .alert("Copied",isPresented:$copied) { Button("OK",role:.cancel) {} }
         }
     }
 }
@@ -286,7 +471,10 @@ struct SettingsView: View {
                 Home(model:model).tabItem { Label("Transcript",systemImage:"text.bubble") }.tag(0)
                 HistoryView(model:model,open:{tab=0}).tabItem { Label("History",systemImage:"clock") }.tag(1)
                 SettingsView(model:model).tabItem { Label("Settings",systemImage:"gearshape") }.tag(2)
+                GuideView().tabItem { Label("Guide",systemImage:"book") }.tag(3)
             }.tint(.primary)
+            .onOpenURL { url in if model.acceptURL(url) { tab=0 } }
+            .onChange(of:tab) { value in if value==0 { model.inspectClipboard() } }
             .preferredColorScheme(model.theme == "dark" ? .dark : model.theme == "light" ? .light : nil)
             .environment(\.locale,model.locale == "system" ? .current : Locale(identifier:model.locale))
         }
