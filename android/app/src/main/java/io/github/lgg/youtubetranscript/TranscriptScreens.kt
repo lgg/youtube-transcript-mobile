@@ -74,7 +74,7 @@ private fun Failure.resource() = when(this) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Unit,export: (Transcript, Boolean) -> Unit,share: (Transcript, Boolean) -> Unit, onMain: () -> Unit, clearInput: () -> Unit) {
+fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Unit,export: (Transcript, Boolean) -> Unit,share: (Transcript, Boolean) -> Unit, onMain: (Boolean) -> Unit, clearInput: () -> Unit) {
     val useDark = when(model.theme) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
@@ -101,7 +101,7 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Uni
         var screen by rememberSaveable { mutableStateOf("main") }
         var seenEntry by rememberSaveable { mutableIntStateOf(model.entryVersion) }
         LaunchedEffect(model.entryVersion) { if(seenEntry != model.entryVersion) { screen = "main"; seenEntry = model.entryVersion } }
-        LaunchedEffect(screen) { if(screen == "main") onMain() }
+        LaunchedEffect(screen) { onMain(screen == "main") }
         var providerReturn by rememberSaveable { mutableStateOf("settings") }
         var permissionsReturn by rememberSaveable { mutableStateOf("settings") }
         val back = {
@@ -133,7 +133,7 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Uni
         }) { padding ->
             Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(),contentAlignment=if(screen=="main" && model.result==null && !model.busy && model.failure==null) Alignment.Center else Alignment.TopCenter) {
                 val scroll = key(screen, model.entryVersion) { rememberScrollState() }
-                Column(Modifier.widthIn(max=680.dp).fillMaxWidth().verticalScroll(scroll).padding(horizontal=20.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+                Column(Modifier.widthIn(max=if(screen=="main" && model.result==null) 540.dp else 680.dp).fillMaxWidth().verticalScroll(scroll).padding(horizontal=20.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
                     when(screen) {
                         "settings" -> SettingsMenu { providerReturn="settings"; permissionsReturn="settings"; screen=it }
                         "appearance" -> AppearanceSettings(model) { screen=it }
@@ -204,7 +204,7 @@ private fun MainScreen(
                 supportingText=if(model.failure==Failure.INVALID) ({ Text(stringResource(R.string.invalid)) }) else null,
                 singleLine=true,modifier=Modifier.fillMaxWidth(),
                 trailingIcon={Row(verticalAlignment=Alignment.CenterVertically) {
-                    if(model.input.isNotEmpty()) TextButton(onClick={clearInput(); focus.clearFocus(); keyboard?.hide()}) { Text(stringResource(R.string.clear_input)) }
+                    if(model.input.isNotEmpty()) IconButton(onClick={clearInput(); focus.clearFocus(); keyboard?.hide()}) { Icon(painterResource(R.drawable.ic_clear),stringResource(R.string.clear_input)) }
                     TextButton(onClick={paste(); focus.clearFocus(); keyboard?.hide()}) { Text(stringResource(R.string.paste)) }
                 }},
                 keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Uri,imeAction=ImeAction.Go),
@@ -315,17 +315,15 @@ private fun MainScreen(
                     FilterChip(selected=timed,onClick={showTimed=true},label={Text(stringResource(R.string.format_timed))})
                 }
             } else SupportingText(stringResource(R.string.no_timing))
-            Button(onClick={copy(preview)},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) {
-                Text(stringResource(if(timed) R.string.timed else R.string.plain))
-            }
-            FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                OutlinedButton(onClick={share(result,timed)},modifier=Modifier.heightIn(min=48.dp)) {
-                    Text(stringResource(R.string.share))
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                Button(onClick={copy(preview)},modifier=Modifier.weight(1f).heightIn(min=48.dp)) {
+                    Text(stringResource(if(timed) R.string.timed else R.string.plain),textAlign=TextAlign.Center)
                 }
-                OutlinedButton(onClick={export(result,timed)},modifier=Modifier.heightIn(min=48.dp),enabled=model.exportStatus != ExportStatus.SAVING) {
-                    Text(stringResource(R.string.export))
+                OutlinedButton(onClick={export(result,timed)},modifier=Modifier.weight(1f).heightIn(min=48.dp),enabled=model.exportStatus != ExportStatus.SAVING) {
+                    Text(stringResource(R.string.export),textAlign=TextAlign.Center)
                 }
             }
+            TextButton(onClick={share(result,timed)},modifier=Modifier.align(Alignment.CenterHorizontally)) { Text(stringResource(R.string.share)) }
         }
         if (pages.size > 1) {
             TranscriptPager(index,pages.size,selectPage,Modifier.onGloballyPositioned {
@@ -539,7 +537,7 @@ private fun QuickSettings(model: TranscriptModel, openPermissions: () -> Unit) {
             if(!requestTranscriptWidget(context)) Toast.makeText(context,R.string.widget_not_added,Toast.LENGTH_SHORT).show()
         },modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.add_widget),textAlign=TextAlign.Center) }
         if (!widgets.isRequestPinAppWidgetSupported) SupportingText(stringResource(R.string.widget_manual))
-        OutlinedButton(onClick=model::pinPersonalShortcut,modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.pin_shortcut)) }
+        OutlinedButton(onClick=model::pinPersonalShortcut,modifier=Modifier.fillMaxWidth(),enabled=accessSnapshot(context).shortcuts==true) { Text(stringResource(R.string.pin_shortcut)) }
     }
     SettingsRow(stringResource(R.string.permissions),stringResource(R.string.permissions_hint),openPermissions)
 }
@@ -558,8 +556,8 @@ private fun SetupGuide(model: TranscriptModel, openPermissions: () -> Unit) {
     SectionCard {
         Text(stringResource(R.string.guide_quick_title),style=MaterialTheme.typography.titleMedium)
         SupportingText(stringResource(R.string.guide_quick_steps))
-        QuickSettings(model,openPermissions)
     }
+    QuickSettings(model,openPermissions)
 }
 
 @Composable
