@@ -8,7 +8,6 @@ on:
     branches: [master]
     paths:
       - 'scripts/update-ios-source.py'
-      - '.github/workflows/ios-source.yml'
 permissions:
   contents: write
   pages: write
@@ -21,6 +20,8 @@ jobs:
     if: github.repository == 'lgg/youtube-transcript-mobile' && (github.event_name != 'release' || startsWith(github.event.release.tag_name, 'ios-v'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      changed: ${{ steps.commit.outputs.changed }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -30,19 +31,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/update-ios-source.py
       - name: Commit catalog and icon only
+        id: commit
         run: |
           set -euo pipefail
-          git add altstore.json docs/altstore.json docs/ios-source-icon.png
+          git add altstore.json docs/altstore.json docs/ios-source-icon.png docs/ios-source-verified.json
           if git diff --cached --quiet; then echo "Catalog is already current."; exit 0; fi
+          if ! git diff --cached --quiet -- altstore.json docs/altstore.json docs/ios-source-icon.png; then echo 'changed=true' >> "$GITHUB_OUTPUT"; fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m 'Update iOS sideloading source from published releases'
           git push origin HEAD:master
   pages:
     needs: update
-    if: needs.update.result == 'success'
+    if: needs.update.outputs.changed == 'true'
     permissions:
       contents: read
       pages: write
       id-token: write
     uses: ./.github/workflows/pages.yml
+    with:
+      refresh: true

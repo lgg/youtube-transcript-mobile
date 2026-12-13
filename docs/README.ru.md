@@ -147,11 +147,10 @@ cd android
 Swift, SwiftUI и Foundation; iOS 16+, ARM64. Для локальной сборки нужен macOS с Xcode и iPhoneOS SDK; из корня репозитория:
 
 ```sh
-swift test --package-path ios
 bash scripts/ios-ci.sh
 ```
 
-Вторая команда уже включает тесты, компиляцию, проверку и упаковку IPA. CI использует GitHub-hosted `macos-15`; опубликованный Preview устанавливается после личной переподписи в AltStore Classic / SideStore. Каталог источника обновляется отдельно от сборки приложения.
+Эта команда включает тесты, компиляцию, проверку и упаковку IPA. CI использует GitHub-hosted `macos-15`; опубликованный Preview устанавливается после личной переподписи в AltStore Classic / SideStore. Каталог источника обновляется отдельно от сборки приложения.
 
 [Подробнее о разработке iOS](../ios/README.md) · [Сборка и релизы](releases.md)
 

@@ -4,6 +4,7 @@
 No build or signing occurs here. The published IPA is the source of truth.
 Only official assets from this repository are accepted.
 """
+import base64
 import hashlib
 import io
 import json
@@ -23,6 +24,8 @@ BUNDLE = "io.github.lgg.youtubetranscript.ios"
 ICON = "docs/ios-source-icon.png"
 SOURCE = f"{RAW}/altstore.json"
 MAX_IPA = 128 * 1024 * 1024
+CACHE = ROOT / "docs/ios-source-verified.json"
+CACHE_SCHEMA = 1
 
 
 def require(condition, message):
@@ -127,16 +130,38 @@ def version_key(entry):
     return parts(entry["version"]), parts(entry["buildVersion"])
 
 
-def release_entry(release):
+def release_entry(release, cache=None, next_cache=None):
     assets = {a["name"]: a for a in release["assets"]}
     ipas = [a for n, a in assets.items() if re.fullmatch(r"YouTubeTranscript-iOS-\d+\.\d+\.\d+\.ipa", n)]
     require(len(ipas) == 1, f"Expected exactly one iOS IPA: {release['tag_name']}")
     asset = ipas[0]
-    payload, digest = fetch(asset, MAX_IPA)
-    checksum, _ = fetch(assets[asset["name"] + ".sha256"], 4096)
-    match = re.fullmatch(r"([0-9a-fA-F]{64})[ \t]+\*?([^\r\n]+)\r?\n?", checksum.decode("ascii"))
-    require(match and match[1].lower() == digest and match[2] == asset["name"], "Published SHA-256 mismatch")
-    info, entitlements_set, privacy, icon = inspect_ipa(payload)
+    checksum_asset = assets[asset["name"] + ".sha256"]
+    # Reuse prior verified metadata only when GitHub attests both immutable asset digests.
+    identities = [dict(id=x["id"], size=x["size"], digest=x.get("digest"),
+                       url=x["browser_download_url"]) for x in (asset, checksum_asset)]
+    cacheable = all(re.fullmatch(r"sha256:[0-9a-f]{64}", x["digest"] or "") for x in identities)
+    prior = (cache or {}).get(release["tag_name"])
+    if cacheable and prior and prior["assets"] == identities:
+        info = prior["info"]
+        entitlements_set = set(prior["entitlements"])
+        privacy = prior["privacy"]
+        icon = base64.b64decode(prior["icon"], validate=True)
+        digest = identities[0]["digest"].split(":", 1)[1]
+        require(icon.startswith(b"\x89PNG\r\n\x1a\n"), "Invalid cached icon")
+        print(f"Reusing previously verified IPA metadata: {release['tag_name']}")
+    else:
+        payload, digest = fetch(asset, MAX_IPA)
+        checksum, _ = fetch(checksum_asset, 4096)
+        match = re.fullmatch(r"([0-9a-fA-F]{64})[ \t]+\*?([^\r\n]+)\r?\n?", checksum.decode("ascii"))
+        require(match and match[1].lower() == digest and match[2] == asset["name"], "Published SHA-256 mismatch")
+        info, entitlements_set, privacy, icon = inspect_ipa(payload)
+    if cacheable and next_cache is not None:
+        next_cache[release["tag_name"]] = {
+            "assets": identities,
+            "info": {k: info[k] for k in ("CFBundleShortVersionString", "CFBundleVersion", "MinimumOSVersion")},
+            "entitlements": sorted(entitlements_set), "privacy": privacy,
+            "icon": base64.b64encode(icon).decode("ascii"),
+        }
     version = info["CFBundleShortVersionString"]
     build = info["CFBundleVersion"]
     require(asset["name"] == f"YouTubeTranscript-iOS-{version}.ipa", "Filename/IPA version mismatch")
@@ -148,7 +173,7 @@ def release_entry(release):
         "date": release["published_at"][:10],
         "localizedDescription": release["body"] or release["name"] or "iOS release",
         "downloadURL": asset["browser_download_url"],
-        "size": len(payload),
+        "size": asset["size"],
         "sha256": digest,
         "minOSVersion": info["MinimumOSVersion"],
     }
@@ -162,7 +187,10 @@ def main():
     pages = gh_json(f"repos/{REPO}/releases?per_page=100", "--paginate", "--slurp")
     releases = [r for page in pages for r in page if not r["draft"] and r["tag_name"].startswith("ios-v")]
     require(releases, "No published iOS releases")
-    records = sorted((release_entry(r) for r in releases), key=lambda x: version_key(x[0]), reverse=True)
+    previous = json.loads(CACHE.read_text(encoding="utf-8")) if CACHE.exists() else {}
+    cache = previous.get("releases", {}) if previous.get("schema") == CACHE_SCHEMA else {}
+    next_cache = {}
+    records = sorted((release_entry(r, cache, next_cache) for r in releases), key=lambda x: version_key(x[0]), reverse=True)
     versions = [x[0] for x in records]
     require(len({v["version"] for v in versions}) == len(versions), "Every release must bump CFBundleShortVersionString for cross-store updates")
     # Permissions are app-wide. Retain all permissions used by any listed version.
@@ -213,6 +241,7 @@ def main():
     source["sourceURL"] = site + "altstore.json"
     source["iconURL"] = app["iconURL"] = site + "ios-source-icon.png"
     (ROOT / "docs/altstore.json").write_text(json.dumps(source, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    CACHE.write_text(json.dumps({"schema": CACHE_SCHEMA, "releases": next_cache}, sort_keys=True, indent=2) + "\n", encoding="utf-8")
     print(f"Validated {len(versions)} published IPA(s). Latest: {current['version']} ({current['buildVersion']}), {current['size']} bytes, SHA-256 {current['sha256']}")
 
 

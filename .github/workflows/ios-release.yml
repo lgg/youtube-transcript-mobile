@@ -8,70 +8,117 @@ on:
       - 'ios/Core/**'
       - 'ios/Tests/**'
       - 'ios/Package.swift'
-      - 'scripts/ios-ci.sh'
-      - '.github/workflows/ios-release.yml'
+      - 'ios/Package.resolved'
   workflow_dispatch:
+    inputs:
+      operation:
+        type: choice
+        options: [verify, release]
+        default: verify
 permissions:
   contents: read
-concurrency:
-  group: ios-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: false
+  actions: read
 jobs:
-  verify:
-    if: github.event.action != 'closed'
-    runs-on: macos-15
-    timeout-minutes: 25
+  plan:
+    if: github.event.action != 'closed' && (github.event_name == 'pull_request' || inputs.operation == 'verify')
+    runs-on: ubuntu-latest
+    outputs:
+      key: ${{ steps.plan.outputs.key }}
+      run: ${{ steps.plan.outputs.run }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
-      - run: bash scripts/ios-ci.sh
-      - uses: actions/upload-artifact@v4
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          key=$(python3 scripts/build-inputs.py ios HEAD)
+          run=$(python3 scripts/find-build.py ios "$key")
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          if [ -n "$run" ]; then echo "Reusing verified IPA from run $run"; fi
+  verify:
+    name: Build verified artifact
+    needs: plan
+    if: needs.plan.outputs.run == ''
+    runs-on: macos-15
+    timeout-minutes: 25
+    concurrency:
+      group: ios-build-${{ needs.plan.outputs.key }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7.0.1
         with:
-          name: ios-ipa-${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - id: reuse
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEY: ${{ needs.plan.outputs.key }}
+        run: |
+          set -euo pipefail
+          test "$(python3 scripts/build-inputs.py ios HEAD)" = "$KEY"
+          run=$(python3 scripts/find-build.py ios "$KEY")
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+      - name: Test and package IPA
+        if: steps.reuse.outputs.run == ''
+        run: bash scripts/ios-ci.sh
+      - name: Upload verified artifact
+        if: steps.reuse.outputs.run == ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-verified-v2-${{ needs.plan.outputs.key }}
           path: |
             dist/*.ipa
             dist/*.sha256
-          retention-days: 1
+          retention-days: 90
           if-no-files-found: error
+          overwrite: true
   publish:
-    if: github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'master'
+    if: >-
+      (github.event_name == 'pull_request' && github.event.action == 'closed' &&
+       github.event.pull_request.merged && github.event.pull_request.head.repo.full_name == github.repository) ||
+      (github.event_name == 'workflow_dispatch' && inputs.operation == 'release' &&
+       github.actor == github.repository_owner && github.ref == 'refs/heads/master')
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    concurrency:
+      group: ios-publication
+      cancel-in-progress: false
     permissions:
       contents: write
       actions: read
+    outputs:
+      published: ${{ steps.publish.outputs.published }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
           persist-credentials: false
-      - name: Recover verified IPA and publish iOS update
+      - name: Publish previously verified IPA
+        id: publish
         env:
           GH_TOKEN: ${{ github.token }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
         run: |
           set -euo pipefail
-          head_tree=$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$HEAD_SHA" --jq .tree.sha)
-          merge_tree=$(git rev-parse HEAD^{tree})
-          test "$head_tree" = "$merge_tree"
-          run_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ios-release.yml/runs?event=pull_request&head_sha=$HEAD_SHA&status=success" --jq '.workflow_runs[0].id // empty')
-          test -n "$run_id"
-          gh run download "$run_id" --name "ios-ipa-$HEAD_SHA" --dir dist
-          cd dist
-          sha256sum -c *.sha256
-          ipa=$(find . -maxdepth 1 -name '*.ipa' -printf '%f\n')
-          version=${ipa#YouTubeTranscript-iOS-}
-          version=${version%.ipa}
-          test -n "$version"
+          version=$(python3 -c 'import plistlib; print(plistlib.load(open("ios/App/Info.plist","rb"))["CFBundleShortVersionString"])')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           tag="ios-v$version-preview.1"
-          if gh release view "$tag" >/dev/null 2>&1; then echo "Release already exists; bump iOS version before publishing another preview."; exit 1; fi
-          gh release create "$tag" "$ipa" "$ipa.sha256" --target "$MERGE_SHA" --title "iOS $version Preview 1" --prerelease --latest=false --notes "iOS device IPA for personal re-signing or LiveContainer. Requires iOS 16 or newer. No Apple developer account secrets used by CI. Includes the 1.0.1 device-feedback improvements: provider catalog and custom endpoints, polished settings/transcript UI, clipboard and keyboard handling, URL forwarding and setup guide. Physical-device acceptance of this update remains pending; see issues #21 and #23. Add the official source https://raw.githubusercontent.com/lgg/youtube-transcript-mobile/master/altstore.json to AltStore Classic or SideStore; direct IPA download remains available. Android stable releases remain unchanged."
+          tags=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate --jq '.[].tag_name')
+          if grep -Fxq "$tag" <<< "$tags"; then echo "Version already published; no rebuild or catalog update."; exit 0; fi
+          key=$(python3 scripts/build-inputs.py ios HEAD)
+          artifact=$(python3 scripts/find-build.py ios "$key")
+          if [ -z "$artifact" ]; then echo "::error::No retained verified IPA for these inputs. Run verify once, then release."; exit 1; fi
+          gh run download "$artifact" --name "ios-verified-v2-$key" --dir dist
+          cd dist
+          ipa="YouTubeTranscript-iOS-$version.ipa"
+          sha256sum -c "$ipa.sha256"
+          gh release create "$tag" "$ipa" "$ipa.sha256" --target "$(git rev-parse HEAD)" --title "iOS $version Preview 1" --prerelease --latest=false --notes "Device IPA for personal re-signing or LiveContainer. iOS 16+. Physical-device acceptance remains separate from build verification. See CHANGELOG.md. Verified build: $artifact."
+          echo "published=true" >> "$GITHUB_OUTPUT"
   update-source:
     needs: publish
-    if: needs.publish.result == 'success'
+    if: needs.publish.outputs.published == 'true'
     permissions:
       contents: write
       pages: write
