@@ -27,6 +27,8 @@ A native app for Android and iOS with timestamps, local history and configurable
 
 ## Automation in 1.6.0
 
+Current releases: [Android 1.6.0](https://github.com/lgg/youtube-transcript-mobile/releases/tag/android-v1.6.0) · [iOS 1.6.0 Preview 1](https://github.com/lgg/youtube-transcript-mobile/releases/tag/ios-v1.6.0-preview.1).
+
 Android supports opt-in automatic processing of shared links and deep links, trusted result callbacks, an authenticated local IPC service, an explicit activity-result contract and Locale-compatible Tasker/MacroDroid actions. Direct iOS builds include native Shortcuts and Share Extension targets; LiveContainer guests support nested request forwarding and optional completion shortcuts. See [automation guide](docs/automation.md) for parameters, permissions, long-text transport, and installation-specific limitations.
 
 Build verification does not imply physical-device acceptance. See [#32](https://github.com/lgg/youtube-transcript-mobile/issues/32) and [iOS device acceptance #21](https://github.com/lgg/youtube-transcript-mobile/issues/21).
@@ -43,9 +45,9 @@ Native clients for Android 10+ (stable) and iOS 16+ (Preview), with the same cor
 - **Personalization** — light, dark and system themes; English and Russian.
 - **Privacy** — history is stored locally; credentials use Android Keystore or iOS Keychain. Each selected third-party provider receives the video ID or public URL and only its own API key if required. The app retrieves existing captions rather than downloading audio or running speech recognition. [Android privacy details](docs/privacy.md) · [iOS details](ios/README.md).
 
-**Android (1.5.1 baseline):** four bottom tabs, compact grouped provider settings, automatic retrieval of newly copied links, searchable history with instant copy and recoverable Trash. Native share target, widgets, Quick Settings tile, personalized shortcuts and launcher branding remain available.
+**Android:** four bottom tabs, compact grouped provider settings, automatic retrieval of newly copied links, searchable history with instant copy and recoverable Trash. Native share target, widgets, Quick Settings tile, personalized shortcuts and launcher branding remain available.
 
-**iOS (1.5.1 baseline):** shared tab order, optional automatic retrieval, quick history copy, recoverable Trash, per-entry retention, and experimental embedded shortcut icon. Both platforms support 18 built-in providers, custom endpoints and named chains. See [iOS documentation](ios/README.md) and [device acceptance #21](https://github.com/lgg/youtube-transcript-mobile/issues/21).
+**iOS:** shared tab order, optional automatic retrieval, quick history copy, recoverable Trash, per-entry retention, and experimental embedded shortcut icon. Both platforms support 18 built-in providers, custom endpoints and named chains. See [iOS documentation](ios/README.md) and [device acceptance #21](https://github.com/lgg/youtube-transcript-mobile/issues/21).
 
 ### Usage
 

@@ -1,6 +1,6 @@
 # Automation / Автоматизация — 1.6.0
 
-This describes the development branch for [#32](https://github.com/lgg/youtube-transcript-mobile/issues/32), not a published release. Device and build acceptance are pending. Все каналы добровольные; включите нужные в Settings / Настройки → Automation / Автоматизация. No local HTTP server or persistent background daemon is required.
+This describes the published [Android 1.6.0](https://github.com/lgg/youtube-transcript-mobile/releases/tag/android-v1.6.0) and [iOS 1.6.0 Preview 1](https://github.com/lgg/youtube-transcript-mobile/releases/tag/ios-v1.6.0-preview.1) from [#32](https://github.com/lgg/youtube-transcript-mobile/issues/32). Automated build and package verification passed; physical-device acceptance remains open. Все каналы добровольные; включите нужные в Settings / Настройки → Automation / Автоматизация. No local HTTP server or persistent background daemon is required.
 
 ## Link contract / Формат диплинка
 

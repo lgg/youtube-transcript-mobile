@@ -1,6 +1,6 @@
 # Application identity and discoverability audit
 
-Scope: Mobile 1.6.0, issue [#32](https://github.com/lgg/youtube-transcript-mobile/issues/32). This document records source-level findings, not device acceptance. Update it with implementation and artifact evidence before release.
+Scope: Mobile 1.6.0, issue [#32](https://github.com/lgg/youtube-transcript-mobile/issues/32). This document records the initial source audit, implementation, and verified release artifacts. Physical-device acceptance is tracked separately.
 
 ## Identity policy
 
@@ -9,7 +9,7 @@ Scope: Mobile 1.6.0, issue [#32](https://github.com/lgg/youtube-transcript-mobil
 - Android package: `io.github.lgg.youtubetranscript.preview`; iOS bundle: `io.github.lgg.youtubetranscript.ios`; URL scheme: `youtubetranscript`. Preserve these values during the 1.6.0 update.
 - Descriptions must say the app retrieves existing captions. It does not record audio or perform speech recognition.
 
-## Initial source audit
+## Initial source audit (historical 1.5.1 baseline)
 
 | Consumer | Finding / decision | Verification still needed |
 | --- | --- | --- |
@@ -37,9 +37,9 @@ Scope: Mobile 1.6.0, issue [#32](https://github.com/lgg/youtube-transcript-mobil
 
 ## Release gate
 
-All M01–M08 criteria in #32 remain open until their applicable implementation, source/compiled artifact checks and consumer acceptance are recorded. No catalog should advertise an unimplemented feature or an unpublished version. Preserve historical asset identity, existing signature policy and CI content-key reuse.
+The automated portions of M01–M08 are recorded below with release evidence. Runtime/installer acceptance and the repository About update remain open; see #32 and #21. No catalog should advertise an unimplemented feature or an unpublished version. Preserve historical asset identity, existing signature policy and CI content-key reuse.
 
-## Source implementation checkpoint
+## Source implementation checkpoint (historical, before final CI)
 
 - M01/M03: canonical iOS display name, preserved IDs, localized metadata, Siri alternatives, App Shortcuts action and Share Extension source. Xcode project generation replaces raw Swift executable compilation; the build must check embedded extension and App Intents metadata. No private transcript content is indexed.
 - M02: existing launcher/widget/shortcut branding remains; Android now declares the authenticated IPC and Locale plugin channels. Real Tasker/MacroDroid and launcher discovery still need verification.
@@ -60,3 +60,12 @@ All M01–M08 criteria in #32 remain open until their applicable implementation,
 | M08 | Both versions 1.6.0; monotonic build numbers and compiled package metadata verifier included in content-key CI; no historical catalog rewrite. | Final CI, published artifacts/checksums/catalog and device acceptance. |
 
 References: [AltStore source](https://faq.altstore.io/developers/make-a-source), [SideStore app fields](https://github.com/SideStore/sidestore-source-types/blob/main/types/app.d.ts), [Feather parser](https://github.com/CLARATION/Feather/blob/main/AltSourceKit/Sources/AltSourceKit/Models/ASRepository.swift), [Obtainium GitHub source](https://github.com/ImranR98/Obtainium/blob/main/lib/app_sources/github.dart). The current repository contains no real screen capture assets other than the application icon. Do not use a generated mockup as a screenshot.
+
+## Published release evidence — 2026-12-13
+
+- Merged [PR #33](https://github.com/lgg/youtube-transcript-mobile/pull/33) into master at `6508cce8459c5f984d5a52be53feec31dd1c00ad`; feature branch removed.
+- Android [final CI](https://github.com/lgg/youtube-transcript-mobile/actions/runs/49086648585): unit tests, lint, release APK, compiled metadata verification and artifact upload succeeded. [Publication](https://github.com/lgg/youtube-transcript-mobile/actions/runs/49087154849) reused the unsigned APK, verified the checksum, signed and published without rebuilding. [Android 1.6.0](https://github.com/lgg/youtube-transcript-mobile/releases/tag/android-v1.6.0), APK 22719897 bytes, SHA-256 `a2b7d01c3d9c965e86591ad7147970b23686f3ba71e145bd1df2df8bc899728a`.
+- iOS [final CI](https://github.com/lgg/youtube-transcript-mobile/actions/runs/49086314928): 25 passing tests, arm64 app and share extension, compiled metadata check. [Reuse check](https://github.com/lgg/youtube-transcript-mobile/actions/runs/49086648575) skipped rebuilding after the Android-only fix. [Publication](https://github.com/lgg/youtube-transcript-mobile/actions/runs/49087154858) reused the verified IPA and checked its SHA-256. [iOS 1.6.0 Preview 1](https://github.com/lgg/youtube-transcript-mobile/releases/tag/ios-v1.6.0-preview.1), IPA 820735 bytes, SHA-256 `14f4c3270752237a466d9c0282a573d232feb05f34d2cf44511c142580717877`.
+- [CI policy](https://github.com/lgg/youtube-transcript-mobile/actions/runs/49086648571) passed. Published Android index and both iOS source mirrors agree with the corresponding release URLs, and the iOS catalog size/checksum match the released IPA. Static installation page fallback links now point to the same published artifacts.
+- M01/M08 package identity and automated release gates passed. M02–M06 source-level and package checks completed where applicable; native discovery, actual installation/update and host behavior still require device evidence. M07 documentation and static install links are current; GitHub About description still needs repository settings access. Live Pages deployment must be checked against the final documentation commit.
+- Xcode reported a non-fatal AppIntents SSU training parser message (`Unable to parse extract.actionsdata`) but wrote metadata and EN/RU SSU files and passed the package gate. Do not equate this with validated Siri recognition. Physical acceptance, genuine screenshots, native callback/resume/return and extension preservation remain open. No new code is claimed verified beyond the test/build evidence.
