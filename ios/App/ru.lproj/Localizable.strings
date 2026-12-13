@@ -142,3 +142,8 @@
 "Delete profile" = "Удалить профиль";
 "Profile name" = "Название профиля";
 "Invalid or duplicate profile name" = "Недопустимое или повторяющееся имя профиля";
+
+"History could not be read. The saved file has not been overwritten." = "Не удалось прочитать историю. Сохранённый файл не перезаписан.";
+"Clear history?" = "Очистить историю?";
+"Clear history" = "Очистить историю";
+"Retry" = "Повторить";
