@@ -1,11 +1,25 @@
 # Changelog
 
+## Android 1.5.0
+
+- Center the empty-state form, use compact primary action and a clear-link icon; dismiss the keyboard on submission, result, outside tap and scrolling. Keep the full transcript reader and balance copy/export actions.
+- Foreground clipboard detection, no repeated insertion after clear, and native Guide with Share/deep-link tests, shortcut, widget, tile and permission actions.
+- Custom HTTPS providers with stable IDs, GET/POST, JSON/text response mapping, secure individual credentials, test connection and fallback profile integration. Preserve all 18 built-in adapters and existing stored settings.
+- Build unsigned APK once; release after merge consumes the verified artifact and signs it without recompiling. Original package and signing certificate are retained.
+
+## iOS 1.0.2
+
+- Named fallback profiles with migration from the existing order, clipboard opt-out, cancellation on changed input and corrected saved-shortcut state.
+- All 18 built-in request and response adapters covered by fixtures; stricter malformed time, response and launch URL validation. Bound network response downloads.
+- Protect unreadable history, retry and explicit clear; display actual version and build, clarify experimental/archive-only provider status.
+- Preserve optional Shortcuty signing, manual Shortcuts fallback and LiveContainer forwarding. Real iPhone import/install acceptance remains tracked separately.
+
 ## iOS 1.0.1
 
 - Separate active fallback chain, recommended preset and available catalog; expose all 18 built-in providers and persistent Keychain credentials.
 - Configure custom HTTPS or local API endpoints with GET/POST, response mapping and connection testing.
 - Improve link input, clipboard detection, keyboard dismissal, transcript reading and controls.
-- Add Guide with installation choices, launch and share deep links, LiveContainer URL builder and icon export. Shortcuts are configured manually; no unsigned shortcut import or native guest extension claim.
+- Add Guide with installation choices, launch and share deep links, LiveContainer URL builder and icon export. Optional Shortcuty signing and manual Shortcuts configuration; no unsigned shortcut import or native guest extension claim.
 - Physical device acceptance of this update remains open (#23).
 
 ## iOS 1.0.0 preview
