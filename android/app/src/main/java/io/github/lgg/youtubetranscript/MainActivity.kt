@@ -78,7 +78,7 @@ class MainActivity: AppCompatActivity() {
     }
     private fun clearInput() {
         // Remember the current clip even when manually clearing a pasted URL.
-        readClipboard()
+        if(model.autoPaste) readClipboard()
         model.setInputValue("")
     }
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if(hasFocus) suggest() }
