@@ -30,8 +30,30 @@ concurrency:
   group: quick-install-pages
   cancel-in-progress: false
 jobs:
-  deploy:
+  mode:
     if: github.repository == 'lgg/youtube-transcript-mobile' && (inputs.refresh == true || (github.event_name != 'release' && github.ref == 'refs/heads/master') || (github.event_name == 'release' && startsWith(github.event.release.tag_name, 'android-v')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      type: ${{ steps.mode.outputs.type }}
+    steps:
+      - name: Check Pages publishing mode before requesting deployment environment
+        id: mode
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mode=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)
+          case "$mode" in
+            workflow|legacy) ;;
+            *) echo "::error::Unexpected Pages publishing mode: $mode"; exit 1 ;;
+          esac
+          echo "type=$mode" >> "$GITHUB_OUTPUT"
+          echo "Pages publishing mode: $mode"
+          if [ "$mode" = legacy ]; then echo 'Branch-based Pages deploys the master snapshot automatically; no second deployment.'; fi
+  deploy:
+    needs: mode
+    if: needs.mode.outputs.type == 'workflow'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:
@@ -56,18 +78,8 @@ jobs:
           assert a['apps'][0]['bundleIdentifier']==b['apps'][0]['bundleIdentifier']
           assert Path('docs/ios-source-icon.png').read_bytes().startswith(b'\x89PNG\r\n\x1a\n')
           PY
-      - name: Check Pages publishing mode
-        id: mode
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          mode=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)
-          echo "type=$mode" >> "$GITHUB_OUTPUT"
-          echo "Pages publishing mode: $mode"
       - uses: actions/configure-pages@v5
-        if: steps.mode.outputs.type == 'workflow'
       - name: Stage only public install files
-        if: steps.mode.outputs.type == 'workflow'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -79,10 +91,8 @@ jobs:
           fi
           touch _site/.nojekyll
       - uses: actions/upload-pages-artifact@v3
-        if: steps.mode.outputs.type == 'workflow'
         with:
           path: _site
       - name: Deploy
-        if: steps.mode.outputs.type == 'workflow'
         id: deployment
         uses: actions/deploy-pages@v4
