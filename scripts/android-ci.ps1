@@ -148,26 +148,6 @@ function Invoke-Gradle {
     } finally { Pop-Location }
 }
 
-function Test-VerifiedSource {
-    $tree = & git rev-parse 'HEAD^{tree}'
-    if ($LASTEXITCODE -ne 0) { return $false }
-    $json = & gh api "repos/$env:GITHUB_REPOSITORY/actions/workflows/android-release.yml/runs?status=success&per_page=100"
-    if ($LASTEXITCODE -ne 0) { return $false }
-    try { $runs = ($json | ConvertFrom-Json -ErrorAction Stop).workflow_runs }
-    catch { return $false }
-    foreach ($run in $runs) {
-        if ($run.head_repository.full_name -ne $env:GITHUB_REPOSITORY -or $run.event -notin @('pull_request','workflow_dispatch')) { continue }
-        $candidate = & gh api "repos/$env:GITHUB_REPOSITORY/git/commits/$($run.head_sha)" --jq '.tree.sha'
-        if ($LASTEXITCODE -ne 0 -or $candidate -ne $tree) { continue }
-        $jobs = & gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$($run.id)/attempts/$($run.run_attempt)/jobs?per_page=100" --jq '.jobs[] | select(.name == "Verify" and .conclusion == "success") | select(any(.steps[]; .name == "Unit tests, lint and APK assembly" and .conclusion == "success")) | .id'
-        if ($LASTEXITCODE -eq 0 -and $jobs) {
-            Write-Host "Reusing verified source tree $tree from run $($run.id)."
-            return $true
-        }
-    }
-    return $false
-}
-
 # The first installed APK used this existing local certificate. The private key
 # is never exported, generated or uploaded by this pipeline.
 function Get-ExistingUpdateKey {
@@ -227,13 +207,17 @@ switch ($Operation) {
     }
     'release' {
         if (-not $env:ANDROID_KEYSTORE -or -not (Test-Path $env:ANDROID_KEYSTORE)) { throw 'Signing file missing' }
-        $task = ':app:assembleRelease'
-        if (Test-VerifiedSource) { Invoke-Gradle @($task) }
-        else {
-            if ($env:GITHUB_EVENT_NAME -eq 'pull_request') { throw 'Automatic publication requires successful verification of the exact source tree.' }
-            Write-Host 'No successful verification for this source tree; running complete checks.'
-            Invoke-Gradle @(':app:testDebugUnitTest',':app:lintDebug',$task)
+        $apk = 'android/app/build/outputs/apk/release/app-release.apk'
+        $unsigned = 'android/app/build/outputs/apk/release/app-release-unsigned.apk'
+        if (-not (Test-Path $unsigned)) { throw 'Verified unsigned APK missing; run verification first.' }
+        $tools = Join-Path (Get-Sdk) 'build-tools/36.0.0'
+        $aligned = Join-Path $env:RUNNER_TEMP 'release-aligned.apk'
+        Invoke-Checked (Join-Path $tools 'zipalign.exe') @('-f','-P','16','4',$unsigned,$aligned)
+        if ($env:ANDROID_EXISTING_SIGNER -eq 'true') {
+            $env:ANDROID_KEYSTORE_PASSWORD='android'; $env:ANDROID_KEY_PASSWORD='android'; $env:ANDROID_KEY_ALIAS='androiddebugkey'
         }
+        Invoke-Checked (Join-Path $tools 'apksigner.bat') @('sign','--ks',$env:ANDROID_KEYSTORE,'--ks-key-alias',$env:ANDROID_KEY_ALIAS,'--ks-pass','env:ANDROID_KEYSTORE_PASSWORD','--key-pass','env:ANDROID_KEY_PASSWORD','--out',$apk,$aligned)
+
     }
     'publish' {
         if ($env:GITHUB_REF -ne 'refs/heads/master') { throw 'Releases must use master.' }
