@@ -45,6 +45,32 @@ struct TextDocument: FileDocument {
     @Published var selected: Provider = .free
     @Published var chain = true
     @Published var order = Provider.recommended
+    @Published var profiles: [FallbackProfile] = []
+    @Published var activeProfile: UUID?
+    @Published var autoPaste = true
+    private var switchingProfile = false
+    func selectProfile(_ id: UUID) {
+        guard let p=profiles.first(where:{$0.id==id}) else { return }
+        switchingProfile=true
+        activeProfile=id; order=p.order; timeout=p.timeout
+        switchingProfile=false; cancel(); result=nil; preferences()
+    }
+    func saveProfile(_ name: String) -> Bool {
+        let title=String(name.trimmingCharacters(in:.whitespacesAndNewlines).prefix(60))
+        guard !title.isEmpty, profiles.count<20, !profiles.contains(where:{$0.name.caseInsensitiveCompare(title) == .orderedSame}) else { return false }
+        let p=FallbackProfile(name:title,order:order,timeout:timeout)
+        profiles.append(p); selectProfile(p.id); return true
+    }
+    func renameProfile(_ name: String) -> Bool {
+        let title=String(name.trimmingCharacters(in:.whitespacesAndNewlines).prefix(60))
+        guard let i=profiles.firstIndex(where:{$0.id==activeProfile}), !title.isEmpty, !profiles.contains(where:{$0.id != activeProfile && $0.name.caseInsensitiveCompare(title) == .orderedSame}) else { return false }
+        profiles[i].name=title; preferences(); return true
+    }
+    func removeProfile() {
+        guard profiles.count>1 else { return }
+        profiles.removeAll {$0.id==activeProfile}
+        if let next=profiles.first { selectProfile(next.id) }
+    }
     @Published var customProviders: [CustomProvider] = []
     @Published var keyRevision=0
     var catalog: [Provider] { Provider.allCases + customProviders.map(\.provider) }
@@ -69,6 +95,7 @@ struct TextDocument: FileDocument {
         customProviders.removeAll {$0.id==p.id}
         order.removeAll {$0==p.provider}
         if order.isEmpty { order=Provider.recommended }
+        profiles=profiles.map { $0.normalized(catalog:catalog) }
         if selected == p.provider { selected = .free }
         // Disabling or removing from the active chain never deletes credentials.
         preferences()
@@ -87,14 +114,14 @@ struct TextDocument: FileDocument {
     func inspectClipboard() {
         let board = UIPasteboard.general
         let change = board.changeCount
-        guard input.isEmpty, !busy, clipboardChange != change else { return }
+        guard autoPaste, input.isEmpty, !busy, clipboardChange != change else { return }
         clipboardChange = change
         clipboardInspection=UUID()
         let inspection=clipboardInspection
         board.detectPatterns(for: [.probableWebURL]) { result in
             Task { @MainActor in
                 guard self.clipboardInspection == inspection, case .success(let patterns) = result, patterns.contains(.probableWebURL),
-                      self.input.isEmpty, board.changeCount == change,
+                      self.autoPaste, self.input.isEmpty, board.changeCount == change,
                       let text = board.string, let id = Video.parse(text) else { return }
                 self.input = Video.url(id)
             }
@@ -118,8 +145,18 @@ struct TextDocument: FileDocument {
         if let a = store.stringArray(forKey:"order") { let p = a.compactMap(Provider.init(rawValue:)).filter { catalog.contains($0) }; if !p.isEmpty { order = Array(p.prefix(10)) } }
         if store.double(forKey:"timeout") >= 10 { timeout = min(90,store.double(forKey:"timeout")) }
         theme = store.string(forKey:"theme") ?? "system"; locale = store.string(forKey:"locale") ?? "system"
+        autoPaste=store.object(forKey:"autoPaste")==nil || store.bool(forKey:"autoPaste")
+        if let raw=store.data(forKey:"fallbackProfiles"), let values=try? JSONDecoder().decode([FallbackProfile].self,from:raw) { profiles=Array(values.prefix(20)).map {$0.normalized(catalog:catalog)} }
+        if profiles.isEmpty { profiles=[FallbackProfile(name:"",order:order,timeout:timeout).normalized(catalog:catalog)] }
+        let chosen=store.string(forKey:"activeProfile").flatMap(UUID.init(uuidString:))
+        let p=profiles.first(where:{$0.id==chosen}) ?? profiles[0]
+        activeProfile=p.id; order=p.order; timeout=p.timeout
     }
     func preferences() {
+        guard !switchingProfile else { return }
+        if let index=profiles.firstIndex(where:{$0.id==activeProfile}) { profiles[index].order=order; profiles[index].timeout=timeout }
+        if let data=try? JSONEncoder().encode(profiles) { store.set(data,forKey:"fallbackProfiles") }
+        store.set(activeProfile?.uuidString,forKey:"activeProfile"); store.set(autoPaste,forKey:"autoPaste")
         if let data=try? JSONEncoder().encode(customProviders) { store.set(data,forKey:"customProviders") }
         store.set(selected.rawValue,forKey:"provider"); store.set(chain,forKey:"chain"); store.set(order.map(\.rawValue),forKey:"order"); store.set(timeout,forKey:"timeout"); store.set(theme,forKey:"theme"); store.set(locale,forKey:"locale")
     }
@@ -186,7 +223,7 @@ struct Home: View {
                         }
                         Button { model.manualPaste(); inputFocused=false } label: { Image(systemName:"clipboard") }.accessibilityLabel("Paste")
                     }.padding(12).background(Color(uiColor:.secondarySystemBackground),in:RoundedRectangle(cornerRadius:14))
-                    if !model.chain { Picker("Provider",selection:$model.selected) { ForEach(model.catalog) { Text(model.name($0)).tag($0) } }.onChange(of:model.selected) { _ in model.preferences() } }
+                    if !model.chain { Picker("Provider",selection:$model.selected) { ForEach(model.catalog) { Text(model.name($0)).tag($0) } }.onChange(of:model.selected) { _ in model.cancel(); model.result=nil; model.preferences() } }
                     else { Text("Fallback · \(model.order.count) providers").font(.footnote).foregroundStyle(.secondary).frame(maxWidth:.infinity) }
                     if model.busy { HStack { ProgressView(); Text(model.status); Spacer(); Button("Cancel") { model.cancel() } } }
                     else { Button { inputFocused=false; model.run(); page=0; timed=false } label: {
@@ -256,12 +293,20 @@ struct SettingsView: View {
     @State private var addAfterKey=false
     @State private var editMode: EditMode = .inactive
     @State private var customEditor: CustomProvider?
+    @State private var profileName = ""
+    @State private var editingProfile = false
+    @State private var renamingProfile = false
+    @State private var profileError = false
+    @State private var confirmProfileDelete = false
     var body: some View {
         NavigationStack {
             Form {
                 Section("Appearance") {
                     Picker("Theme",selection:$model.theme) { Text("System").tag("system"); Text("Light").tag("light"); Text("Dark").tag("dark") }
                     Picker("Language",selection:$model.locale) { Text("System").tag("system"); Text("English").tag("en"); Text("Русский").tag("ru") }
+                }
+                Section("Quick access") {
+                    Toggle("Automatically paste YouTube links",isOn:$model.autoPaste).tint(.green)
                 }
                 Section("Providers") {
                     Toggle("Sequential fallback",isOn:$model.chain).tint(.green)
@@ -273,6 +318,12 @@ struct SettingsView: View {
                     }
                 }
                 Section("Preset") {
+                    Picker("Fallback profile",selection:Binding(get:{model.activeProfile},set:{if let id=$0 {model.selectProfile(id)}})) {
+                        ForEach(model.profiles) { p in Text(p.name.isEmpty ? model.translate("Default profile") : p.name).tag(Optional(p.id)) }
+                    }
+                    Button("New profile") { profileName=""; renamingProfile=false; editingProfile=true }.disabled(model.profiles.count>=20)
+                    Button("Rename profile") { profileName=model.profiles.first{$0.id==model.activeProfile}?.name ?? ""; renamingProfile=true; editingProfile=true }
+                    Button("Delete profile",role:.destructive) { confirmProfileDelete=true }.disabled(model.profiles.count<=1)
                     Button { model.order=Provider.recommended } label: { Label("Apply recommended chain",systemImage:"arrow.counterclockwise") }
                 }
                 Section {
@@ -323,10 +374,18 @@ struct SettingsView: View {
             }.navigationTitle("Settings").toolbar { Button { withAnimation { editMode = editMode == .active ? .inactive : .active } } label: { Text(editMode == .active ? LocalizedStringKey("Done") : LocalizedStringKey("Edit")) } }.environment(\.editMode,$editMode)
             .sheet(item:$keyProvider) { p in NavigationStack { Form { Section { KeyEditor(provider:p,onSave:{ model.keyRevision += 1; if addAfterKey && model.order.count<10 && !model.order.contains(p) { model.order.append(p); keyProvider=nil } },onDelete:{ model.keyRevision += 1 }) } }.navigationTitle(model.name(p)).toolbar { ToolbarItem(placement:.cancellationAction) { Button("Cancel") { keyProvider=nil } } } } }
             .sheet(item:$customEditor) { p in CustomProviderEditor(profile:p,model:model) }
+            .alert(renamingProfile ? LocalizedStringKey("Rename profile") : LocalizedStringKey("New profile"),isPresented:$editingProfile) {
+                TextField("Profile name",text:$profileName)
+                Button("Save") { profileError = !(renamingProfile ? model.renameProfile(profileName) : model.saveProfile(profileName)) }
+                Button("Cancel",role:.cancel) {}
+            }
+            .alert("Invalid or duplicate profile name",isPresented:$profileError) { Button("OK",role:.cancel) {} }
+            .confirmationDialog("Delete profile",isPresented:$confirmProfileDelete) { Button("Delete",role:.destructive) {model.removeProfile()} }
+            .onChange(of:model.autoPaste) { _ in model.preferences() }
             .onChange(of:model.theme) { _ in model.preferences() }
             .onChange(of:model.locale) { _ in model.preferences() }
-            .onChange(of:model.chain) { _ in model.preferences() }
-            .onChange(of:model.order) { _ in model.preferences() }
+            .onChange(of:model.chain) { _ in model.cancel(); model.result=nil; model.preferences() }
+            .onChange(of:model.order) { _ in model.cancel(); model.result=nil; model.preferences() }
             .onChange(of:model.timeout) { _ in model.preferences() }
         }
     }
