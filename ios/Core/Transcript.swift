@@ -36,6 +36,8 @@ struct Provider: RawRepresentable, CaseIterable, Codable, Hashable, Identifiable
     var id: String { rawValue }
     var isCustom: Bool { rawValue.hasPrefix("custom:") }
     var needsKey: Bool { self == .ai || self == .yt }
+    var probeFailed: Bool { self == .data || self == .dig }
+    var archiveOnly: Bool { self == .archive }
     init(from decoder: Decoder) throws {
         let c = try decoder.singleValueContainer()
         let value = try c.decode(String.self)
@@ -80,8 +82,9 @@ struct CustomProvider: Codable, Equatable, Identifiable {
               u.user == nil, u.password == nil, u.fragment == nil,
               ["GET","POST"].contains(method), ["json","text"].contains(format),
               parameter.range(of:#"^[A-Za-z0-9_.-]{1,80}$"#,options:.regularExpression) != nil else { throw TranscriptError.invalid }
-        let parts=host.split(separator:".",omittingEmptySubsequences:false).compactMap{ UInt8($0) }
-        let privateIPv4=parts.count==4 && (parts[0]==10 || parts[0]==127 || (parts[0]==192 && parts[1]==168) || (parts[0]==172 && (16...31).contains(parts[1])) || (parts[0]==169 && parts[1]==254))
+        let octets=host.split(separator:".",omittingEmptySubsequences:false)
+        let parts=octets.compactMap{ UInt8($0) }
+        let privateIPv4=octets.count==4 && parts.count==4 && (parts[0]==10 || parts[0]==127 || (parts[0]==192 && parts[1]==168) || (parts[0]==172 && (16...31).contains(parts[1])) || (parts[0]==169 && parts[1]==254))
         let ipv6=host.trimmingCharacters(in:CharacterSet(charactersIn:"[]"))
         let privateIPv6=ipv6=="::1" || (ipv6.contains(":") && (ipv6.hasPrefix("fc") || ipv6.hasPrefix("fd") || ipv6.hasPrefix("fe80:")))
         let local = host.hasSuffix(".local") || (!host.contains(".") && !host.contains(":")) || privateIPv4 || privateIPv6
