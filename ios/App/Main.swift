@@ -89,7 +89,7 @@ struct TextDocument: FileDocument {
     func saveCustom(_ p: CustomProvider) {
         if let index=customProviders.firstIndex(where:{$0.id==p.id}) { customProviders[index]=p }
         else { customProviders.append(p) }
-        preferences()
+        cancel(); result=nil; preferences()
     }
     func deleteCustom(_ p: CustomProvider) {
         customProviders.removeAll {$0.id==p.id}
@@ -496,7 +496,7 @@ enum ShortcutSigner {
         config.httpShouldSetCookies=false; config.urlCache=nil
         let session=URLSession(configuration:config,delegate:NoRedirect(),delegateQueue:nil)
         defer { session.finishTasksAndInvalidate() }
-        let (data,response)=try await session.data(for:req)
+        let (data,response)=try await Client.boundedData(session,request:req,limit:8*1024*1024)
         guard let http=response as? HTTPURLResponse,(200...299).contains(http.statusCode),data.count<=8*1024*1024 else { throw TranscriptError.malformed }
         let decoded=try JSONDecoder().decode(Response.self,from:data)
         guard decoded.success,let file=decoded.file,file.format=="AEA1",file.signing_mode=="anyone",
