@@ -115,7 +115,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     fun selectAutomationShares(value: Boolean) { automationShares=value; storage.automationShares=value; if(!value) cancelPendingAutomation(true) }
     fun selectAutomationCopy(value: Boolean) { automationCopy=value; storage.automationCopy=value }
     fun selectAutomationCallbacks(value: Boolean) { automationCallbacks=value; storage.automationCallbacks=value }
-    fun setTrustedCallbacks(value: String) { trustedCallbacks=value.take(8192); storage.trustedCallbacks=trustedCallbacks }
+    fun updateTrustedCallbacks(value: String) { trustedCallbacks=value.take(8192); storage.trustedCallbacks=trustedCallbacks }
     internal fun takeCompletion(): AutomationCompletion? = completion.also { completion=null }
 
     var trashRetention by mutableIntStateOf(storage.trashRetention); private set

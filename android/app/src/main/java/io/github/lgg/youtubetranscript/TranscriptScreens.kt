@@ -488,7 +488,7 @@ private fun AutomationSettings(model: TranscriptModel) {
         SupportingText(stringResource(R.string.automation_token_hint))
     }
     if(model.automationCallbacks) {
-        OutlinedTextField(value=model.trustedCallbacks,onValueChange=model::setTrustedCallbacks,
+        OutlinedTextField(value=model.trustedCallbacks,onValueChange=model::updateTrustedCallbacks,
             modifier=Modifier.fillMaxWidth(),label={Text(stringResource(R.string.automation_trusted))},minLines=2,maxLines=5)
         SupportingText(stringResource(R.string.automation_trusted_hint))
     }
