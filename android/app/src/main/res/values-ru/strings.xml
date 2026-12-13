@@ -210,7 +210,7 @@
     <string name="custom_delete">Удалить провайдер</string>
     <string name="guide_test_link">Проверить передачу ссылки</string>
     <string name="guide_install_title">Установка и обновления</string>
-    <string name="guide_install_steps">Установите официальный APK или добавьте источник Android-релизов в Obtainium. Обновляйте поверх установленного приложения, чтобы сохранить настройки и историю.</string>
+    <string name="guide_install_steps">Установите APK из официального релиза или настройте Obtainium. При новой подписи сначала удалите старую версию; заранее экспортируйте важные транскрипты.</string>
     <string name="transcript_tab">Транскрипт</string>
     <string name="trash">Корзина</string>
     <string name="trash_retention">Автоочистка корзины</string>
