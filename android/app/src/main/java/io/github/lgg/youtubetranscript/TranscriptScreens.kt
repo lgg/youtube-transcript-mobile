@@ -13,9 +13,7 @@ import androidx.core.view.WindowCompat
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.Image
@@ -674,10 +672,9 @@ private fun ProviderSettings(model: TranscriptModel,open: (Provider) -> Unit) {
         if(model.chainEnabled) {
             Row(verticalAlignment=Alignment.CenterVertically) {
                 Text(stringResource(R.string.chain_timeout_choice,model.chainTimeoutSeconds),Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
-                Text("${model.chainTimeoutSeconds} s",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Slider(value=model.chainTimeoutSeconds.toFloat(),onValueChange={model.selectChainTimeout((it/5f).roundToInt()*5)},
-                valueRange=10f..90f,steps=15,enabled=editable)
+            Slider(value=chainTimeoutChoices.indexOf(model.chainTimeoutSeconds).coerceAtLeast(0).toFloat(),onValueChange={model.selectChainTimeout(chainTimeoutChoices[it.roundToInt().coerceIn(chainTimeoutChoices.indices)])},
+                valueRange=0f..chainTimeoutChoices.lastIndex.toFloat(),steps=chainTimeoutChoices.size-2,enabled=editable)
         } else Text(stringResource(R.string.single_timeout),style=MaterialTheme.typography.bodyMedium)
         SupportingText(stringResource(R.string.chain_privacy))
     }
@@ -782,9 +779,9 @@ private fun ProviderSettings(model: TranscriptModel,open: (Provider) -> Unit) {
 }
 
 @Composable
-private fun CompactIcon(drawable: Int,label: Int,enabled: Boolean=true,tint: Color=MaterialTheme.colorScheme.onSurfaceVariant,action: ()->Unit) {
+private fun CompactIcon(drawable: Int,label: Int,enabled: Boolean=true,tint: Color=Color.Unspecified,action: ()->Unit) {
     IconButton(onClick=action,enabled=enabled,modifier=Modifier.size(40.dp)) {
-        Icon(painterResource(drawable),stringResource(label),modifier=Modifier.size(19.dp),tint=if(enabled) tint else MaterialTheme.colorScheme.onSurface.copy(alpha=0.25f))
+        Icon(painterResource(drawable),stringResource(label),modifier=Modifier.size(19.dp),tint=if(!enabled) MaterialTheme.colorScheme.onSurface.copy(alpha=0.25f) else if(tint==Color.Unspecified) MaterialTheme.colorScheme.onSurfaceVariant else tint)
     }
 }
 
@@ -964,8 +961,10 @@ private fun History(model: TranscriptModel,copy: (String)->Unit,open: (Transcrip
             singleLine=true,modifier=Modifier.fillMaxWidth(),
             trailingIcon={if(search.isNotEmpty()) CompactIcon(R.drawable.ic_clear,R.string.clear_search){search=""}})
         val allItems=model.history
-        val items by produceState<List<Transcript>?>(null,allItems,search) {
-            value=withContext(Dispatchers.Default){filterHistory(allItems,search)}
+        val items by key(allItems,search) {
+            produceState<List<Transcript>?>(initialValue=null) {
+                value=withContext(Dispatchers.Default){filterHistory(allItems,search)}
+            }
         }
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
             Text(stringResource(R.string.history_count,items?.size ?: 0,allItems.size),modifier=Modifier.weight(1f),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
