@@ -22,6 +22,7 @@ internal fun CustomProviderDialog(model: TranscriptModel, initial: CustomProvide
     var message by remember { mutableStateOf<Int?>(null) }
     var count by remember { mutableStateOf<Int?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var testing by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var operation by remember { mutableStateOf<Job?>(null) }
     val scope=rememberCoroutineScope()
@@ -30,7 +31,7 @@ internal fun CustomProviderDialog(model: TranscriptModel, initial: CustomProvide
     val enabled=!busy
     fun runOperation(save: Boolean) {
         if(busy) return
-        busy=true; message=null; count=null
+        busy=true; testing=!save; message=null; count=null
         val snapshot=profile
         val credential=token
         operation=scope.launch {
@@ -51,7 +52,7 @@ internal fun CustomProviderDialog(model: TranscriptModel, initial: CustomProvide
                 else -> R.string.bad_response
             } }
             catch(_: Exception) { message=R.string.network }
-            finally { busy=false }
+            finally { busy=false; testing=false }
         }
     }
     AlertDialog(
@@ -93,12 +94,18 @@ internal fun CustomProviderDialog(model: TranscriptModel, initial: CustomProvide
                 HorizontalDivider()
                 CustomField(enabled,video,R.string.url,2048) {video=it}
                 OutlinedButton(enabled=enabled && Video.parse(video)!=null,onClick={runOperation(false)},modifier=Modifier.fillMaxWidth()) {Text(stringResource(R.string.custom_test))}
-                if(busy) { LinearProgressIndicator(Modifier.fillMaxWidth()); TextButton(onClick={operation?.cancel()}) {Text(stringResource(R.string.cancel))} }
+                if(busy) { LinearProgressIndicator(Modifier.fillMaxWidth()); if(testing) TextButton(onClick={operation?.cancel()}) {Text(stringResource(R.string.cancel))} }
                 message?.let { Text(stringResource(it) + (count?.let { n -> " · $n" } ?: "")) }
                 if(existing) {
                     if(deleting) {
                         Text(stringResource(R.string.custom_confirm_delete))
-                        TextButton(enabled=enabled,onClick={model.deleteCustom(initial);close()}) {Text(stringResource(R.string.delete))}
+                        TextButton(enabled=enabled,onClick={
+                            busy=true; testing=false; message=null
+                            operation=scope.launch {
+                                try { if(model.deleteCustom(initial)) close() else message=R.string.custom_invalid }
+                                finally {busy=false}
+                            }
+                        }) {Text(stringResource(R.string.delete))}
                         TextButton(onClick={deleting=false}) {Text(stringResource(R.string.cancel))}
                     } else TextButton(enabled=enabled,onClick={deleting=true}) {Text(stringResource(R.string.custom_delete))}
                 }
