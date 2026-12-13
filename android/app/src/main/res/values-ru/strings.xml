@@ -206,7 +206,7 @@
     <string name="custom_invalid">Проверьте настройки адреса и ключ.</string>
     <string name="custom_test_ok">Подключение успешно, символов получено</string>
     <string name="custom_test">Проверить подключение</string>
-    <string name="custom_confirm_delete">Удалить провайдера из всех цепочек? Ключ сохраняется, пока его не удалят явно.</string>
+    <string name="custom_confirm_delete">Удалить провайдера из всех цепочек и удалить его сохранённый ключ?</string>
     <string name="custom_delete">Удалить провайдер</string>
     <string name="guide_test_link">Проверить передачу ссылки</string>
 </resources>
