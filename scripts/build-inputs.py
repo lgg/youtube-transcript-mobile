@@ -9,6 +9,7 @@ def fingerprint(platform, ref):
         "ios": ["ios/App", "ios/Core", "ios/Tests", "ios/Package.swift", "ios/Package.resolved", "scripts/ios-ci.sh"],
         "android": ["android", "scripts/android-ci.ps1"],
     }[platform]
+    paths += ["scripts/build-inputs.py", "scripts/find-build.py", f".github/workflows/{platform}-release.yml"]
     entries = subprocess.check_output(["git", "ls-tree", "-r", "-z", ref, "--", *paths])
     selected = []
     for entry in entries.split(b"\0"):
