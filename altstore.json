@@ -26,6 +26,17 @@
       "screenshotURLs": [],
       "versions": [
         {
+          "version": "1.0.1",
+          "buildVersion": "2",
+          "date": "2026-12-13",
+          "localizedDescription": "iOS device IPA for personal re-signing or LiveContainer. Requires iOS 16 or newer. No Apple developer account secrets used by CI. Includes the 1.0.1 device-feedback improvements: provider catalog and custom endpoints, polished settings/transcript UI, clipboard and keyboard handling, URL forwarding and setup guide. Physical-device acceptance of this update remains pending; see issues #21 and #23. Add the official source https://raw.githubusercontent.com/lgg/youtube-transcript-mobile/master/altstore.json to AltStore Classic or SideStore; direct IPA download remains available. Android stable releases remain unchanged.",
+          "downloadURL": "https://github.com/lgg/youtube-transcript-mobile/releases/download/ios-v1.0.1-preview.1/YouTubeTranscript-iOS-1.0.1.ipa",
+          "size": 407198,
+          "sha256": "5956004cf125c603caaf6093083d63cfc7bdce6fad89f4f5e65866d50603659b",
+          "minOSVersion": "16.0",
+          "marketingVersion": "1.0.1 Preview 1"
+        },
+        {
           "version": "1.0.0",
           "buildVersion": "1",
           "date": "2026-12-11",
@@ -39,13 +50,15 @@
       ],
       "appPermissions": {
         "entitlements": [],
-        "privacy": {}
+        "privacy": {
+          "NSLocalNetworkUsageDescription": "Connect to a transcript provider you configure on your local network."
+        }
       },
-      "version": "1.0.0",
-      "versionDate": "2026-12-11",
-      "versionDescription": "First native iOS preview. Device IPA for AltStore Classic / SideStore re-signing. Requires iOS 16 or newer. No Apple developer account secrets used by CI. Physical iPhone installation and live provider acceptance remain pending; see issue #21. Download the IPA, open AltStore Classic > My Apps > + and select the file. Android stable releases remain unchanged.",
-      "downloadURL": "https://github.com/lgg/youtube-transcript-mobile/releases/download/ios-v1.0.0-preview.1/YouTubeTranscript-iOS-1.0.0.ipa",
-      "size": 190975
+      "version": "1.0.1",
+      "versionDate": "2026-12-13",
+      "versionDescription": "iOS device IPA for personal re-signing or LiveContainer. Requires iOS 16 or newer. No Apple developer account secrets used by CI. Includes the 1.0.1 device-feedback improvements: provider catalog and custom endpoints, polished settings/transcript UI, clipboard and keyboard handling, URL forwarding and setup guide. Physical-device acceptance of this update remains pending; see issues #21 and #23. Add the official source https://raw.githubusercontent.com/lgg/youtube-transcript-mobile/master/altstore.json to AltStore Classic or SideStore; direct IPA download remains available. Android stable releases remain unchanged.",
+      "downloadURL": "https://github.com/lgg/youtube-transcript-mobile/releases/download/ios-v1.0.1-preview.1/YouTubeTranscript-iOS-1.0.1.ipa",
+      "size": 407198
     }
   ],
   "news": []
