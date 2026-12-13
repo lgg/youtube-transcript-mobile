@@ -26,6 +26,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -176,7 +178,9 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Boo
             ),contentAlignment=if(screen=="main" && model.result==null && !model.busy && model.failure==null) Alignment.Center else Alignment.TopCenter) {
                 val scroll = key(screen, model.entryVersion) { rememberScrollState() }
                 LaunchedEffect(scroll.isScrollInProgress) { if(screen=="main" && scroll.isScrollInProgress) { mainFocus.clearFocus(); mainKeyboard?.hide() } }
-                Column(Modifier.widthIn(max=if(screen=="main" && model.result==null) 540.dp else 680.dp).fillMaxWidth().verticalScroll(scroll).padding(horizontal=20.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+                if(screen=="history") History(model,copy) { suppressClipboard(); model.open(it); screen="main" }
+                else if(screen=="trash") TrashScreen(model)
+                else Column(Modifier.widthIn(max=if(screen=="main" && model.result==null) 540.dp else 680.dp).fillMaxWidth().verticalScroll(scroll).padding(horizontal=20.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
                     when(screen) {
                         "settings" -> SettingsOverview(model,open={providerReturn="settings"; permissionsReturn="settings"; screen=it},openProvider={providerReturn="settings"; screen="provider/"+it.name})
                         "appearance" -> AppearanceSettings(model) { screen=it }
@@ -187,8 +191,6 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Boo
                         "guide" -> SetupGuide(model) { permissionsReturn="guide"; screen="permissions" }
                         "providers" -> ProviderSettings(model) { screen="provider/" + it.name }
                         "about" -> AboutSettings()
-                        "history" -> History(model,copy) { suppressClipboard(); model.open(it); screen="main" }
-                        "trash" -> TrashScreen(model)
                         else -> if(screen.startsWith("provider/")) {
                             model.catalog.firstOrNull { it.name == screen.substringAfter("/") }?.let { ProviderDetail(model,it) }
                         } else MainScreen(model,paste,copy,export,share,scroll,clearInput) { providerReturn="main"; screen="providers" }
@@ -941,26 +943,32 @@ private fun History(model: TranscriptModel,copy: (String)->Boolean,open: (Transc
         confirmButton={TextButton(onClick={model.delete();confirmClear=false;search=""}) {Text(stringResource(R.string.move_to_trash))}},
         dismissButton={TextButton(onClick={confirmClear=false}) {Text(stringResource(R.string.cancel))}}
     )
-    if(model.historyError) HistoryWarning(model)
-    if(!model.ready) LinearProgressIndicator(Modifier.fillMaxWidth())
-    else if(model.history.isEmpty()) SupportingText(stringResource(R.string.empty_history))
-    else {
-        OutlinedTextField(value=search,onValueChange={search=it.take(120)},label={Text(stringResource(R.string.history_search))},
-            singleLine=true,modifier=Modifier.fillMaxWidth(),
-            trailingIcon={if(search.isNotEmpty()) CompactIcon(R.drawable.ic_clear,R.string.clear_search){search=""}})
-        val allItems=model.history
-        val items by key(allItems,search) {
-            produceState<List<Transcript>?>(initialValue=null) {
-                value=withContext(Dispatchers.Default){filterHistory(allItems,search)}
+    val allItems=model.history
+    val items by key(allItems,search) {
+        produceState<List<Transcript>?>(initialValue=null) {
+            value=withContext(Dispatchers.Default){filterHistory(allItems,search)}
+        }
+    }
+    LazyColumn(Modifier.widthIn(max=680.dp).fillMaxWidth().fillMaxHeight(),contentPadding=PaddingValues(horizontal=20.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+        if(model.historyError) item { Column { HistoryWarning(model) } }
+        if(!model.ready) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        else if(allItems.isEmpty()) item { SupportingText(stringResource(R.string.empty_history)) }
+        else {
+            item {
+                OutlinedTextField(value=search,onValueChange={search=it.take(120)},label={Text(stringResource(R.string.history_search))},
+                    singleLine=true,modifier=Modifier.fillMaxWidth(),
+                    trailingIcon={if(search.isNotEmpty()) CompactIcon(R.drawable.ic_clear,R.string.clear_search){search=""}})
             }
+            item {
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                    Text(stringResource(R.string.history_count,items?.size ?: 0,allItems.size),modifier=Modifier.weight(1f),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton(onClick={confirmClear=true},enabled=!model.historyReadFailed && !model.historyRetrying) { Text(stringResource(R.string.move_all_trash)) }
+                }
+            }
+            if(items==null) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            else if(items.orEmpty().isEmpty()) item { SupportingText(stringResource(R.string.history_no_match)) }
         }
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-            Text(stringResource(R.string.history_count,items?.size ?: 0,allItems.size),modifier=Modifier.weight(1f),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-            TextButton(onClick={confirmClear=true},enabled=!model.historyReadFailed && !model.historyRetrying) { Text(stringResource(R.string.move_all_trash)) }
-        }
-        if(items==null) LinearProgressIndicator(Modifier.fillMaxWidth())
-        else if(items.orEmpty().isEmpty()) SupportingText(stringResource(R.string.history_no_match))
-        items.orEmpty().forEach { item -> key(item.id,item.provider) {
+        items(items.orEmpty(),key={it.id+"|"+it.provider.name}) { item ->
             val identity=item.id+"|"+item.provider.name
             val state=rememberSwipeToDismissBoxState(confirmValueChange={ value ->
                 if(value==SwipeToDismissBoxValue.EndToStart && !model.historyReadFailed && !model.historyRetrying) model.delete(item)
@@ -988,7 +996,7 @@ private fun History(model: TranscriptModel,copy: (String)->Boolean,open: (Transc
                     }
                 }
             }
-        }}
+        }
     }
 }
 
@@ -999,33 +1007,35 @@ private fun TrashScreen(model: TranscriptModel) {
     val locale=LocalConfiguration.current.locales[0]
     val dates=remember(locale){DateFormat.getDateInstance(DateFormat.MEDIUM,locale)}
     LaunchedEffect(Unit){model.expireTrash()}
-    if(model.historyError) HistoryWarning(model)
     if(confirmEmpty || pending!=null) AlertDialog(onDismissRequest={confirmEmpty=false;pending=null},
         title={Text(stringResource(if(confirmEmpty) R.string.empty_trash_confirm else R.string.permanent_delete))},
         text={Text(stringResource(R.string.irreversible))},
         confirmButton={TextButton(onClick={model.removeTrash(if(confirmEmpty) null else pending?.id);confirmEmpty=false;pending=null}){Text(stringResource(R.string.delete),color=MaterialTheme.colorScheme.error)}},
         dismissButton={TextButton(onClick={confirmEmpty=false;pending=null}){Text(stringResource(R.string.cancel))}})
-    if(model.trash.isEmpty()) {
-        Column(Modifier.fillMaxWidth().padding(32.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)) {
-            Icon(painterResource(R.drawable.ic_trash),null,modifier=Modifier.size(42.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(stringResource(R.string.trash_empty),style=MaterialTheme.typography.titleMedium)
-        }
-    } else {
-        TextButton(onClick={confirmEmpty=true},enabled=!model.historyReadFailed && !model.historyRetrying,modifier=Modifier.fillMaxWidth()) {Text(stringResource(R.string.empty_trash),color=MaterialTheme.colorScheme.error)}
-        model.trash.forEach { entry -> key(entry.id) {
-            SectionCard {
-                Text(displayVideoTitle(entry.transcript),style=MaterialTheme.typography.titleSmall)
-                Text(entry.transcript.plain.take(180),maxLines=2,overflow=TextOverflow.Ellipsis,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(stringResource(R.string.deleted_date,dates.format(Date(entry.deletedAt))),style=MaterialTheme.typography.labelSmall)
-                Row(verticalAlignment=Alignment.CenterVertically) {
-                    TextButton(onClick={model.restoreTrash(entry.id)},enabled=!model.historyReadFailed && !model.historyRetrying) { Text(stringResource(R.string.restore)) }
-                    Spacer(Modifier.weight(1f))
-                    TextButton(onClick={pending=entry},enabled=!model.historyReadFailed && !model.historyRetrying) { Text(stringResource(R.string.permanent_delete),color=MaterialTheme.colorScheme.error) }
+    LazyColumn(Modifier.widthIn(max=680.dp).fillMaxWidth().fillMaxHeight(),contentPadding=PaddingValues(horizontal=20.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+        if(model.historyError) item { Column {HistoryWarning(model)} }
+        if(model.trash.isEmpty()) item {
+            Column(Modifier.fillMaxWidth().padding(32.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                Icon(painterResource(R.drawable.ic_trash),null,modifier=Modifier.size(42.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.trash_empty),style=MaterialTheme.typography.titleMedium)
+            }
+        } else {
+            item { TextButton(onClick={confirmEmpty=true},enabled=!model.historyReadFailed && !model.historyRetrying,modifier=Modifier.fillMaxWidth()) {Text(stringResource(R.string.empty_trash),color=MaterialTheme.colorScheme.error)} }
+            items(model.trash,key={it.id}) { entry ->
+                SectionCard {
+                    Text(displayVideoTitle(entry.transcript),style=MaterialTheme.typography.titleSmall)
+                    Text(entry.transcript.plain.take(180),maxLines=2,overflow=TextOverflow.Ellipsis,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.deleted_date,dates.format(Date(entry.deletedAt))),style=MaterialTheme.typography.labelSmall)
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        TextButton(onClick={model.restoreTrash(entry.id)},enabled=!model.historyReadFailed && !model.historyRetrying) { Text(stringResource(R.string.restore)) }
+                        Spacer(Modifier.weight(1f))
+                        TextButton(onClick={pending=entry},enabled=!model.historyReadFailed && !model.historyRetrying) { Text(stringResource(R.string.permanent_delete),color=MaterialTheme.colorScheme.error) }
+                    }
                 }
             }
-        }}
+        }
+        item {SupportingText(stringResource(R.string.trash_retention_hint))}
     }
-    SupportingText(stringResource(R.string.trash_retention_hint))
 }
 
 private tailrec fun Context.findActivity(): Activity? = when(this) {
