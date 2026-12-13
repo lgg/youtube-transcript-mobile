@@ -20,6 +20,9 @@ jobs:
     if: github.repository == 'lgg/youtube-transcript-mobile' && (github.event_name != 'release' || startsWith(github.event.release.tag_name, 'ios-v'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    concurrency:
+      group: mobile-catalog-commit
+      cancel-in-progress: false
     outputs:
       changed: ${{ steps.commit.outputs.changed }}
     steps:
