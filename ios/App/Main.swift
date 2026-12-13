@@ -61,6 +61,8 @@ struct TextDocument: FileDocument {
     @Published var automationCallbacks = false
     @Published var automationIntents = false
     @Published var trustedCallbacks = ""
+    @Published var automationSystemCallbacks = false
+    @Published var completionShortcutName = ""
     @Published private(set) var completion: AutomationCompletion?
     private var pendingAutomation: AutomationRequest?
     private var activeAutomation: AutomationRequest?
@@ -139,8 +141,7 @@ struct TextDocument: FileDocument {
         suspendClipboardInspection(); clipboardObservation.suppress(change:UIPasteboard.general.changeCount)
         cancel(); result=nil; input=Video.url(request.video)
         guard fromShare ? automationShares : automationLinks else { return true }
-        let allowed=Set(trustedCallbacks.components(separatedBy:.newlines).map{$0.trimmingCharacters(in:.whitespacesAndNewlines)})
-        guard !request.hasCallbacks || (automationCallbacks && [request.success,request.error,request.cancel].compactMap{$0}.allSatisfy{allowed.contains($0.absoluteString)}) else {
+        guard !request.hasCallbacks || [request.success,request.error,request.cancel].compactMap({$0}).allSatisfy({isAllowedCallback($0)}) else {
             status=translate("Untrusted callback destination."); return true
         }
         var safe=request
@@ -149,16 +150,39 @@ struct TextDocument: FileDocument {
         if safe.auto != false { run() }
         return true
     }
+    private func isAllowedCallback(_ destination: URL) -> Bool {
+        guard automationCallbacks else { return false }
+        return trustedCallbacks.components(separatedBy:.newlines)
+            .map{$0.trimmingCharacters(in:.whitespacesAndNewlines)}.contains(destination.absoluteString)
+            || (automationSystemCallbacks && AutomationRequest.isSystemShortcutCallback(destination))
+    }
     func deliverCompletion() {
         guard UIApplication.shared.applicationState == .active, let event=completion else { return }
         completion=nil
         let request=event.request
-        if event.status == .success && request.copy==true && automationCopy { copyText(event.payload) }
+        let copied=event.status == .success && request.copy==true && automationCopy
+        if copied { copyText(event.payload) }
         let destination: URL?
         switch event.status { case .success: destination=request.success; case .error: destination=request.error; case .cancel: destination=request.cancel }
-        guard let destination, automationCallbacks, trustedCallbacks.components(separatedBy:.newlines).map({$0.trimmingCharacters(in:.whitespacesAndNewlines)}).contains(destination.absoluteString) else { return }
-        guard let url=request.callbackURL(event.status,payload:event.payload) else {
-            status=translate("Result is too large for a URL callback. Copy or export the full result."); return
+        if let destination, isAllowedCallback(destination) {
+            let url=request.callbackURL(event.status,payload:event.payload)
+                ?? (copied ? request.callbackURL(event.status,clipboard:true) : nil)
+            if let url {
+                UIApplication.shared.open(url) { ok in
+                    if !ok { Task { @MainActor in self.runCompletionShortcut(event,copied:copied) } }
+                }
+                return
+            }
+            status=translate("Result is too large for a URL callback. Copy or export the full result.")
+        }
+        runCompletionShortcut(event,copied:copied)
+    }
+    private func runCompletionShortcut(_ event: AutomationCompletion,copied: Bool) {
+        guard automationCallbacks,event.request.returnFocus != false,
+              let url=AutomationRequest.completionShortcut(completionShortcutName,status:event.status,
+                  requestID:event.request.requestID,transport:copied ? "clipboard" : "none") else {
+            if event.request.hasCallbacks && status.isEmpty { status=translate("Could not open the callback destination.") }
+            return
         }
         UIApplication.shared.open(url) { ok in
             if !ok { Task { @MainActor in self.status=self.translate("Could not open the callback destination.") } }
@@ -238,6 +262,8 @@ struct TextDocument: FileDocument {
         automationCopy=store.bool(forKey:"automationCopy")
         automationCallbacks=store.bool(forKey:"automationCallbacks")
         automationIntents=store.bool(forKey:"automationIntents")
+        automationSystemCallbacks=store.bool(forKey:"automationSystemCallbacks")
+        completionShortcutName=String((store.string(forKey:"completionShortcutName") ?? "").prefix(100))
         trustedCallbacks=String((store.string(forKey:"trustedCallbacks") ?? "").prefix(8192))
         trashRetention=store.object(forKey:"trashRetention").flatMap{($0 as? Int).flatMap(TrashRetention.init(rawValue:))} ?? .thirty
         if let raw=store.data(forKey:"fallbackProfiles"), let values=try? JSONDecoder().decode([FallbackProfile].self,from:raw) { profiles=Array(values.prefix(20)).map {$0.normalized(catalog:catalog)} }
@@ -253,6 +279,7 @@ struct TextDocument: FileDocument {
         if let data=try? JSONEncoder().encode(profiles) { store.set(data,forKey:"fallbackProfiles") }
         store.set(automationLinks,forKey:"automationLinks"); store.set(automationShares,forKey:"automationShares")
         store.set(automationCopy,forKey:"automationCopy"); store.set(automationCallbacks,forKey:"automationCallbacks")
+        store.set(automationSystemCallbacks,forKey:"automationSystemCallbacks"); store.set(String(completionShortcutName.prefix(100)),forKey:"completionShortcutName")
         store.set(automationIntents,forKey:"automationIntents"); store.set(String(trustedCallbacks.prefix(8192)),forKey:"trustedCallbacks")
         store.set(activeProfile?.uuidString,forKey:"activeProfile"); store.set(autoPaste,forKey:"autoPaste"); store.set(autoFetch,forKey:"autoFetch"); store.set(trashRetention.rawValue,forKey:"trashRetention")
         if let data=try? JSONEncoder().encode(customProviders) { store.set(data,forKey:"customProviders") }
@@ -642,6 +669,9 @@ struct SettingsView: View {
                     Toggle("Allow automatic result copy",isOn:$model.automationCopy)
                     Toggle("Allow trusted result callbacks",isOn:$model.automationCallbacks)
                     if model.automationCallbacks {
+                        Toggle("Allow system Shortcuts callbacks",isOn:$model.automationSystemCallbacks)
+                        TextField("Completion shortcut name (optional)",text:$model.completionShortcutName)
+                        Text("A completion shortcut receives status metadata. Enable automatic copy to pass the full text through the clipboard. Configure Open App in that shortcut to return to a chosen app.").font(.caption).foregroundStyle(.secondary)
                         TextEditor(text:$model.trustedCallbacks).frame(minHeight:70)
                             .accessibilityLabel("Trusted callback URLs")
                             .textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -745,6 +775,8 @@ struct SettingsView: View {
             .onChange(of:model.automationCallbacks) { _ in model.preferences() }
             .onChange(of:model.automationIntents) { _ in model.preferences() }
             .onChange(of:model.trustedCallbacks) { _ in model.preferences() }
+            .onChange(of:model.automationSystemCallbacks) { _ in model.preferences() }
+            .onChange(of:model.completionShortcutName) { _ in model.preferences() }
             .onChange(of:model.trashRetention) { _ in model.preferences(); model.expireTrash() }
             .onChange(of:model.theme) { _ in model.preferences() }
             .onChange(of:model.locale) { _ in model.preferences() }
@@ -886,6 +918,7 @@ struct GuideView: View {
     @State private var shareShortcut=false
     @State private var signedURL: URL?
     @AppStorage("shortcutEmbeddedIcon") private var includeIcon=true
+    @AppStorage("shortcutAutoProcess") private var autoProcess=false
     @State private var signingError=false
     private var launchURL: URL? { LaunchLink.container(launch) }
     private var testURL: URL? {
@@ -915,7 +948,7 @@ struct GuideView: View {
             defer { signing=false }
             do {
                 let png: Data? = embed ? Self.embeddedIcon() : nil
-                let raw=try ShortcutBuilder.build(container:container,share:share,iconPNG:png)
+                let raw=try ShortcutBuilder.build(container:container,share:share,iconPNG:png,automate:autoProcess)
                 signedURL=try await ShortcutSigner.sign(raw,share:share)
             } catch { signingError=true }
         }
@@ -958,7 +991,14 @@ struct GuideView: View {
                     Text("Shortcuts must be signed for file import. These steps do not require a separate Apple signing account.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
+                Section("Automation and return") {
+                    Text("For direct installation, use Get YouTube Transcript in Shortcuts. For LiveContainer, enable automatic deep links and configure a completion shortcut in Settings. Copy the full text only if desired.")
+                    Text("On iOS 18.2 or newer, try Get Current App before opening the guest and Open App after a successful callback. If it captures Shortcuts or cannot resume, choose a fixed return app in the completion shortcut instead. Test on your device.")
+                    Link(destination:URL(string:"https://github.com/lgg/youtube-transcript-mobile/blob/master/docs/automation.md")!) { Text("Automation guide") }
+                }
                 Section("Ready-made shortcuts") {
+                    Toggle("Automatically process shared video",isOn:$autoProcess).disabled(signing)
+                    Text("Enable automatic deep links in Settings first. The shortcut does not force the app to close.").font(.caption).foregroundStyle(.secondary)
                     Toggle("Include app icon (experimental)",isOn:$includeIcon).tint(.green).disabled(signing)
                     Text("The icon is embedded in the shortcut before signing. iOS may ignore custom shortcut images for Home Screen icons. If signing or importing fails, turn this option off and regenerate.").font(.caption).foregroundStyle(.secondary)
                     Button { shareShortcut=false; confirmSigning=true } label: { Label("Generate Home Screen shortcut",systemImage:"plus.app") }
@@ -988,6 +1028,7 @@ struct GuideView: View {
                 }
             }.navigationTitle("Guide")
             .onChange(of:includeIcon) { _ in signedURL=nil }
+            .onChange(of:autoProcess) { _ in signedURL=nil }
             .onChange(of:method) { _ in signedURL=nil }
             .onChange(of:launch) { _ in signedURL=nil }
             .alert("Copied",isPresented:$copied) { Button("OK",role:.cancel) {} }

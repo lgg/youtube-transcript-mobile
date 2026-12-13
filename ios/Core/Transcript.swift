@@ -184,7 +184,7 @@ enum LaunchLink {
 }
 
 enum ShortcutBuilder {
-    static func build(container: String?, share: Bool, iconPNG: Data? = nil) throws -> Data {
+    static func build(container: String?, share: Bool, iconPNG: Data? = nil, automate: Bool = false) throws -> Data {
         let launch: URL?
         if let container=container {
             guard let url=LaunchLink.container(container) else { throw TranscriptError.invalid }
@@ -205,7 +205,7 @@ enum ShortcutBuilder {
         }
         if share {
             let encoded=action("urlencode",["WFEncodeMode":"Encode","WFInput":token("",["Type":"ExtensionInput"])])
-            let guest=action("gettext",["WFTextActionText":token("youtubetranscript://transcript?url=",output(encoded,"URL Encoded Text"))])
+            let guest=action("gettext",["WFTextActionText":token(automate ? "youtubetranscript://transcript?auto=1&url=" : "youtubetranscript://transcript?url=",output(encoded,"URL Encoded Text"))])
             var target=output(guest,"Text")
             if let launch=launch {
                 let b64=action("base64encode",["WFEncodeMode":"Encode","WFBase64LineBreakMode":"None","WFInput":["WFSerializationType":"WFTextTokenAttachment","Value":target]])

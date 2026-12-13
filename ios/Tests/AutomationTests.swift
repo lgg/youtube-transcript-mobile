@@ -31,6 +31,16 @@ final class AutomationTests: XCTestCase {
         XCTAssertEqual(object["text"] as? String,item.plain)
         XCTAssertThrowsError(try AutomationRequest(video:id,format:.timed).render(item))
     }
+    func testShortcutFallbackAndScopedCallback() throws {
+        let id="00000000-0000-0000-0000-000000000001"
+        XCTAssertTrue(AutomationRequest.isSystemShortcutCallback(URL(string:"shortcuts-production://x-callback-url/ic-success/"+id)!))
+        XCTAssertFalse(AutomationRequest.isSystemShortcutCallback(URL(string:"shortcuts://run-shortcut?name=Other")!))
+        XCTAssertFalse(AutomationRequest.isSystemShortcutCallback(URL(string:"shortcuts://x-callback-url/ic-success/"+id+"?extra=1")!))
+        let fallback=try XCTUnwrap(AutomationRequest.completionShortcut("My + Workflow",status:.success,requestID:"abc",transport:"clipboard"))
+        XCTAssertEqual(URLComponents(url:fallback,resolvingAgainstBaseURL:false)?.queryItems?.first{$0.name=="name"}?.value,"My + Workflow")
+        let r=AutomationRequest(video:self.id,success:URL(string:"app://done"))
+        XCTAssertEqual(r.callbackURL(.success,clipboard:true)?.absoluteString,"app://done?status=success&transport=clipboard")
+    }
     func testCallbacksEncodeWithoutTruncationOrInjection() throws {
         let r=AutomationRequest(video:id,requestID:"request-1",success:URL(string:"shortcuts://callback?token=abc"),error:URL(string:"app://error"),cancel:URL(string:"app://cancel"))
         let url=try XCTUnwrap(r.callbackURL(.success,payload:"a+b&c\n"))

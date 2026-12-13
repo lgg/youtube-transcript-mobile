@@ -208,3 +208,13 @@
 "Provider (optional)" = "Провайдер (необязательно)";
 "Profile (optional)" = "Профиль (необязательно)";
 "Timeout in seconds" = "Тайм-аут в секундах";
+
+"Allow system Shortcuts callbacks" = "Разрешить системные обратные вызовы Команд";
+"Completion shortcut name (optional)" = "Имя команды завершения (необязательно)";
+"A completion shortcut receives status metadata. Enable automatic copy to pass the full text through the clipboard. Configure Open App in that shortcut to return to a chosen app." = "Команда завершения получает статус. Включите автокопирование для передачи полного текста через буфер обмена. Настройте действие «Открыть приложение» для возврата в выбранное приложение.";
+"Automation and return" = "Автоматизация и возврат";
+"For direct installation, use Get YouTube Transcript in Shortcuts. For LiveContainer, enable automatic deep links and configure a completion shortcut in Settings. Copy the full text only if desired." = "При прямой установке используйте действие получения транскрипции в Командах. Для LiveContainer включите автоматические диплинки и задайте команду завершения в настройках. Копирование полного текста необязательно.";
+"On iOS 18.2 or newer, try Get Current App before opening the guest and Open App after a successful callback. If it captures Shortcuts or cannot resume, choose a fixed return app in the completion shortcut instead. Test on your device." = "На iOS 18.2 и новее попробуйте определить текущее приложение перед запуском гостя и открыть его после успешного обратного вызова. Если определяются Команды или сценарий не возобновляется, выберите конкретное приложение в команде завершения. Проверьте на устройстве.";
+"Automation guide" = "Руководство по автоматизации";
+"Automatically process shared video" = "Автоматически обрабатывать переданное видео";
+"Enable automatic deep links in Settings first. The shortcut does not force the app to close." = "Сначала включите автоматические диплинки в настройках. Команда не закрывает приложение принудительно.";

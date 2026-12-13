@@ -37,7 +37,7 @@ struct AutomationRequest: Equatable {
     }
 
     /// Oversized results require an explicit full-text fallback, never truncation.
-    func callbackURL(_ status: AutomationStatus, payload: String = "") -> URL? {
+    func callbackURL(_ status: AutomationStatus, payload: String = "", clipboard: Bool = false) -> URL? {
         let target: URL?
         switch status { case .success: target=success; case .error: target=error; case .cancel: target=cancel }
         guard let target, (try? Self.checkedCallback(target.absoluteString)) != nil,
@@ -45,7 +45,10 @@ struct AutomationRequest: Equatable {
         var items=c.queryItems ?? []
         items.append(URLQueryItem(name:"status",value:status.rawValue))
         if let requestID { items.append(URLQueryItem(name:"request_id",value:requestID)) }
-        if status == .success { items.append(URLQueryItem(name:"result",value:payload)) }
+        if status == .success {
+            if clipboard { items.append(URLQueryItem(name:"transport",value:"clipboard")) }
+            else { items.append(URLQueryItem(name:"result",value:payload)) }
+        }
         if status == .error { items.append(URLQueryItem(name:"error",value:payload)) }
         c.queryItems=items
         c.percentEncodedQuery=c.percentEncodedQuery?.replacingOccurrences(of:"+",with:"%2B")
@@ -53,9 +56,29 @@ struct AutomationRequest: Equatable {
         return url
     }
 
+    static func completionShortcut(_ name: String, status: AutomationStatus, requestID: String?, transport: String) -> URL? {
+        let trimmed=name.trimmingCharacters(in:.whitespacesAndNewlines)
+        guard !trimmed.isEmpty,trimmed.utf16.count<=100,clean(trimmed) else { return nil }
+        var c=URLComponents(); c.scheme="shortcuts"; c.host="run-shortcut"
+        let envelope=["status":status.rawValue,"request_id":requestID ?? "","transport":transport]
+        guard let data=try? JSONSerialization.data(withJSONObject:envelope,options:[.sortedKeys]) else { return nil }
+        c.queryItems=[URLQueryItem(name:"name",value:trimmed),URLQueryItem(name:"input",value:"text"),URLQueryItem(name:"text",value:String(decoding:data,as:UTF8.self))]
+        c.percentEncodedQuery=c.percentEncodedQuery?.replacingOccurrences(of:"+",with:"%2B")
+        return c.url
+    }
+
+    static func isSystemShortcutCallback(_ url: URL) -> Bool {
+        guard let c=URLComponents(url:url,resolvingAgainstBaseURL:false),
+              ["shortcuts","shortcuts-production"].contains(c.scheme ?? ""),
+              c.host=="x-callback-url",c.query==nil,c.fragment==nil,
+              c.user==nil,c.password==nil,c.port==nil else { return false }
+        let segments=c.path.split(separator:"/",omittingEmptySubsequences:true)
+        return segments.count==2 && ["ic-success","ic-error","ic-cancel"].contains(String(segments[0])) && UUID(uuidString:String(segments[1])) != nil
+    }
+
     static let maxCallbackURL = 8192
     private static let keys: Set<String> = ["url","auto","copy","format","timestamps","provider","profile","timeout","save_history","request_id","return_focus","x-success","x-error","x-cancel","callback"]
-    private static let reserved: Set<String> = ["result","error","request_id","status"]
+    private static let reserved: Set<String> = ["result","error","request_id","status","transport"]
     private static func clean(_ s: String) -> Bool { s.unicodeScalars.allSatisfy { !CharacterSet.controlCharacters.contains($0) } }
     private static func bool(_ value: String?) throws -> Bool? {
         switch value { case nil: return nil; case "1","true": return true; case "0","false": return false; default: throw TranscriptError.invalid }

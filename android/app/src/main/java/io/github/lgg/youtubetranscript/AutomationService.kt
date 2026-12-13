@@ -39,7 +39,7 @@ class AutomationService : Service() {
                 return
             }
             if(msg.what!=FETCH || requestId==null) { respond(reply,requestId,"error","invalid"); return }
-            if(running?.isActive==true) { respond(reply,requestId,"error","busy"); return }
+            if(running?.isCompleted==false) { respond(reply,requestId,"error","busy"); return }
             val raw=data.getString("url").orEmpty()
             val request=if(raw.startsWith("youtubetranscript:")) AutomationRequest.parse(raw)
                 else Video.parse(raw.take(32768))?.let { AutomationRequest(it) }
@@ -52,7 +52,7 @@ class AutomationService : Service() {
                 try {
                     val result=executeBackground(storage,request.copy(requestId=requestId)) { storage.authorizedAutomationToken(token) }
                     ensureActive()
-                    if(storage.authorizedAutomationToken(token)) deliver(reply,requestId,result.first,result.second)
+                    if(storage.authorizedAutomationToken(token)) deliver(reply,requestId,result.first,result.second) { storage.authorizedAutomationToken(token) }
                     else respond(reply,requestId,"error","unauthorized")
                 } catch(e: CancellationException) {
                     respond(reply,requestId,"cancel","cancelled")
@@ -82,7 +82,7 @@ class AutomationService : Service() {
         runCatching { reply.send(message) }
     }
 
-    private suspend fun deliver(reply: Messenger,id: String,text: String,saved: Boolean?) {
+    private suspend fun deliver(reply: Messenger,id: String,text: String,saved: Boolean?,authorized: ()->Boolean) {
         val bytes=text.toByteArray(Charsets.UTF_8)
         val message=Message.obtain(null,RESULT)
         val bundle=Bundle().apply {
@@ -92,17 +92,19 @@ class AutomationService : Service() {
         }
         if(bytes.size<=64*1024 && text.length<=64*1024) {
             bundle.putString("result",text); message.data=bundle
+            if(!authorized()) throw SecurityException("unauthorized")
             reply.send(message); return
         }
-        val fd=withContext(Dispatchers.IO) {
+        withContext(Dispatchers.IO) {
             val file=File.createTempFile("automation-", ".txt",cacheDir)
             try {
                 file.writeBytes(bytes)
-                ParcelFileDescriptor.open(file,ParcelFileDescriptor.MODE_READ_ONLY)
+                ParcelFileDescriptor.open(file,ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
+                    ensureActive()
+                    if(!authorized()) throw SecurityException("unauthorized")
+                    bundle.putParcelable("file",descriptor); message.data=bundle; reply.send(message)
+                }
             } finally { file.delete() }
-        }
-        fd.use { descriptor ->
-            bundle.putParcelable("file",descriptor); message.data=bundle; reply.send(message)
         }
     }
 
