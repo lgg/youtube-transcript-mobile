@@ -158,7 +158,10 @@ class ProviderClient(http: OkHttpClient = OkHttpClient.Builder().callTimeout(MAX
                             throw TranscriptException(Failure.RESPONSE)
                         }
                         try {
-                            if(custom!=null && provider.isCustom) custom.parse(id,text,body.contentType()?.toString()) { if(call.isCanceled()) throw IOException("Cancelled") }
+                            if(custom!=null && provider.isCustom) {
+                                try { custom.parse(id,text,body.contentType()?.toString()) { if(call.isCanceled()) throw IOException("Cancelled") } }
+                                catch(e: org.json.JSONException) { throw TranscriptException(Failure.RESPONSE) }
+                            }
                             else Formats.parse(provider,id,text) { if (call.isCanceled()) throw IOException("Cancelled") }
                         } catch(e: TranscriptException) {
                             if(e.reason==Failure.QUOTA) recordCooldown(provider,it,Failure.QUOTA,quotaFromBody(text))
