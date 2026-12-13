@@ -205,9 +205,36 @@ jobs:
         if: always()
         shell: pwsh
         run: ./scripts/android-ci.ps1 -Operation clean
-  pages:
+  update-index:
     needs: release
     if: needs.release.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    concurrency:
+      group: mobile-catalog-commit
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: master
+      - name: Refresh stable Android download snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate --slurp > /tmp/install-releases.json
+          python3 scripts/stage-android-release.py /tmp/install-releases.json docs/android-release.json
+          git add docs/android-release.json
+          if git diff --cached --quiet; then echo "Android snapshot is already current."; exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Update stable Android download snapshot'
+          git push origin HEAD:master
+  pages:
+    needs: update-index
+    if: needs.update-index.result == 'success'
     permissions:
       contents: read
       pages: write
