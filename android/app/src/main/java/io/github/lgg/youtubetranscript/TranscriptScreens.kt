@@ -327,7 +327,7 @@ private fun MainScreen(
     if(result != null) {
         var showTimed by rememberSaveable(result.id,result.provider.name,result.created) { mutableStateOf(false) }
         val timed = showTimed && result.timed != null
-        val preview = if (timed) result.timed else result.plain
+        val preview = if (timed) result.timed ?: result.plain else result.plain
         val pages = remember(preview) { transcriptPages(preview) }
         var page by rememberSaveable(result.id, result.provider.name, result.created, timed) { mutableIntStateOf(0) }
         val index = page.coerceIn(pages.indices)
@@ -941,81 +941,104 @@ private fun ProviderKeyCard(model: TranscriptModel,provider: Provider) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun History(model: TranscriptModel,open: (Transcript) -> Unit) {
+private fun History(model: TranscriptModel,copy: (String)->Unit,open: (Transcript) -> Unit) {
     var confirmClear by remember { mutableStateOf(false) }
-    var pendingDelete by remember { mutableStateOf<Transcript?>(null) }
     var search by rememberSaveable { mutableStateOf("") }
+    var copied by remember { mutableStateOf<String?>(null) }
     val locale = LocalConfiguration.current.locales[0]
     val dateFormat = remember(locale) { DateFormat.getDateInstance(DateFormat.MEDIUM,locale) }
+    LaunchedEffect(copied) { if(copied!=null) {delay(1400);copied=null} }
     if(confirmClear) AlertDialog(
-        onDismissRequest={confirmClear=false},title={Text(stringResource(R.string.confirm_clear))},
-        confirmButton={TextButton(onClick={model.delete();confirmClear=false;search=""},enabled=!model.historyRetrying) {Text(stringResource(R.string.delete))}},
+        onDismissRequest={confirmClear=false},title={Text(stringResource(R.string.move_all_trash))},
+        text={Text(stringResource(R.string.trash_restore_hint))},
+        confirmButton={TextButton(onClick={model.delete();confirmClear=false;search=""}) {Text(stringResource(R.string.move_to_trash))}},
         dismissButton={TextButton(onClick={confirmClear=false}) {Text(stringResource(R.string.cancel))}}
     )
-    pendingDelete?.let { item ->
-        AlertDialog(
-            onDismissRequest={pendingDelete=null},title={Text(stringResource(R.string.confirm_delete_item))},
-            text={Text(displayVideoTitle(item))},
-            confirmButton={TextButton(onClick={model.delete(item);pendingDelete=null},enabled=!model.historyReadFailed && !model.historyRetrying){Text(stringResource(R.string.delete))}},
-            dismissButton={TextButton(onClick={pendingDelete=null}){Text(stringResource(R.string.cancel))}}
-        )
-    }
     if(model.historyError) HistoryWarning(model)
-    if(!model.ready) {
-        LinearProgressIndicator(Modifier.fillMaxWidth())
-    } else if(model.history.isEmpty()) {
-        SectionCard {
-            Text(stringResource(R.string.empty_history),style=MaterialTheme.typography.titleMedium)
-            SupportingText(stringResource(R.string.history_hint))
-            if(model.historyReadFailed) TextButton(onClick={confirmClear=true},enabled=!model.historyRetrying) { Text(stringResource(R.string.clear_history)) }
-        }
-    } else {
-        OutlinedTextField(
-            value=search,onValueChange={search=it.take(120)},label={Text(stringResource(R.string.history_search))},
+    if(!model.ready) LinearProgressIndicator(Modifier.fillMaxWidth())
+    else if(model.history.isEmpty()) SupportingText(stringResource(R.string.empty_history))
+    else {
+        OutlinedTextField(value=search,onValueChange={search=it.take(120)},label={Text(stringResource(R.string.history_search))},
             singleLine=true,modifier=Modifier.fillMaxWidth(),
-            trailingIcon={if(search.isNotEmpty()) TextButton(onClick={search=""}){Text(stringResource(R.string.clear_search))}}
-        )
-        val allItems = model.history
-        val items by key(allItems,search) {
-            produceState<List<Transcript>?>(initialValue=null) {
-                value = withContext(Dispatchers.Default) { filterHistory(allItems,search) }
-            }
+            trailingIcon={if(search.isNotEmpty()) CompactIcon(R.drawable.ic_clear,R.string.clear_search){search=""}})
+        val allItems=model.history
+        val items by produceState<List<Transcript>?>(null,allItems,search) {
+            value=withContext(Dispatchers.Default){filterHistory(allItems,search)}
         }
-        val visibleItems = items.orEmpty()
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-            Text(stringResource(R.string.history_count,visibleItems.size,model.history.size),modifier=Modifier.weight(1f),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-            TextButton(onClick={confirmClear=true},enabled=!model.historyRetrying) { Text(stringResource(R.string.clear_history)) }
+            Text(stringResource(R.string.history_count,items?.size ?: 0,allItems.size),modifier=Modifier.weight(1f),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            TextButton(onClick={confirmClear=true},enabled=!model.historyReadFailed && !model.historyRetrying) { Text(stringResource(R.string.move_all_trash)) }
         }
-        if(items == null) LinearProgressIndicator(Modifier.fillMaxWidth())
-        else if(visibleItems.isEmpty()) SupportingText(stringResource(R.string.history_no_match))
-        Column(Modifier.fillMaxWidth()) {
-            visibleItems.forEach { item ->
-                key(item.id,item.provider) {
-                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                        Column(
-                            Modifier.weight(1f).clickable(role=Role.Button,onClickLabel=stringResource(R.string.open_transcript)) { open(item) }.padding(vertical=10.dp),
-                            verticalArrangement=Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(displayVideoTitle(item),style=MaterialTheme.typography.titleMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
-                            Text(item.provider.label + (item.language?.let { " · " + it } ?: "") + " · " + dateFormat.format(Date(item.created)),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(item.plain.take(180),style=MaterialTheme.typography.bodyMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
-                        }
-                        var menu by remember { mutableStateOf(false) }
-                        Box {
-                            IconButton(onClick={menu=true}) {
-                                Icon(painterResource(R.drawable.ic_more),stringResource(R.string.history_actions))
-                            }
-                            DropdownMenu(expanded=menu,onDismissRequest={menu=false}) {
-                                DropdownMenuItem(text={Text(stringResource(R.string.delete))},enabled=!model.historyReadFailed && !model.historyRetrying,onClick={menu=false;pendingDelete=item})
-                            }
-                        }
+        if(items==null) LinearProgressIndicator(Modifier.fillMaxWidth())
+        else if(items.orEmpty().isEmpty()) SupportingText(stringResource(R.string.history_no_match))
+        items.orEmpty().forEach { item -> key(item.id,item.provider) {
+            val identity=item.id+"|"+item.provider.name
+            val state=rememberSwipeToDismissBoxState(confirmValueChange={ value ->
+                if(value==SwipeToDismissBoxValue.EndToStart && !model.historyReadFailed && !model.historyRetrying) model.delete(item)
+                false
+            })
+            SwipeToDismissBox(state=state,enableDismissFromStartToEnd=false,enableDismissFromEndToStart=!model.historyReadFailed && !model.historyRetrying,
+                backgroundContent={
+                    Box(Modifier.fillMaxSize().background(Color(0xFFD9333E),MaterialTheme.shapes.medium).padding(horizontal=20.dp),contentAlignment=Alignment.CenterEnd) {
+                        Icon(painterResource(R.drawable.ic_trash),stringResource(R.string.move_to_trash),tint=Color.White)
                     }
-                    if (item != visibleItems.last()) HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
+                }) {
+                Surface(color=MaterialTheme.colorScheme.surfaceContainerLow,shape=MaterialTheme.shapes.medium,modifier=Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                        Surface(color=MaterialTheme.colorScheme.surfaceContainerHigh,shape=MaterialTheme.shapes.medium) {
+                            IconButton(onClick={copy(item.plain);copied=identity}) {
+                                Icon(painterResource(if(copied==identity) R.drawable.ic_check else R.drawable.ic_copy),stringResource(R.string.copy_transcript),tint=if(copied==identity) Color(0xFF21874A) else MaterialTheme.colorScheme.onSurface)
+                            }
+                        }
+                        Column(Modifier.weight(1f).clickable {open(item)}.padding(vertical=4.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                            Text(displayVideoTitle(item),style=MaterialTheme.typography.titleSmall,maxLines=2,overflow=TextOverflow.Ellipsis)
+                            Text(item.plain.take(180),style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=2,overflow=TextOverflow.Ellipsis)
+                            Text(item.provider.label+" · "+dateFormat.format(Date(item.created)),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        CompactIcon(R.drawable.ic_trash,R.string.move_to_trash,!model.historyReadFailed && !model.historyRetrying,MaterialTheme.colorScheme.error) {model.delete(item)}
+                    }
                 }
             }
-        }
+        }}
     }
+}
+
+@Composable
+private fun TrashScreen(model: TranscriptModel) {
+    var confirmEmpty by remember { mutableStateOf(false) }
+    var pending by remember { mutableStateOf<DeletedTranscript?>(null) }
+    val locale=LocalConfiguration.current.locales[0]
+    val dates=remember(locale){DateFormat.getDateInstance(DateFormat.MEDIUM,locale)}
+    LaunchedEffect(Unit){model.expireTrash()}
+    if(model.historyError) HistoryWarning(model)
+    if(confirmEmpty || pending!=null) AlertDialog(onDismissRequest={confirmEmpty=false;pending=null},
+        title={Text(stringResource(if(confirmEmpty) R.string.empty_trash_confirm else R.string.permanent_delete))},
+        text={Text(stringResource(R.string.irreversible))},
+        confirmButton={TextButton(onClick={model.removeTrash(if(confirmEmpty) null else pending?.id);confirmEmpty=false;pending=null}){Text(stringResource(R.string.delete),color=MaterialTheme.colorScheme.error)}},
+        dismissButton={TextButton(onClick={confirmEmpty=false;pending=null}){Text(stringResource(R.string.cancel))}})
+    if(model.trash.isEmpty()) {
+        Column(Modifier.fillMaxWidth().padding(32.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)) {
+            Icon(painterResource(R.drawable.ic_trash),null,modifier=Modifier.size(42.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.trash_empty),style=MaterialTheme.typography.titleMedium)
+        }
+    } else {
+        TextButton(onClick={confirmEmpty=true},enabled=!model.historyReadFailed && !model.historyRetrying,modifier=Modifier.fillMaxWidth()) {Text(stringResource(R.string.empty_trash),color=MaterialTheme.colorScheme.error)}
+        model.trash.forEach { entry -> key(entry.id) {
+            SectionCard {
+                Text(displayVideoTitle(entry.transcript),style=MaterialTheme.typography.titleSmall)
+                Text(entry.transcript.plain.take(180),maxLines=2,overflow=TextOverflow.Ellipsis,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.deleted_date,dates.format(Date(entry.deletedAt))),style=MaterialTheme.typography.labelSmall)
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    TextButton(onClick={model.restoreTrash(entry.id)},enabled=!model.historyReadFailed && !model.historyRetrying) { Text(stringResource(R.string.restore)) }
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick={pending=entry},enabled=!model.historyReadFailed && !model.historyRetrying) { Text(stringResource(R.string.permanent_delete),color=MaterialTheme.colorScheme.error) }
+                }
+            }
+        }}
+    }
+    SupportingText(stringResource(R.string.trash_retention_hint))
 }
 
 private tailrec fun Context.findActivity(): Activity? = when(this) {
