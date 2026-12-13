@@ -12,6 +12,8 @@ import androidx.core.os.LocaleListCompat
 import androidx.core.view.WindowCompat
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.graphics.asImageBitmap
@@ -78,6 +80,8 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Uni
     val useDark = when(model.theme) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
+    val mainFocus = LocalFocusManager.current
+    val mainKeyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     LaunchedEffect(model.exportStatus) {
         val message = when (model.exportStatus) {
             ExportStatus.SAVED -> R.string.export_saved
@@ -131,8 +135,11 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Uni
                     IconButton(onClick={screen="settings"}) { Icon(painterResource(R.drawable.ic_settings),stringResource(R.string.settings)) }
                 } })
         }) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(),contentAlignment=if(screen=="main" && model.result==null && !model.busy && model.failure==null) Alignment.Center else Alignment.TopCenter) {
+            Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding().then(
+                if(screen=="main" && model.result==null) Modifier.pointerInput(Unit) { detectTapGestures { mainFocus.clearFocus(); mainKeyboard?.hide() } } else Modifier
+            ),contentAlignment=if(screen=="main" && model.result==null && !model.busy && model.failure==null) Alignment.Center else Alignment.TopCenter) {
                 val scroll = key(screen, model.entryVersion) { rememberScrollState() }
+                LaunchedEffect(scroll.isScrollInProgress) { if(screen=="main" && scroll.isScrollInProgress) { mainFocus.clearFocus(); mainKeyboard?.hide() } }
                 Column(Modifier.widthIn(max=if(screen=="main" && model.result==null) 540.dp else 680.dp).fillMaxWidth().verticalScroll(scroll).padding(horizontal=20.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
                     when(screen) {
                         "settings" -> SettingsMenu { providerReturn="settings"; permissionsReturn="settings"; screen=it }
@@ -230,7 +237,7 @@ private fun MainScreen(
                 }
                 DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
                     model.providerGroups.forEachIndexed { groupIndex, group ->
-                        ProviderGroupLabel(groupIndex)
+                        if(group.isNotEmpty()) ProviderGroupLabel(groupIndex)
                         group.forEach { provider ->
                         DropdownMenuItem(
                             text={Column(verticalArrangement=Arrangement.spacedBy(2.dp)) {
@@ -552,6 +559,10 @@ private fun SetupGuide(model: TranscriptModel, openPermissions: () -> Unit) {
             val intent=Intent(Intent.ACTION_SEND).apply { type="text/plain"; putExtra(Intent.EXTRA_TEXT,Video.url("dQw4w9WgXcQ")) }
             context.startActivity(Intent.createChooser(intent,context.getString(R.string.share)))
         },modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.guide_test_share)) }
+        OutlinedButton(onClick={
+            val uri=Uri.Builder().scheme("youtubetranscript").authority("transcript").appendQueryParameter("url",Video.url("dQw4w9WgXcQ")).build()
+            context.startActivity(Intent(Intent.ACTION_VIEW,uri,context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
+        },modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.guide_test_link)) }
     }
     SectionCard {
         Text(stringResource(R.string.guide_quick_title),style=MaterialTheme.typography.titleMedium)
