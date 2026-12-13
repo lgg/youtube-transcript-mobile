@@ -26,6 +26,17 @@
       "screenshotURLs": [],
       "versions": [
         {
+          "version": "1.0.2",
+          "buildVersion": "3",
+          "date": "2026-12-13",
+          "localizedDescription": "Device IPA for personal re-signing or LiveContainer. iOS 16+. Physical-device acceptance remains separate from build verification. See CHANGELOG.md. Verified build: 49068103715.",
+          "downloadURL": "https://github.com/lgg/youtube-transcript-mobile/releases/download/ios-v1.0.2-preview.1/YouTubeTranscript-iOS-1.0.2.ipa",
+          "size": 462262,
+          "sha256": "2dba1e7234fe422b62bde9c902192113a1983e628d05a5bcc732333560126c48",
+          "minOSVersion": "16.0",
+          "marketingVersion": "1.0.2 Preview 1"
+        },
+        {
           "version": "1.0.1",
           "buildVersion": "2",
           "date": "2026-12-13",
@@ -54,11 +65,11 @@
           "NSLocalNetworkUsageDescription": "Connect to a transcript provider you configure on your local network."
         }
       },
-      "version": "1.0.1",
+      "version": "1.0.2",
       "versionDate": "2026-12-13",
-      "versionDescription": "iOS device IPA for personal re-signing or LiveContainer. Requires iOS 16 or newer. No Apple developer account secrets used by CI. Includes the 1.0.1 device-feedback improvements: provider catalog and custom endpoints, polished settings/transcript UI, clipboard and keyboard handling, URL forwarding and setup guide. Physical-device acceptance of this update remains pending; see issues #21 and #23. Add the official source https://raw.githubusercontent.com/lgg/youtube-transcript-mobile/master/altstore.json to AltStore Classic or SideStore; direct IPA download remains available. Android stable releases remain unchanged.",
-      "downloadURL": "https://github.com/lgg/youtube-transcript-mobile/releases/download/ios-v1.0.1-preview.1/YouTubeTranscript-iOS-1.0.1.ipa",
-      "size": 407198
+      "versionDescription": "Device IPA for personal re-signing or LiveContainer. iOS 16+. Physical-device acceptance remains separate from build verification. See CHANGELOG.md. Verified build: 49068103715.",
+      "downloadURL": "https://github.com/lgg/youtube-transcript-mobile/releases/download/ios-v1.0.2-preview.1/YouTubeTranscript-iOS-1.0.2.ipa",
+      "size": 462262
     }
   ],
   "news": []
