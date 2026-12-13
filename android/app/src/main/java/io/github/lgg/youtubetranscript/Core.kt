@@ -5,25 +5,37 @@ import java.net.URLDecoder
 import java.util.Locale
 import org.json.JSONObject
 
-enum class Provider(val label: String, val requiresKey: Boolean, val website: String, val probeFailed: Boolean = false) {
-    TUBE("TubeTranscript.com", false, "https://tubetranscript.com"),
-    AI("YouTube Transcript AI", true, "https://youtube-transcript.ai"),
-    YT("YTTranscript.ai", true, "https://yttranscript.ai"),
-    FREE("FreeTranscriptAPI", false, "https://freetranscriptapi.com"),
-    DATATOLL("DataToll", false, "https://datatoll.app/youtube-transcript", true),
-    DIGUARDIA("YouTube2Text", false, "https://youtube2text.diguardia.org/api", true),
-    TRANSCRIPTION("YouTubeToTranscription", false, "https://youtubetotranscription.com"),
-    TRANSCRIBE("TranscribeYouTube", false, "https://transcribeyoutube.com/api-docs"),
-    CLEAN("CleanTranscript", false, "https://cleantranscript.com/mcp"),
-    NOTE("TranscriptNote", false, "https://transcriptnote.com"),
-    CO("YouTubeTranscript.co", false, "https://youtubetranscript.co"),
-    YOUTU("YouTuTranscript", false, "https://yoututranscript.com"),
-    SCRIBECUE("ScribeCue", false, "https://scribecue.com"),
-    CHATZAM("Chatzam", false, "https://chatzam.com/transcription-youtube"),
-    TUBESCRIBE("TubeScribeAI", false, "https://tubescribeai.com"),
-    YTTOOLS("YTTools.pro", false, "https://yttools.pro/transcript-extractor"),
-    TRANSCRIPTWEB("TranscriptYouTube", false, "https://transcriptyoutube.com"),
-    COPYARCHIVE("CopyYouTubeTranscript", false, "https://copyyoutubetranscript.com")
+class Provider private constructor(val name: String, val label: String, val requiresKey: Boolean, val website: String, val probeFailed: Boolean = false) {
+    val isCustom get() = name.startsWith("custom:")
+    override fun equals(other: Any?) = other is Provider && name == other.name
+    override fun hashCode() = name.hashCode()
+    override fun toString() = name
+    companion object {
+        val TUBE = Provider("TUBE", "TubeTranscript.com", false, "https://tubetranscript.com")
+        val AI = Provider("AI", "YouTube Transcript AI", true, "https://youtube-transcript.ai")
+        val YT = Provider("YT", "YTTranscript.ai", true, "https://yttranscript.ai")
+        val FREE = Provider("FREE", "FreeTranscriptAPI", false, "https://freetranscriptapi.com")
+        val DATATOLL = Provider("DATATOLL", "DataToll", false, "https://datatoll.app/youtube-transcript", true)
+        val DIGUARDIA = Provider("DIGUARDIA", "YouTube2Text", false, "https://youtube2text.diguardia.org/api", true)
+        val TRANSCRIPTION = Provider("TRANSCRIPTION", "YouTubeToTranscription", false, "https://youtubetotranscription.com")
+        val TRANSCRIBE = Provider("TRANSCRIBE", "TranscribeYouTube", false, "https://transcribeyoutube.com/api-docs")
+        val CLEAN = Provider("CLEAN", "CleanTranscript", false, "https://cleantranscript.com/mcp")
+        val NOTE = Provider("NOTE", "TranscriptNote", false, "https://transcriptnote.com")
+        val CO = Provider("CO", "YouTubeTranscript.co", false, "https://youtubetranscript.co")
+        val YOUTU = Provider("YOUTU", "YouTuTranscript", false, "https://yoututranscript.com")
+        val SCRIBECUE = Provider("SCRIBECUE", "ScribeCue", false, "https://scribecue.com")
+        val CHATZAM = Provider("CHATZAM", "Chatzam", false, "https://chatzam.com/transcription-youtube")
+        val TUBESCRIBE = Provider("TUBESCRIBE", "TubeScribeAI", false, "https://tubescribeai.com")
+        val YTTOOLS = Provider("YTTOOLS", "YTTools.pro", false, "https://yttools.pro/transcript-extractor")
+        val TRANSCRIPTWEB = Provider("TRANSCRIPTWEB", "TranscriptYouTube", false, "https://transcriptyoutube.com")
+        val COPYARCHIVE = Provider("COPYARCHIVE", "CopyYouTubeTranscript", false, "https://copyyoutubetranscript.com")
+        val entries = listOf(TUBE, AI, YT, FREE, DATATOLL, DIGUARDIA, TRANSCRIPTION, TRANSCRIBE, CLEAN, NOTE, CO, YOUTU, SCRIBECUE, CHATZAM, TUBESCRIBE, YTTOOLS, TRANSCRIPTWEB, COPYARCHIVE)
+        fun custom(profile: CustomProvider) = Provider("custom:" + profile.id, profile.name, profile.authHeader.isNotEmpty(), profile.endpoint)
+        fun valueOf(name: String): Provider = entries.firstOrNull { it.name == name }
+            ?: if (name.startsWith("custom:") && runCatching { java.util.UUID.fromString(name.removePrefix("custom:")) }.isSuccess)
+                Provider(name, "Custom provider", false, "")
+            else throw IllegalArgumentException("Unknown provider")
+    }
 }
 data class Transcript(val id: String, val provider: Provider, val title: String, val plain: String, val timed: String?, val created: Long = System.currentTimeMillis(), val language: String? = null)
 enum class Failure { INVALID, KEY, KEY_STORAGE, NETWORK, RESPONSE, AUTH, QUOTA, PAYMENT, MISSING, UNAVAILABLE, TIMEOUT, EXHAUSTED }
@@ -37,7 +49,9 @@ internal fun validApiKey(value: String): Boolean = value.isNotEmpty() && value.l
 object Video {
     private val idPattern = Regex("[A-Za-z0-9_-]{11}")
     private val urls = Regex("https?://[^\\s<>\"']+", RegexOption.IGNORE_CASE)
-    fun parse(input: String): String? {
+    fun parse(input: String): String? = parse(input, 0)
+    private fun parse(input: String, depth: Int): String? {
+        if (depth > 2) return null
         val text = input.trim()
         if (idPattern.matches(text)) return text
         for (match in urls.findAll(text.take(32768))) {
@@ -52,9 +66,14 @@ object Video {
                     path.size == 2 && path[0] in setOf("shorts","live","embed","v") -> path[1]
                     else -> null
                 }
+                host in setOf("youtube-nocookie.com","www.youtube-nocookie.com") && path.size == 2 && path[0] == "embed" -> path[1]
                 else -> null
             }
             if (candidate != null && idPattern.matches(candidate)) return candidate
+            if ((host in setOf("youtube.com","www.youtube.com","m.youtube.com") && path == listOf("redirect")) || (host in setOf("google.com","www.google.com") && path == listOf("url"))) {
+                val target = uri.rawQuery?.split('&')?.firstOrNull { it.startsWith("q=") || it.startsWith("url=") }?.substringAfter('=')?.let { runCatching { URLDecoder.decode(it,"UTF-8") }.getOrNull() }
+                if (target != null && runCatching { URI(target).scheme in setOf("http","https") }.getOrDefault(false)) parse(target, depth+1)?.let { return it }
+            }
         }
         return null
     }
@@ -291,6 +310,7 @@ object Formats {
                     }
                     Transcript(id,provider,normalizedVideoTitle(entry.opt("title") as? String,id).orEmpty(),checkText(plain.toString()),if(hasTimes) checkText(timed.toString()) else null)
                 }
+                else -> bad()
             }
         } catch(e: TranscriptException) { throw e } catch(e: kotlinx.coroutines.CancellationException) { throw e } catch(e: Exception) { bad() }
     }
