@@ -163,7 +163,7 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Boo
                 }
             }
         }, topBar = {
-            TopAppBar(colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.background), title = {
+            CenterAlignedTopAppBar(colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.background), title = {
                 Text(if(screen=="main") stringResource(R.string.transcript_tab)
                     else if(screen.startsWith("provider/")) model.catalog.firstOrNull { it.name == screen.substringAfter("/") }?.label ?: stringResource(R.string.providers)
                     else stringResource(when(screen) {"settings" -> R.string.settings; "history" -> R.string.history; "trash" -> R.string.trash; "appearance" -> R.string.appearance; "name" -> R.string.display_title; "icon" -> R.string.app_icon; "permissions" -> R.string.permissions; "quick" -> R.string.quick_access; "guide" -> R.string.setup_guide; "providers" -> R.string.providers; "about" -> R.string.about; else -> R.string.app_name}),
@@ -231,12 +231,10 @@ private fun MainScreen(
     val scope = rememberCoroutineScope()
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     LaunchedEffect(model.result,model.busy) { if(model.result != null || model.busy) { focus.clearFocus(); keyboard?.hide() } }
-    val videoId = remember(model.input) { Video.parse(model.input) }
     val savingKey = !model.chainEnabled && model.keyStatuses[model.provider] == KeyStatus.SAVING
     val canGet = model.ready && !model.busy && !savingKey && model.input.isNotBlank()
     val result = model.result
-    var editSource by rememberSaveable(model.entryVersion) { mutableStateOf(true) }
-    if (result == null || editSource) {
+    run {
         if (result == null) Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) { Icon(painterResource(R.drawable.ic_transcript),null,modifier=Modifier.size(26.dp)); Text(model.displayTitle,modifier=Modifier.semantics { heading() },style=MaterialTheme.typography.headlineSmall.copy(fontWeight=FontWeight.SemiBold),textAlign=TextAlign.Center) }
             Text(stringResource(R.string.input_help),style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,textAlign=TextAlign.Center)
@@ -296,17 +294,10 @@ private fun MainScreen(
                     onClick={focus.clearFocus(); keyboard?.hide(); model.get()},
                     modifier=Modifier.align(Alignment.CenterHorizontally).heightIn(min=52.dp),enabled=canGet
                 ) { Text(stringResource(R.string.get)) }
-            } else if (videoId != null) {
-                TextButton(onClick={editSource=false;focus.clearFocus()},modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.done_editing)) }
             }
         }
     }
-    if (model.busy && result != null && !editSource) {
-        LinearProgressIndicator(Modifier.fillMaxWidth())
-        AttemptProgress(model)
-        TextButton(onClick=model::cancel) { Text(stringResource(R.string.cancel)) }
-    }
-    model.failure?.takeUnless { it == Failure.INVALID && (result == null || editSource) }?.let { failure ->
+    model.failure?.takeUnless { it == Failure.INVALID }?.let { failure ->
         Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.errorContainer),modifier=Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(failure.resource()),color=MaterialTheme.colorScheme.onErrorContainer)
@@ -338,9 +329,6 @@ private fun MainScreen(
             Text(displayVideoTitle(result),modifier=Modifier.semantics { heading() },style=MaterialTheme.typography.headlineSmall.copy(fontWeight=FontWeight.SemiBold))
             SupportingText(result.provider.label + (result.language?.let { " · " + it } ?: ""))
             FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                if(!editSource) TextButton(onClick={editSource=true;scope.launch { scroll.scrollTo(0) }}) {
-                    Text(stringResource(R.string.change_source))
-                }
                 TextButton(onClick={model.get(true)},enabled=!model.busy && !savingKey) {
                     Text(stringResource(R.string.refresh))
                 }
