@@ -74,7 +74,7 @@ private fun Failure.resource() = when(this) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Unit,export: (Transcript, Boolean) -> Unit,share: (Transcript, Boolean) -> Unit) {
+fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Unit,export: (Transcript, Boolean) -> Unit,share: (Transcript, Boolean) -> Unit, onMain: () -> Unit, clearInput: () -> Unit) {
     val useDark = when(model.theme) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
@@ -101,6 +101,7 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Uni
         var screen by rememberSaveable { mutableStateOf("main") }
         var seenEntry by rememberSaveable { mutableIntStateOf(model.entryVersion) }
         LaunchedEffect(model.entryVersion) { if(seenEntry != model.entryVersion) { screen = "main"; seenEntry = model.entryVersion } }
+        LaunchedEffect(screen) { if(screen == "main") onMain() }
         var providerReturn by rememberSaveable { mutableStateOf("settings") }
         var permissionsReturn by rememberSaveable { mutableStateOf("settings") }
         val back = {
@@ -122,14 +123,15 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Uni
             }
         }
         Scaffold(containerColor=MaterialTheme.colorScheme.background,snackbarHost={SnackbarHost(snackbar)}, topBar = {
-            TopAppBar(colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.background), title = { Text(if(screen=="main") model.displayTitle else if(screen.startsWith("provider/")) Provider.entries.firstOrNull { it.name == screen.substringAfter("/") }?.label ?: stringResource(R.string.providers) else stringResource(when(screen) {"settings" -> R.string.settings; "history" -> R.string.history; "appearance" -> R.string.appearance; "name" -> R.string.display_title; "icon" -> R.string.app_icon; "permissions" -> R.string.permissions; "quick" -> R.string.quick_access; "providers" -> R.string.providers; "about" -> R.string.about; else -> R.string.app_name}),style=MaterialTheme.typography.titleLarge,maxLines=1,overflow=TextOverflow.Ellipsis) },
+            TopAppBar(colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.background), title = { Text(if(screen=="main") model.displayTitle else if(screen.startsWith("provider/")) Provider.entries.firstOrNull { it.name == screen.substringAfter("/") }?.label ?: stringResource(R.string.providers) else stringResource(when(screen) {"settings" -> R.string.settings; "history" -> R.string.history; "appearance" -> R.string.appearance; "name" -> R.string.display_title; "icon" -> R.string.app_icon; "permissions" -> R.string.permissions; "quick" -> R.string.quick_access; "guide" -> R.string.setup_guide; "providers" -> R.string.providers; "about" -> R.string.about; else -> R.string.app_name}),style=MaterialTheme.typography.titleLarge,maxLines=1,overflow=TextOverflow.Ellipsis) },
                 navigationIcon = { if(screen != "main") IconButton(onClick=back) { Icon(painterResource(R.drawable.ic_back),stringResource(R.string.back)) } },
                 actions = { if(screen=="main") {
+                    TextButton(onClick={screen="guide"}) { Text(stringResource(R.string.setup_guide)) }
                     IconButton(onClick={screen="history"}) { Icon(painterResource(R.drawable.ic_history),stringResource(R.string.history)) }
                     IconButton(onClick={screen="settings"}) { Icon(painterResource(R.drawable.ic_settings),stringResource(R.string.settings)) }
                 } })
         }) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(),contentAlignment=Alignment.TopCenter) {
+            Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(),contentAlignment=if(screen=="main" && model.result==null && !model.busy && model.failure==null) Alignment.Center else Alignment.TopCenter) {
                 val scroll = key(screen, model.entryVersion) { rememberScrollState() }
                 Column(Modifier.widthIn(max=680.dp).fillMaxWidth().verticalScroll(scroll).padding(horizontal=20.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
                     when(screen) {
@@ -139,12 +141,13 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Uni
                         "icon" -> IconSettings(model)
                         "permissions" -> PermissionsScreen(model)
                         "quick" -> QuickSettings(model) { permissionsReturn="quick"; screen="permissions" }
+                        "guide" -> SetupGuide(model) { permissionsReturn="guide"; screen="permissions" }
                         "providers" -> ProviderSettings(model) { screen="provider/" + it.name }
                         "about" -> AboutSettings()
                         "history" -> History(model) { model.open(it); screen="main" }
                         else -> if(screen.startsWith("provider/")) {
                             Provider.entries.firstOrNull { it.name == screen.substringAfter("/") }?.let { ProviderDetail(model,it) }
-                        } else MainScreen(model,paste,copy,export,share,scroll) { providerReturn="main"; screen="providers" }
+                        } else MainScreen(model,paste,copy,export,share,scroll,clearInput) { providerReturn="main"; screen="providers" }
                     }
                 }
             }
@@ -177,19 +180,22 @@ private fun MainScreen(
     export: (Transcript, Boolean) -> Unit,
     share: (Transcript, Boolean) -> Unit,
     scroll: ScrollState,
+    clearInput: () -> Unit,
     settings: () -> Unit
 ) {
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    LaunchedEffect(model.result) { if(model.result != null) { focus.clearFocus(); keyboard?.hide() } }
     val videoId = remember(model.input) { Video.parse(model.input) }
     val savingKey = !model.chainEnabled && model.keyStatuses[model.provider] == KeyStatus.SAVING
     val canGet = model.ready && !model.busy && !savingKey && model.input.isNotBlank()
     val result = model.result
     var editSource by rememberSaveable(result?.id,result?.provider?.name,model.entryVersion) { mutableStateOf(result == null) }
     if (result == null || editSource) {
-        if (result == null) Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
-            Text(stringResource(R.string.subtitle),modifier=Modifier.semantics { heading() },style=MaterialTheme.typography.headlineMedium.copy(fontWeight=FontWeight.SemiBold))
-            SupportingText(stringResource(R.string.input_help))
+        if (result == null) Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)) {
+            Text(stringResource(R.string.subtitle),modifier=Modifier.semantics { heading() },style=MaterialTheme.typography.headlineMedium.copy(fontWeight=FontWeight.SemiBold),textAlign=TextAlign.Center)
+            Text(stringResource(R.string.input_help),style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,textAlign=TextAlign.Center)
         }
         Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             OutlinedTextField(
@@ -197,9 +203,12 @@ private fun MainScreen(
                 isError=model.failure==Failure.INVALID,
                 supportingText=if(model.failure==Failure.INVALID) ({ Text(stringResource(R.string.invalid)) }) else null,
                 singleLine=true,modifier=Modifier.fillMaxWidth(),
-                trailingIcon={TextButton(onClick=paste) { Text(stringResource(R.string.paste)) }},
+                trailingIcon={Row(verticalAlignment=Alignment.CenterVertically) {
+                    if(model.input.isNotEmpty()) TextButton(onClick={clearInput(); focus.clearFocus(); keyboard?.hide()}) { Text(stringResource(R.string.clear_input)) }
+                    TextButton(onClick={paste(); focus.clearFocus(); keyboard?.hide()}) { Text(stringResource(R.string.paste)) }
+                }},
                 keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Uri,imeAction=ImeAction.Go),
-                keyboardActions=KeyboardActions(onGo={ if(canGet) { focus.clearFocus(); model.get() } })
+                keyboardActions=KeyboardActions(onGo={ if(canGet) { focus.clearFocus(); keyboard?.hide(); model.get() } })
             )
             if (model.chainEnabled) {
                 OutlinedButton(onClick=settings,modifier=Modifier.fillMaxWidth()) {
@@ -245,8 +254,8 @@ private fun MainScreen(
                 OutlinedButton(onClick=model::cancel,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) { Text(stringResource(R.string.cancel)) }
             } else if (model.result == null) {
                 Button(
-                    onClick={focus.clearFocus(); model.get()},
-                    modifier=Modifier.fillMaxWidth().heightIn(min=52.dp),enabled=canGet
+                    onClick={focus.clearFocus(); keyboard?.hide(); model.get()},
+                    modifier=Modifier.align(Alignment.CenterHorizontally).heightIn(min=52.dp),enabled=canGet
                 ) { Text(stringResource(R.string.get)) }
             } else if (videoId != null) {
                 TextButton(onClick={editSource=false;focus.clearFocus()},modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.done_editing)) }
@@ -380,6 +389,7 @@ private fun SettingsMenu(open: (String) -> Unit) {
     val rows = listOf(
         Triple("appearance",R.string.appearance,R.string.appearance_hint),
         Triple("quick",R.string.quick_access,R.string.quick_hint),
+        Triple("guide",R.string.setup_guide,R.string.guide_quick_steps),
         Triple("providers",R.string.providers,R.string.providers_hint),
         Triple("permissions",R.string.permissions,R.string.permissions_hint),
         Triple("about",R.string.about,R.string.about_hint)
@@ -532,6 +542,24 @@ private fun QuickSettings(model: TranscriptModel, openPermissions: () -> Unit) {
         OutlinedButton(onClick=model::pinPersonalShortcut,modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.pin_shortcut)) }
     }
     SettingsRow(stringResource(R.string.permissions),stringResource(R.string.permissions_hint),openPermissions)
+}
+
+@Composable
+private fun SetupGuide(model: TranscriptModel, openPermissions: () -> Unit) {
+    val context = LocalContext.current
+    SectionCard {
+        Text(stringResource(R.string.guide_share_title),style=MaterialTheme.typography.titleMedium)
+        SupportingText(stringResource(R.string.guide_share_steps))
+        OutlinedButton(onClick={
+            val intent=Intent(Intent.ACTION_SEND).apply { type="text/plain"; putExtra(Intent.EXTRA_TEXT,Video.url("dQw4w9WgXcQ")) }
+            context.startActivity(Intent.createChooser(intent,context.getString(R.string.share)))
+        },modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.guide_test_share)) }
+    }
+    SectionCard {
+        Text(stringResource(R.string.guide_quick_title),style=MaterialTheme.typography.titleMedium)
+        SupportingText(stringResource(R.string.guide_quick_steps))
+        QuickSettings(model,openPermissions)
+    }
 }
 
 @Composable
