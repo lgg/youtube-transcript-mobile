@@ -165,7 +165,7 @@ def release_entry(release, cache=None, next_cache=None):
     version = info["CFBundleShortVersionString"]
     build = info["CFBundleVersion"]
     require(asset["name"] == f"YouTubeTranscript-iOS-{version}.ipa", "Filename/IPA version mismatch")
-    require(release["tag_name"] == f"ios-v{version}" or release["tag_name"].startswith(f"ios-v{version}-"), "Tag/IPA version mismatch")
+    require(release["tag_name"] == f"ios-v{version}" and not release["prerelease"] and not release.get("draft", False), "Expected a stable iOS release with matching tag")
     require(release["published_at"], "Release is not published")
     entry = {
         "version": version,
@@ -177,16 +177,23 @@ def release_entry(release, cache=None, next_cache=None):
         "sha256": digest,
         "minOSVersion": info["MinimumOSVersion"],
     }
-    if release["prerelease"]:
-        entry["marketingVersion"] = version + " Preview" + (" " + release["tag_name"].split("-preview.", 1)[1] if "-preview." in release["tag_name"] else "")
     return entry, entitlements_set, privacy, icon
+
+
+def stable_releases(pages):
+    return [r for page in pages for r in page if not r["draft"] and not r["prerelease"]
+            and re.fullmatch(r"ios-v\d+\.\d+\.\d+", r["tag_name"])]
 
 
 def main():
     require(os.environ.get("GITHUB_REPOSITORY", REPO) == REPO, "Unexpected repository")
     pages = gh_json(f"repos/{REPO}/releases?per_page=100", "--paginate", "--slurp")
-    releases = [r for page in pages for r in page if not r["draft"] and r["tag_name"].startswith("ios-v")]
-    require(releases, "No published iOS releases")
+    releases = stable_releases(pages)
+    if not releases:
+        # During migration the first stable publication calls this workflow again.
+        # Do not publish an empty catalog or relabel historical artifacts.
+        print("No stable iOS release published yet; leaving existing catalog intact.")
+        return
     previous = json.loads(CACHE.read_text(encoding="utf-8")) if CACHE.exists() else {}
     cache = previous.get("releases", {}) if previous.get("schema") == CACHE_SCHEMA else {}
     next_cache = {}
@@ -204,7 +211,7 @@ def main():
     description = ("Retrieve existing YouTube captions using configurable provider fallback, read plain or "
                    "timestamped text, copy the full transcript, export TXT, and revisit local history. "
                    "English and Russian; light and dark appearance. Provider availability varies. "
-                   "The iOS build is a preview; installation and integration acceptance are separate.")
+                   "Stable iOS releases are distributed for personal signing.")
     if version_key(current)[0] >= (1, 6, 0):
         description += (" Includes opt-in deep-link automation, native Shortcuts actions and a Share Extension "
                         "for compatible direct signing, with LiveContainer forwarding and completion shortcut options. "
@@ -239,8 +246,8 @@ def main():
         "name": "YouTube Transcript Mobile",
         "identifier": "io.github.lgg.youtubetranscript.source",
         "subtitle": "Turn YouTube captions into text",
-        "description": "Turn YouTube captions into text in a few taps with YouTube Transcript Mobile, a native app for iPhone and iPad. Paste a YouTube video URL or ID, retrieve existing captions using configurable provider fallback, and read the transcript as plain text or with timestamps when available. Copy the full text, export it as a TXT file, or revisit results in local history. Choose light, dark or system appearance. Provider availability and language coverage depend on the video and third-party services. The iOS version is currently a preview. This official source tracks only YouTube Transcript Mobile and its iOS releases from GitHub, so you can install the app and discover updates in AltStore Classic, SideStore and other compatible clients.",
-        "localizedDescription": "Turn YouTube captions into text in a few taps with YouTube Transcript Mobile, a native app for iPhone and iPad. Paste a YouTube video URL or ID, retrieve existing captions using configurable provider fallback, and read the transcript as plain text or with timestamps when available. Copy the full text, export it as a TXT file, or revisit results in local history. Choose light, dark or system appearance. Provider availability and language coverage depend on the video and third-party services. The iOS version is currently a preview. This official source tracks only YouTube Transcript Mobile and its iOS releases from GitHub, so you can install the app and discover updates in AltStore Classic, SideStore and other compatible clients.",
+        "description": "Turn YouTube captions into text in a few taps with YouTube Transcript Mobile, a native app for iPhone and iPad. Paste a YouTube video URL or ID, retrieve existing captions using configurable provider fallback, and read the transcript as plain text or with timestamps when available. Copy the full text, export it as a TXT file, or revisit results in local history. Choose light, dark or system appearance. Provider availability and language coverage depend on the video and third-party services. This official source tracks only YouTube Transcript Mobile and its iOS releases from GitHub, so you can install the app and discover updates in AltStore Classic, SideStore and other compatible clients.",
+        "localizedDescription": "Turn YouTube captions into text in a few taps with YouTube Transcript Mobile, a native app for iPhone and iPad. Paste a YouTube video URL or ID, retrieve existing captions using configurable provider fallback, and read the transcript as plain text or with timestamps when available. Copy the full text, export it as a TXT file, or revisit results in local history. Choose light, dark or system appearance. Provider availability and language coverage depend on the video and third-party services. This official source tracks only YouTube Transcript Mobile and its iOS releases from GitHub, so you can install the app and discover updates in AltStore Classic, SideStore and other compatible clients.",
         "sourceURL": SOURCE,
         "website": "https://lgg.github.io/youtube-transcript-mobile/",
         "nsfw": False,

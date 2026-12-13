@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.0 — Android and iOS
+
+- Both platforms use the stable release channel, with plain version tags and stable-only update discovery.
+- Synchronize package versions, installation links, catalog policy and release documentation. No application behavior changes relative to 1.6.0.
+- Additional device/integration acceptance is consolidated in #32; it does not change release classification.
+
 ## 1.6.0 — Android and iOS
 
 - Opt-in automation for incoming links, shares, automatic copying and trusted callbacks; structured request parameters and result formats.

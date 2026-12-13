@@ -15,7 +15,7 @@ A native app for Android and iOS with timestamps, local history and configurable
 [![Download APK](https://img.shields.io/badge/Download%20APK-242424?style=for-the-badge&logo=android&logoColor=white)](https://lgg.github.io/youtube-transcript-mobile/?download=apk)  [![Download IPA](https://img.shields.io/badge/Download%20IPA-242424?style=for-the-badge&logo=apple&logoColor=white)](https://lgg.github.io/youtube-transcript-mobile/?download=ipa)
 
 ![Android 10+](https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white)
-![iOS preview](https://img.shields.io/badge/iOS-16%2B%20preview-8A8A8A?logo=apple&logoColor=white)
+![iOS](https://img.shields.io/badge/iOS-16%2B-242424?logo=apple&logoColor=white)
 ![Providers](https://img.shields.io/badge/providers-18-555555)
 ![Languages](https://img.shields.io/badge/languages-EN%20%7C%20RU-555555)
 
@@ -27,15 +27,15 @@ A native app for Android and iOS with timestamps, local history and configurable
 
 ## Automation in 1.6.0
 
-Current releases: [Android 1.6.0](https://github.com/lgg/youtube-transcript-mobile/releases/tag/android-v1.6.0) · [iOS 1.6.0 Preview 1](https://github.com/lgg/youtube-transcript-mobile/releases/tag/ios-v1.6.0-preview.1).
+Current releases: [Android 1.6.0](https://github.com/lgg/youtube-transcript-mobile/releases/tag/android-v1.6.0) · [iOS 1.6.0](https://github.com/lgg/youtube-transcript-mobile/releases/tag/ios-v1.6.0-preview.1).
 
 Android supports opt-in automatic processing of shared links and deep links, trusted result callbacks, an authenticated local IPC service, an explicit activity-result contract and Locale-compatible Tasker/MacroDroid actions. Direct iOS builds include native Shortcuts and Share Extension targets; LiveContainer guests support nested request forwarding and optional completion shortcuts. See [automation guide](docs/automation.md) for parameters, permissions, long-text transport, and installation-specific limitations.
 
-Build verification does not imply physical-device acceptance. See [#32](https://github.com/lgg/youtube-transcript-mobile/issues/32) and [iOS device acceptance #21](https://github.com/lgg/youtube-transcript-mobile/issues/21).
+Both platforms use stable releases. Additional device and integration acceptance is tracked in [#32](https://github.com/lgg/youtube-transcript-mobile/issues/32).
 
 ## Features
 
-Native clients for Android 10+ (stable) and iOS 16+ (Preview), with the same core capabilities.
+Native clients for Android 10+ (stable) and iOS 16+ (stable), with the same core capabilities.
 
 - **Get transcripts** from a YouTube URL or video ID.
 - **18 caption providers** — 16 without a personal API key and two with personal credentials.
@@ -47,7 +47,7 @@ Native clients for Android 10+ (stable) and iOS 16+ (Preview), with the same cor
 
 **Android:** four bottom tabs, compact grouped provider settings, automatic retrieval of newly copied links, searchable history with instant copy and recoverable Trash. Native share target, widgets, Quick Settings tile, personalized shortcuts and launcher branding remain available.
 
-**iOS:** shared tab order, optional automatic retrieval, quick history copy, recoverable Trash, per-entry retention, and experimental embedded shortcut icon. Both platforms support 18 built-in providers, custom endpoints and named chains. See [iOS documentation](ios/README.md) and [device acceptance #21](https://github.com/lgg/youtube-transcript-mobile/issues/21).
+**iOS:** shared tab order, optional automatic retrieval, quick history copy, recoverable Trash, per-entry retention, and experimental embedded shortcut icon. Both platforms support 18 built-in providers, custom endpoints and named chains. See [iOS documentation](ios/README.md) and [device acceptance #32](https://github.com/lgg/youtube-transcript-mobile/issues/32).
 
 ### Usage
 
@@ -73,7 +73,7 @@ The recommended way to install on Android and iOS: automatic platform detection,
   <thead><tr><th>Platform</th><th>Requirements</th><th>Install</th></tr></thead>
   <tbody>
     <tr><td>Android</td><td>Android 10+</td><td><a href="https://lgg.github.io/youtube-transcript-mobile/?install=obtainium">Obtainium</a> · <a href="https://lgg.github.io/youtube-transcript-mobile/?download=apk">APK</a></td></tr>
-    <tr><td>iOS</td><td>iOS 16+</td><td><a href="https://lgg.github.io/youtube-transcript-mobile/?install=altstore">AltStore Classic</a> · <a href="https://lgg.github.io/youtube-transcript-mobile/#ios">SideStore / Feather</a> · <a href="https://lgg.github.io/youtube-transcript-mobile/?download=ipa">IPA (Preview)</a></td></tr>
+    <tr><td>iOS</td><td>iOS 16+</td><td><a href="https://lgg.github.io/youtube-transcript-mobile/?install=altstore">AltStore Classic</a> · <a href="https://lgg.github.io/youtube-transcript-mobile/#ios">SideStore / Feather</a> · <a href="https://lgg.github.io/youtube-transcript-mobile/?download=ipa">IPA</a></td></tr>
     <tr><td>Windows</td><td>Windows 10/11 · Flow Launcher 2.1.4+</td><td><a href="https://github.com/lgg/Flow.Launcher.Plugin.YouTubeTranscript#installation">YouTube Transcript for Flow Launcher</a></td></tr>
   </tbody>
 </table>
@@ -86,7 +86,7 @@ The recommended way to install on Android and iOS: automatic platform detection,
 
 [Download latest APK](https://lgg.github.io/youtube-transcript-mobile/?download=apk) · [Download latest IPA](https://lgg.github.io/youtube-transcript-mobile/?download=ipa)
 
-The buttons select the latest published asset for each platform (stable Android, iOS including previews). If the GitHub API is unavailable, the website uses the catalog and saved release data. On Android, allow installation from this source if prompted; the IPA requires signing with a compatible installer. SHA-256 checksums are available in [GitHub Releases](https://github.com/lgg/youtube-transcript-mobile/releases).
+The buttons select the latest published asset for each platform (stable Android and iOS). If the GitHub API is unavailable, the website uses the catalog and saved release data. On Android, allow installation from this source if prompted; the IPA requires signing with a compatible installer. SHA-256 checksums are available in [GitHub Releases](https://github.com/lgg/youtube-transcript-mobile/releases).
 
 iOS: update over the existing installation when the signing identity is compatible. Android: uninstall before installing a release signed with a different certificate; export important local data first.
 
@@ -108,7 +108,7 @@ https://lgg.github.io/youtube-transcript-mobile/altstore.json
 
 [Primary JSON (GitHub Pages)](https://lgg.github.io/youtube-transcript-mobile/altstore.json) · [Raw JSON fallback](https://raw.githubusercontent.com/lgg/youtube-transcript-mobile/master/altstore.json) · [iOS releases](https://github.com/lgg/youtube-transcript-mobile/releases?q=ios-v)
 
-Install and update directly from the catalog without manually downloading IPA files. Feather uses the same source. AltStore PAL is not supported; periodic personal signing refresh still applies. iOS is currently a preview; see [instructions and limitations](ios/README.md).
+Install and update directly from the catalog without manually downloading IPA files. Feather uses the same source. AltStore PAL is not supported; periodic personal signing refresh still applies. For compatible signing and installation, see [instructions and limitations](ios/README.md).
 
 ---
 
@@ -160,7 +160,7 @@ Swift, SwiftUI and Foundation; iOS 16+, ARM64. Local builds require macOS with X
 bash scripts/ios-ci.sh
 ```
 
-This command includes tests, compilation, verification and IPA packaging. CI uses GitHub-hosted `macos-15`; the published Preview IPA requires personal re-signing with AltStore Classic / SideStore. The sideloading source is updated independently of application builds.
+This command includes tests, compilation, verification and IPA packaging. CI uses GitHub-hosted `macos-15`; the published IPA requires personal re-signing with AltStore Classic / SideStore. The sideloading source is updated independently of application builds.
 
 [More about iOS development](ios/README.md) · [Build and releases](docs/releases.md)
 
@@ -174,6 +174,6 @@ This command includes tests, compilation, verification and IPA packaging. CI use
 | [Providers](docs/providers.md) | Integration contracts and limitations |
 | [Android privacy](docs/privacy.md) | Local data and network access |
 | [Build and releases](docs/releases.md) | Android and iOS builds, signing and publication |
-| [iOS Preview](ios/README.md) | Installation, development and limitations |
+| [iOS](ios/README.md) | Installation, development and limitations |
 | [Contributing](CONTRIBUTING.md) | Development guidelines |
 | [Issues](https://github.com/lgg/youtube-transcript-mobile/issues) | Bug reports and feature requests |

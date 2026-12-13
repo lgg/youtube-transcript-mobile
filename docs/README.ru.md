@@ -15,7 +15,7 @@
 [![Скачать APK](https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C%20APK-242424?style=for-the-badge&logo=android&logoColor=white)](https://lgg.github.io/youtube-transcript-mobile/?download=apk)  [![Скачать IPA](https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C%20IPA-242424?style=for-the-badge&logo=apple&logoColor=white)](https://lgg.github.io/youtube-transcript-mobile/?download=ipa)
 
 ![Android 10+](https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white)
-![iOS preview](https://img.shields.io/badge/iOS-16%2B%20preview-8A8A8A?logo=apple&logoColor=white)
+![iOS](https://img.shields.io/badge/iOS-16%2B-242424?logo=apple&logoColor=white)
 ![Providers](https://img.shields.io/badge/providers-18-555555)
 ![Languages](https://img.shields.io/badge/languages-EN%20%7C%20RU-555555)
 
@@ -27,15 +27,15 @@
 
 ## Автоматизация в 1.6.0
 
-Актуальные релизы: [Android 1.6.0](https://github.com/lgg/youtube-transcript-mobile/releases/tag/android-v1.6.0) · [iOS 1.6.0 Preview 1](https://github.com/lgg/youtube-transcript-mobile/releases/tag/ios-v1.6.0-preview.1).
+Актуальные релизы: [Android 1.6.0](https://github.com/lgg/youtube-transcript-mobile/releases/tag/android-v1.6.0) · [iOS 1.6.0](https://github.com/lgg/youtube-transcript-mobile/releases/tag/ios-v1.6.0-preview.1).
 
 Android: отключаемая обработка ссылок, доверенные обратные вызовы, авторизованный локальный IPC, возврат результата вызывающей Activity, действия Tasker/MacroDroid. iOS при прямой установке: нативное действие Команд и расширение «Поделиться». LiveContainer: передача параметров гостю и настраиваемая команда завершения. [Руководство по автоматизации](automation.md) — параметры, разрешения, передача длинного текста и ограничения установки.
 
-Проверка сборок не заменяет приёмку на устройствах. Статус: [#32](https://github.com/lgg/youtube-transcript-mobile/issues/32), [приёмка iOS #21](https://github.com/lgg/youtube-transcript-mobile/issues/21).
+Обе платформы выпускаются как стабильные релизы. Дополнительная ручная приёмка и проверка интеграций — [#32](https://github.com/lgg/youtube-transcript-mobile/issues/32).
 
 ## Возможности
 
-Нативные клиенты для Android 10+ (стабильный релиз) и iOS 16+ (Preview) с общим набором основных возможностей.
+Нативные клиенты для Android 10+ (стабильный релиз) и iOS 16+ (стабильный релиз) с общим набором основных возможностей.
 
 - **Получение субтитров** — по ссылке YouTube или ID видео.
 - **18 провайдеров** — 16 без личного API-ключа и два с персональными ключами.
@@ -47,7 +47,7 @@ Android: отключаемая обработка ссылок, доверен�
 
 **Android:** четыре нижние вкладки, компактные сгруппированные настройки провайдеров, автополучение транскрипта новой ссылки, быстрое копирование из истории и корзина. Системное меню «Поделиться», виджеты, плитка и персональные ярлыки сохранены.
 
-**iOS:** единый порядок вкладок, отключаемое автополучение, быстрое копирование, корзина с индивидуальным сроком хранения и экспериментальная встроенная иконка Команд. На обеих платформах доступны 18 адаптеров, свои API и именованные цепочки. Подробнее — [документация iOS](../ios/README.md) и [приёмка #21](https://github.com/lgg/youtube-transcript-mobile/issues/21).
+**iOS:** единый порядок вкладок, отключаемое автополучение, быстрое копирование, корзина с индивидуальным сроком хранения и экспериментальная встроенная иконка Команд. На обеих платформах доступны 18 адаптеров, свои API и именованные цепочки. Подробнее — [документация iOS](../ios/README.md) и [приёмка #32](https://github.com/lgg/youtube-transcript-mobile/issues/32).
 
 ### Как пользоваться
 
@@ -75,7 +75,7 @@ Android: отключаемая обработка ссылок, доверен�
   <thead><tr><th>Платформа</th><th>Требования</th><th>Установка</th></tr></thead>
   <tbody>
     <tr><td>Android</td><td>Android 10+</td><td><a href="https://lgg.github.io/youtube-transcript-mobile/?install=obtainium">Obtainium</a> · <a href="https://lgg.github.io/youtube-transcript-mobile/?download=apk">APK</a></td></tr>
-    <tr><td>iOS</td><td>iOS 16+</td><td><a href="https://lgg.github.io/youtube-transcript-mobile/?install=altstore">AltStore Classic</a> · <a href="https://lgg.github.io/youtube-transcript-mobile/#ios">SideStore / Feather</a> · <a href="https://lgg.github.io/youtube-transcript-mobile/?download=ipa">IPA (Preview)</a></td></tr>
+    <tr><td>iOS</td><td>iOS 16+</td><td><a href="https://lgg.github.io/youtube-transcript-mobile/?install=altstore">AltStore Classic</a> · <a href="https://lgg.github.io/youtube-transcript-mobile/#ios">SideStore / Feather</a> · <a href="https://lgg.github.io/youtube-transcript-mobile/?download=ipa">IPA</a></td></tr>
     <tr><td>Windows</td><td>Windows 10/11 · Flow Launcher 2.1.4+</td><td><a href="https://github.com/lgg/Flow.Launcher.Plugin.YouTubeTranscript#installation">YouTube Transcript для Flow Launcher</a></td></tr>
   </tbody>
 </table>
@@ -86,7 +86,7 @@ Android: отключаемая обработка ссылок, доверен�
 
 [Скачать актуальный APK](https://lgg.github.io/youtube-transcript-mobile/?download=apk) · [Скачать актуальный IPA](https://lgg.github.io/youtube-transcript-mobile/?download=ipa)
 
-Кнопки выбирают последние опубликованные файлы для соответствующей платформы (стабильный Android, iOS включая Preview). При недоступности GitHub API сайт использует каталог и сохранённые данные релизов. Для Android разрешите установку из этого источника при необходимости; IPA требует подписи через совместимый установщик. Контрольные суммы SHA-256 находятся в [релизах GitHub](https://github.com/lgg/youtube-transcript-mobile/releases).
+Кнопки выбирают последние опубликованные файлы для соответствующей платформы (стабильные Android и iOS). При недоступности GitHub API сайт использует каталог и сохранённые данные релизов. Для Android разрешите установку из этого источника при необходимости; IPA требует подписи через совместимый установщик. Контрольные суммы SHA-256 находятся в [релизах GitHub](https://github.com/lgg/youtube-transcript-mobile/releases).
 
 На iOS обновляйтесь поверх существующей установки при совместимой подписи. На Android при другой подписи сначала удалите предыдущую версию; заранее экспортируйте важные данные.
 
@@ -108,7 +108,7 @@ https://lgg.github.io/youtube-transcript-mobile/altstore.json
 
 [Основной JSON (GitHub Pages)](https://lgg.github.io/youtube-transcript-mobile/altstore.json) · [Резервный Raw JSON](https://raw.githubusercontent.com/lgg/youtube-transcript-mobile/master/altstore.json) · [Релизы iOS](https://github.com/lgg/youtube-transcript-mobile/releases?q=ios-v)
 
-После добавления приложение и новые версии доступны в каталоге без ручного скачивания IPA. Feather использует тот же источник. AltStore PAL не поддерживается; периодическое продление личной подписи остаётся обязательным. iOS пока доступна как Preview; [инструкция и ограничения](../ios/README.md).
+После добавления приложение и новые версии доступны в каталоге без ручного скачивания IPA. Feather использует тот же источник. AltStore PAL не поддерживается; периодическое продление личной подписи остаётся обязательным. Для совместимой подписи и установки — [инструкция и ограничения](../ios/README.md).
 
 ---
 
@@ -160,7 +160,7 @@ Swift, SwiftUI и Foundation; iOS 16+, ARM64. Для локальной сбор
 bash scripts/ios-ci.sh
 ```
 
-Эта команда включает тесты, компиляцию, проверку и упаковку IPA. CI использует GitHub-hosted `macos-15`; опубликованный Preview устанавливается после личной переподписи в AltStore Classic / SideStore. Каталог источника обновляется отдельно от сборки приложения.
+Эта команда включает тесты, компиляцию, проверку и упаковку IPA. CI использует GitHub-hosted `macos-15`; опубликованный IPA устанавливается после личной переподписи в AltStore Classic / SideStore. Каталог источника обновляется отдельно от сборки приложения.
 
 [Подробнее о разработке iOS](../ios/README.md) · [Сборка и релизы](releases.md)
 
@@ -174,6 +174,6 @@ bash scripts/ios-ci.sh
 | [Провайдеры](providers.md) | Контракты и ограничения |
 | [Конфиденциальность Android](privacy.md) | Локальные данные и сетевой доступ |
 | [Сборка и релизы](releases.md) | Сборка, подпись и публикация Android и iOS |
-| [iOS Preview](../ios/README.md) | Установка, разработка и ограничения |
+| [iOS](../ios/README.md) | Установка, разработка и ограничения |
 | [Участие в разработке](../CONTRIBUTING.md) | Правила разработки |
 | [Issues](https://github.com/lgg/youtube-transcript-mobile/issues) | Ошибки и предложения |

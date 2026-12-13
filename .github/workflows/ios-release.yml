@@ -106,7 +106,7 @@ jobs:
           set -euo pipefail
           version=$(python3 -c 'import plistlib; print(plistlib.load(open("ios/App/Info.plist","rb"))["CFBundleShortVersionString"])')
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          tag="ios-v$version-preview.1"
+          tag="ios-v$version"
           tags=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate --jq '.[].tag_name')
           if grep -Fxq "$tag" <<< "$tags"; then echo "Version already published; no rebuild or catalog update."; exit 0; fi
           key=$(python3 scripts/build-inputs.py ios HEAD)
@@ -116,7 +116,7 @@ jobs:
           cd dist
           ipa="YouTubeTranscript-iOS-$version.ipa"
           sha256sum -c "$ipa.sha256"
-          gh release create "$tag" "$ipa" "$ipa.sha256" --target "$(git rev-parse HEAD)" --title "iOS $version Preview 1" --prerelease --latest=false --notes "Device IPA for personal re-signing or LiveContainer. iOS 16+. Physical-device acceptance remains separate from build verification. See CHANGELOG.md. Verified build: $artifact."
+          gh release create "$tag" "$ipa" "$ipa.sha256" --target "$(git rev-parse HEAD)" --title "iOS $version" --latest=false --notes "Device IPA for personal re-signing or LiveContainer. iOS 16+. Stable release. Additional device and integration acceptance is tracked in #32. See CHANGELOG.md. Verified build: $artifact."
           echo "published=true" >> "$GITHUB_OUTPUT"
   update-source:
     needs: publish
