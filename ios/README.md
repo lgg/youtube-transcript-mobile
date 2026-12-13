@@ -25,9 +25,9 @@ Feather and other compatible AltSource readers accept the same HTTPS JSON URL; F
 
 Manual fallback: download the IPA from the iOS **pre-release** in GitHub Releases, save it in Files, open AltStore Classic > My Apps > +, choose the IPA and follow the signing prompts. Enable Developer Mode if required. Refresh through your sideloading tool before the personal provisioning profile expires. AltStore PAL is not the arbitrary-IPA installer. Do not remove the previous installation when updating if you wish to preserve its local data.
 
-Physical device acceptance is tracked in #21 and the 1.5.1 review in #30. The current published iOS version is 1.0.2; 1.5.1 is in development until the combined release is authorized. Widgets, a native guest Share Extension and provider-specific cooldowns remain unavailable. Android sideload releases use disposable signing keys; uninstall/reinstall is required when the signature changes. Third-party provider availability is not guaranteed.
+Physical device acceptance is tracked in #21 and the 1.5.1 review in #30. The coordinated 1.5.1 release includes the review changes described below. Widgets, a native guest Share Extension and provider-specific cooldowns remain unavailable. Android sideload releases use disposable signing keys; uninstall/reinstall is required when the signature changes. Third-party provider availability is not guaranteed.
 
-## 1.5.1 review changes (pending release)
+## 1.5.1 review changes
 
 Tab order: Guide, Transcript, History, Settings; Transcript remains the default screen. About shows the marketing version without the internal build number and a GitHub star link.
 
