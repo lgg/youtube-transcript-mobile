@@ -61,7 +61,8 @@ class ProviderClient(http: OkHttpClient = OkHttpClient.Builder().callTimeout(MAX
         runCatching { JSONObject(body).opt("retryAfter").let { if(it is Number || it is String) it.toString() else null } }.getOrNull()
     private fun networkFailure(e: IOException): Failure =
         when(e) { is StatusFailure -> e.reason; is java.io.InterruptedIOException -> Failure.TIMEOUT; else -> Failure.NETWORK }
-    internal fun request(provider: Provider,id: String,key: String): Request {
+    internal fun request(provider: Provider,id: String,key: String,custom: CustomProvider? = null): Request {
+        if(provider.isCustom) return custom?.takeIf { it.provider == provider }?.request(id,key) ?: throw TranscriptException(Failure.INVALID)
         if(Video.parse(id) != id) throw TranscriptException(Failure.INVALID)
         if(provider.requiresKey && !validApiKey(key)) throw TranscriptException(Failure.KEY)
         val json = "application/json; charset=utf-8".toMediaType()
@@ -85,6 +86,7 @@ class ProviderClient(http: OkHttpClient = OkHttpClient.Builder().callTimeout(MAX
             Provider.TRANSCRIPTWEB -> builder.url(HttpUrl.Builder().scheme("https").host("transcriptyoutube.com").addPathSegment("watch").addQueryParameter("v",id).build()).header("Accept","text/html")
             Provider.COPYARCHIVE -> builder.url("https://copyyoutubetranscript.com/transcript/$id/download/srt/").header("Accept","text/plain, application/x-subrip")
             Provider.YT -> builder.url("https://yttranscript.ai/api/v1/transcripts").header("Authorization","Bearer $key").post(JSONObject().put("ids",JSONArray().put(id)).toString().toRequestBody(json))
+            else -> throw TranscriptException(Failure.INVALID)
         }
         return builder.build()
     }
@@ -111,9 +113,9 @@ class ProviderClient(http: OkHttpClient = OkHttpClient.Builder().callTimeout(MAX
         })
     }
 
-    suspend fun get(provider: Provider,id: String,key: String,timeoutSeconds: Long = 90): Transcript = suspendCancellableCoroutine { continuation ->
+    suspend fun get(provider: Provider,id: String,key: String,timeoutSeconds: Long = 90,custom: CustomProvider? = null): Transcript = suspendCancellableCoroutine { continuation ->
         require(timeoutSeconds in 1..MAX_PROVIDER_TIMEOUT_SECONDS)
-        val request=request(provider,id,key)
+        val request=try { request(provider,id,key,custom) } catch(e: Exception) { continuation.resumeWithException(e); return@suspendCancellableCoroutine }
         val cooldown=cooldowns[provider]
         if(cooldown!=null && cooldown.deadline-System.nanoTime()>0) {
             continuation.resumeWithException(TranscriptException(cooldown.reason))
@@ -156,7 +158,8 @@ class ProviderClient(http: OkHttpClient = OkHttpClient.Builder().callTimeout(MAX
                             throw TranscriptException(Failure.RESPONSE)
                         }
                         try {
-                            Formats.parse(provider,id,text) { if (call.isCanceled()) throw IOException("Cancelled") }
+                            if(custom!=null && provider.isCustom) custom.parse(id,text,body.contentType()?.toString()) { if(call.isCanceled()) throw IOException("Cancelled") }
+                            else Formats.parse(provider,id,text) { if (call.isCanceled()) throw IOException("Cancelled") }
                         } catch(e: TranscriptException) {
                             if(e.reason==Failure.QUOTA) recordCooldown(provider,it,Failure.QUOTA,quotaFromBody(text))
                             throw e
