@@ -111,7 +111,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
                 storage.brandIcon = BrandIcon.DARK
             }
             val loaded = withContext(Dispatchers.IO) { storage.archive() }
-            history = loaded.getOrDefault(HistoryArchive()).history
+            history = mergeHistory(emptyList(),loaded.getOrDefault(HistoryArchive()).history)
             trash = loaded.getOrDefault(HistoryArchive()).trash
             historyReadFailed = loaded.isFailure
             historyError = loaded.isFailure
@@ -158,7 +158,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
                 val loaded = withContext(Dispatchers.IO) { storage.archive() }
                 if (loaded.isSuccess) {
                     val saved=loaded.getOrThrow()
-                    history=(history+saved.history).distinctBy { it.id to it.provider }.sortedByDescending { it.created }
+                    history=mergeHistory(history,saved.history)
                     trash=(trash+saved.trash).distinctBy { it.id }
                     historyReadFailed = false
                     expireTrash()
