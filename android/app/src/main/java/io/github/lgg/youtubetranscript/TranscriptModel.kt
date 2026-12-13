@@ -7,6 +7,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -15,7 +16,7 @@ enum class ExportStatus { IDLE, SAVING, SAVED, ERROR }
 
 class TranscriptModel(app: Application, private val state: SavedStateHandle) : AndroidViewModel(app) {
     private val storage = Storage(app)
-    private val client = ProviderClient()
+    private val client = AutomationRuntime.client
     private val branding = Branding(app)
     var displayTitle by mutableStateOf(storage.displayTitle); private set
     var brandIcon by mutableStateOf(storage.brandIcon); private set
@@ -87,6 +88,16 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     var automationShares by mutableStateOf(storage.automationShares); private set
     var automationCopy by mutableStateOf(storage.automationCopy); private set
     var automationCallbacks by mutableStateOf(storage.automationCallbacks); private set
+    var automationBackground by mutableStateOf(storage.automationBackground); private set
+    var automationToken by mutableStateOf(storage.automationToken); private set
+    fun selectAutomationBackground(value: Boolean) {
+        if(value && automationToken.isEmpty()) {
+            val generated=runCatching { storage.rotateAutomationToken() }.getOrNull() ?: return
+            automationToken=generated
+        }
+        storage.automationBackground=value; automationBackground=value
+    }
+    fun rotateAutomationToken() { runCatching { storage.rotateAutomationToken() }.onSuccess { automationToken=it } }
     var trustedCallbacks by mutableStateOf(storage.trustedCallbacks); private set
     internal var completion by mutableStateOf<AutomationCompletion?>(null); private set
     private var pendingAutomation: AutomationRequest? = null
@@ -140,9 +151,24 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
                     it.provider.name == restoredProvider && (it.provider == provider || (chainEnabled && it.provider in chain))
             }
             ready = true
+            importExternalHistory()
             expireTrash()
             result?.let(::enrichTitle)
             if(startWhenReady) { startWhenReady=false; get() }
+            AutomationRuntime.historyRevision.collect { if(ready) importExternalHistory() }
+        }
+    }
+
+    private suspend fun importExternalHistory() {
+        writes.withLock {
+            if(historyReadFailed) return@withLock
+            val pending=withContext(Dispatchers.IO) { storage.pendingExternal() }
+            if(pending.isFailure) { historyError=true; return@withLock }
+            val items=pending.getOrThrow()
+            if(items.isEmpty()) return@withLock
+            history=mergeHistory(history,items)
+            val snapshot=HistoryArchive(history,trash)
+            historyError=!withContext(Dispatchers.IO) { storage.saveArchive(snapshot,items) }
         }
     }
 
@@ -181,6 +207,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
                     historyReadFailed = false
                     expireTrash()
                     persistHistory()
+                    importExternalHistory()
                 }
             } finally { historyRetrying = false }
         }

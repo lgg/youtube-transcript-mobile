@@ -465,7 +465,8 @@ private fun AutomationSettings(model: TranscriptModel) {
         Triple(R.string.automation_links,model.automationLinks,model::selectAutomationLinks),
         Triple(R.string.automation_shares,model.automationShares,model::selectAutomationShares),
         Triple(R.string.automation_copy,model.automationCopy,model::selectAutomationCopy),
-        Triple(R.string.automation_callbacks,model.automationCallbacks,model::selectAutomationCallbacks)
+        Triple(R.string.automation_callbacks,model.automationCallbacks,model::selectAutomationCallbacks),
+        Triple(R.string.automation_background,model.automationBackground,model::selectAutomationBackground)
     )
     for((label,value,update) in options) {
         HorizontalDivider()
@@ -473,6 +474,13 @@ private fun AutomationSettings(model: TranscriptModel) {
             Text(stringResource(label),Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
             Switch(checked=value,onCheckedChange=update,colors=green)
         }
+    }
+    if(model.automationBackground) {
+        var reveal by remember { mutableStateOf(false) }
+        TextButton(onClick={reveal=!reveal}) { Text(stringResource(if(reveal) R.string.automation_hide_token else R.string.automation_show_token)) }
+        if(reveal) SelectionContainer { Text(model.automationToken,style=MaterialTheme.typography.bodySmall) }
+        TextButton(onClick={model.rotateAutomationToken(); reveal=false}) { Text(stringResource(R.string.automation_rotate_token)) }
+        SupportingText(stringResource(R.string.automation_token_hint))
     }
     if(model.automationCallbacks) {
         OutlinedTextField(value=model.trustedCallbacks,onValueChange=model::setTrustedCallbacks,

@@ -247,4 +247,9 @@
     <string name="automation_trusted_hint">One exact destination per line, including its query parameters. Only authorize apps and workflows you trust with transcript text.</string>
     <string name="automation_callback_too_large">Result is too large for a URL callback. Full text remains in the app; copy or export it.</string>
     <string name="automation_callback_failed">Could not open the callback destination. The result remains in the app.</string>
+    <string name="automation_background">Allow authenticated background requests</string>
+    <string name="automation_show_token">Show access token</string>
+    <string name="automation_hide_token">Hide access token</string>
+    <string name="automation_rotate_token">Rotate access token</string>
+    <string name="automation_token_hint">Share this token only with trusted local apps. Rotating it revokes old configurations. No service is started until a client binds.</string>
 </resources>

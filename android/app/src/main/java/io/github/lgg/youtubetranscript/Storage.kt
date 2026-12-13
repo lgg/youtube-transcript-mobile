@@ -14,6 +14,10 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 class Storage(context: Context) {
+    companion object {
+        private val historyLock=Any()
+        private val tokenLock=Any()
+    }
     private val prefs = context.getSharedPreferences("settings",Context.MODE_PRIVATE)
     private val records = context.getSharedPreferences("history",Context.MODE_PRIVATE)
     var customProviders: List<CustomProvider>
@@ -74,6 +78,20 @@ class Storage(context: Context) {
     var trustedCallbacks: String
         get() = prefs.getString("trustedCallbacks","").orEmpty()
         set(value) { prefs.edit { putString("trustedCallbacks",value.take(8192)) } }
+    var automationBackground: Boolean
+        get() = prefs.getBoolean("automationBackground",false)
+        set(value) { prefs.edit { putBoolean("automationBackground",value) } }
+    val automationToken: String get() = synchronized(tokenLock) { prefs.getString("automationToken","").orEmpty() }
+    fun rotateAutomationToken(): String = synchronized(tokenLock) {
+        val token=java.util.UUID.randomUUID().toString()+java.util.UUID.randomUUID().toString()
+        check(prefs.edit().putString("automationToken",token).commit())
+        token
+    }
+    fun authorizedAutomationToken(candidate: String?): Boolean {
+        val token=automationToken
+        return automationBackground && token.isNotEmpty() && candidate!=null && candidate.length==token.length &&
+            java.security.MessageDigest.isEqual(token.toByteArray(Charsets.UTF_8),candidate.toByteArray(Charsets.UTF_8))
+    }
     var trashRetention: Int
         get() = prefs.getInt("trashRetention",30).takeIf { it in trashRetentionChoices } ?: 30
         set(value) { require(value in trashRetentionChoices); prefs.edit { putInt("trashRetention",value) } }
@@ -129,11 +147,27 @@ class Storage(context: Context) {
         )
     }
     fun history(): Result<List<Transcript>> = archive().map { it.history }
-    internal fun saveArchive(archive: HistoryArchive): Boolean = runCatching {
+    internal fun pendingExternal(): Result<List<Transcript>> = synchronized(historyLock) { runCatching {
+        val array=JSONArray(records.getString("automationPending","[]"))
+        (0 until array.length()).map { decodeItem(array.getJSONObject(it)) }
+    } }
+    internal fun appendExternal(item: Transcript): Boolean = synchronized(historyLock) {
+        runCatching {
+            val pending=pendingExternal().getOrThrow().filterNot { it.id==item.id && it.provider==item.provider }+item
+            require(pending.size<=30 && pending.sumOf { it.plain.length.toLong()+(it.timed?.length ?: 0) }<=8_000_000L)
+            records.edit().putString("automationPending",JSONArray().apply { pending.forEach { put(encodeItem(it)) } }.toString()).commit()
+        }.getOrDefault(false)
+    }
+    internal fun saveArchive(archive: HistoryArchive, acknowledged: List<Transcript> = emptyList()): Boolean = synchronized(historyLock) { runCatching {
         val active=JSONArray().apply { archive.history.forEach { put(encodeItem(it)) } }
         val deleted=JSONArray().apply { archive.trash.forEach { put(JSONObject().put("id",it.id).put("deletedAt",it.deletedAt).put("transcript",encodeItem(it.transcript))) } }
-        records.edit().putString("items",active.toString()).putString("trashV1",deleted.toString()).commit()
-    }.getOrDefault(false)
+        val editor=records.edit().putString("items",active.toString()).putString("trashV1",deleted.toString())
+        if(acknowledged.isNotEmpty()) {
+            val remaining=pendingExternal().getOrThrow().filterNot { item -> acknowledged.any { it==item } }
+            editor.putString("automationPending",JSONArray().apply { remaining.forEach { put(encodeItem(it)) } }.toString())
+        }
+        editor.commit()
+    }.getOrDefault(false) }
 
 }
 

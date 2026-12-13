@@ -1,5 +1,15 @@
 package io.github.lgg.youtubetranscript
 
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.flow.MutableStateFlow
+
+internal object AutomationRuntime {
+    val client by lazy { ProviderClient() }
+    val fetchLock=Mutex()
+    val historyRevision=MutableStateFlow(0L)
+}
+
 internal data class AutomationCompletion(val request: AutomationRequest,val status: AutomationStatus,val payload: String="")
 internal data class FetchSelection(val sources: List<Provider>,val sequential: Boolean,val perProviderTimeout: Long)
 
@@ -23,13 +33,13 @@ internal suspend fun fetchTranscript(
     id: String, selection: FetchSelection,client: ProviderClient,history: List<Transcript>,refresh: Boolean,
     keyAvailable: (Provider)->Boolean,key: suspend (Provider)->String,custom: (Provider)->CustomProvider?,
     onAttempt: (Int,Provider)->Unit={_,_->},onFailure: (Provider,Failure)->Unit={_,_->}
-): Transcript {
+): Transcript = AutomationRuntime.fetchLock.withLock {
     suspend fun attempt(source: Provider): Transcript {
         if(!refresh && !source.isCustom) history.firstOrNull { it.id==id && it.provider==source }?.let { return it }
         if(source.requiresKey && !keyAvailable(source)) throw TranscriptException(Failure.KEY)
         return client.get(source,id,if(source.requiresKey) key(source) else "",selection.perProviderTimeout,custom(source))
     }
-    return if(selection.sequential) firstSuccessful(selection.sources,onAttempt,onFailure,::attempt)
+    if(selection.sequential) firstSuccessful(selection.sources,onAttempt,onFailure,::attempt)
         ?: throw TranscriptException(Failure.EXHAUSTED)
     else attempt(selection.sources.single())
 }
