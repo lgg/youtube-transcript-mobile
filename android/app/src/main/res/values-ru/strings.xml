@@ -1,5 +1,6 @@
 <resources>
     <string name="app_name">YouTube Transcript Mobile</string>
+    <string name="app_description">Получайте готовые субтитры YouTube, копируйте или сохраняйте полный текст и просматривайте локальную историю.</string>
     <string name="widget_label">Транскрипт</string>
     <string name="widget_description">Открыть транскрипцию</string>
     <string name="subtitle">Видео в текст</string>
