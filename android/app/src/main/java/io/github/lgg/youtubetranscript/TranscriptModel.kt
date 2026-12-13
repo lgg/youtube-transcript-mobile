@@ -23,6 +23,10 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     var brandingBusy by mutableStateOf(false); private set
     var brandingMessage by mutableStateOf<Int?>(null); private set
     var input by mutableStateOf(state.get<String>("input").orEmpty()); private set
+    var customProviders by mutableStateOf(storage.customProviders); private set
+    val catalog: List<Provider> get() = orderedProviders + customProviders.map { it.provider }
+    val providerGroups: List<List<Provider>> get() = providerPriorityGroups + listOf(customProviders.map { it.provider })
+    fun customConfig(p: Provider): CustomProvider? = customProviders.firstOrNull { it.provider == p }
     var provider by mutableStateOf(storage.provider); private set
     var chainEnabled by mutableStateOf(storage.chainEnabled); private set
     var chainProfiles by mutableStateOf(storage.chainProfiles); private set
@@ -107,7 +111,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
             history = mergeHistory(emptyList(),loaded.getOrDefault(emptyList()))
             historyReadFailed = loaded.isFailure
             historyError = loaded.isFailure
-            storedKeys = Provider.entries.filter { it.requiresKey }.associateWith(storage::hasKey)
+            storedKeys = catalog.associateWith(storage::hasKey)
             val restored = state.get<String>("resultId")
             val restoredProvider = state.get<String>("resultProvider")
             result = history.firstOrNull {
@@ -262,7 +266,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     fun open(item: Transcript) {
         val current = history.firstOrNull { it.id == item.id && it.provider == item.provider } ?: return
         cancel()
-        provider = current.provider
+        provider = catalog.firstOrNull { it == current.provider } ?: Provider.TUBE
         storage.provider = provider
         input = Video.url(current.id)
         state["input"] = input
@@ -298,7 +302,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
         failure = null
         attemptFailures = emptyList()
         if (!refresh && !sequential) {
-            history.firstOrNull { it.id == id && it.provider == selected }?.let {
+            history.firstOrNull { it.id == id && it.provider == selected && !selected.isCustom }?.let {
                 updateTranscriptResult(it)
                 enrichTitle(it)
                 return
@@ -314,16 +318,16 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
                     firstSuccessful(sources, onAttempt = { index, source -> attemptStartedMs = android.os.SystemClock.elapsedRealtime(); attempt = index + 1 to source },
                         onFailure = { source, reason -> attemptFailures = attemptFailures + (source to reason) }) { source ->
                         // Cache is considered only when this source's turn is reached.
-                        val cached = if (!refresh) history.firstOrNull { it.id == id && it.provider == source } else null
+                        val cached = if (!refresh) history.firstOrNull { it.id == id && it.provider == source && !source.isCustom } else null
                         if (cached != null) cached else {
                             if (!chainAvailable(source)) throw TranscriptException(Failure.KEY)
                             val key = if (source.requiresKey) withContext(Dispatchers.IO) { storage.key(source) } else ""
-                            client.get(source,id,key,timeout)
+                            client.get(source,id,key,timeout,customConfig(source))
                         }
                     } ?: throw TranscriptException(Failure.EXHAUSTED)
                 } else {
                     val key = if (selected.requiresKey) withContext(Dispatchers.IO) { storage.key(selected) } else ""
-                    client.get(selected,id,key)
+                    client.get(selected,id,key,custom=customConfig(selected))
                 }
                 ensureActive()
                 attemptFailures = emptyList()
@@ -360,7 +364,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     }
 
     fun saveProviderKey(provider: Provider, value: String?) {
-        if (!ready || !provider.requiresKey || keyStatuses[provider] == KeyStatus.SAVING) return
+        if (!ready || (!provider.requiresKey && !provider.isCustom) || keyStatuses[provider] == KeyStatus.SAVING) return
         val key = value?.trim()
         if (key != null && !validApiKey(key)) {
             keyStatuses = keyStatuses + (provider to KeyStatus.ERROR)
@@ -376,6 +380,51 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
                 else -> KeyStatus.SAVED
             })
         }
+    }
+
+    suspend fun testCustom(profile: CustomProvider, video: String, token: String): Transcript {
+        val id = Video.parse(video) ?: throw TranscriptException(Failure.INVALID)
+        val key = token.ifEmpty { if(profile.authHeader.isNotEmpty()) withContext(Dispatchers.IO) { storage.key(profile.provider) } else "" }
+        return client.get(profile.provider,id,key,chainTimeoutSeconds.toLong(),profile)
+    }
+
+    suspend fun saveCustom(profile: CustomProvider, token: String): Boolean {
+        if(!ready || busy || (customConfig(profile.provider)==null && customProviders.size>=30)) return false
+        val p=profile.provider
+        val key=token.ifEmpty { if(profile.authHeader.isNotEmpty()) withContext(Dispatchers.IO) { storage.key(p) } else "" }
+        if(runCatching { profile.request("dQw4w9WgXcQ",key) }.isFailure) return false
+        if(token.isNotEmpty() && !withContext(Dispatchers.IO) { storage.saveKey(p,token) }) return false
+        val updated = customProviders.filterNot { it.id == profile.id } + profile
+        customProviders=updated
+        storage.customProviders=updated
+        // Refresh labels and auth flags without changing stable persisted identities.
+        val next=chainProfiles.copy(items=chainProfiles.items.map { chain ->
+            chain.copy(entries=chain.entries.map { if(it.provider==p) it.copy(provider=p) else it })
+        })
+        chainProfiles=next
+        storage.chainProfiles=next
+        if(provider==p) provider=p
+        storedKeys=storedKeys+(p to storage.hasKey(p))
+        updateTranscriptResult(null)
+        failure=null
+        return true
+    }
+
+    fun deleteCustom(profile: CustomProvider) {
+        if(!ready || busy) return
+        val p=profile.provider
+        val next=chainProfiles.copy(items=chainProfiles.items.map { chain ->
+            val entries=chain.entries.filterNot { it.provider==p }
+            chain.copy(entries=if(entries.none { it.enabled }) listOf(ChainEntry(Provider.FREE)) else entries)
+        })
+        chainProfiles=next
+        storage.chainProfiles=next
+        customProviders=customProviders.filterNot { it.id==profile.id }
+        storage.customProviders=customProviders
+        if(provider==p) { provider=Provider.FREE; storage.provider=provider }
+        // The user explicitly removes a key separately; chain/profile removal retains it.
+        updateTranscriptResult(null)
+        failure=null
     }
 
     fun beginExport(item: Transcript, timed: Boolean): Boolean {
