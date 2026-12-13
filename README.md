@@ -19,17 +19,17 @@ A native app for Android and iOS with timestamps, local history and configurable
 ![Providers](https://img.shields.io/badge/providers-18-555555)
 ![Languages](https://img.shields.io/badge/languages-EN%20%7C%20RU-555555)
 
-[Features](#features) · [Installation](#installation) · [Providers](#providers) · [Development](#development) · [Documentation](#documentation) · [Русский](docs/README.ru.md)
+[Features](#features) · [Automation](docs/automation.md) · [Installation](#installation) · [Providers](#providers) · [Development](#development) · [Documentation](#documentation) · [Русский](docs/README.ru.md)
 
 </div>
 
 ---
 
-## Automation in 1.6.0
+## Automation and background requests
 
 Current releases: [Android 1.7.0](https://github.com/lgg/youtube-transcript-mobile/releases/tag/android-v1.7.0) · [iOS 1.7.0](https://github.com/lgg/youtube-transcript-mobile/releases/tag/ios-v1.7.0).
 
-Android supports opt-in automatic processing of shared links and deep links, trusted result callbacks, an authenticated local IPC service, an explicit activity-result contract and Locale-compatible Tasker/MacroDroid actions. Direct iOS builds include native Shortcuts and Share Extension targets; LiveContainer guests support nested request forwarding and optional completion shortcuts. See [automation guide](docs/automation.md) for parameters, permissions, long-text transport, and installation-specific limitations.
+Android supports opt-in automatic processing of shared links and deep links, trusted result callbacks, an authenticated local IPC service, an explicit activity-result contract and Locale-compatible Tasker/MacroDroid actions. Direct iOS builds include native Shortcuts and Share Extension targets; LiveContainer guests support nested request forwarding and optional completion shortcuts. See [step-by-step automation guide and API reference](docs/automation.md) · [Русская инструкция](docs/automation.ru.md). Choose Android background Tasker/MacroDroid or IPC, direct iOS Shortcuts, Share Extension, or LiveContainer; the guide explains which routes actually run without the main screen and how they deliver full text.
 
 Both platforms use stable releases. Additional device and integration acceptance is tracked in [#32](https://github.com/lgg/youtube-transcript-mobile/issues/32).
 

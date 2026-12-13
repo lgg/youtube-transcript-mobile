@@ -27,9 +27,9 @@ Manual fallback: download the IPA from the iOS **pre-release** in GitHub Release
 
 Additional device acceptance is tracked in #32 and the 1.5.1 review in #30. The current [iOS 1.7.0](https://github.com/lgg/youtube-transcript-mobile/releases/tag/ios-v1.7.0) includes the automation additions and earlier review changes described below. Widgets, independent guest extension registration inside LiveContainer and provider-specific cooldowns remain unavailable. In 1.6.0 direct installations can retain the native Share Extension and Shortcuts action if the signer supports them. Android sideload releases use disposable signing keys; uninstall/reinstall is required when the signature changes. Third-party provider availability is not guaranteed.
 
-## 1.6.0 automation
+## Automation and background requests
 
-See the [automation guide](../docs/automation.md) for native Shortcuts, direct share extension, nested guest URL and completion callback configuration. Keep the extension when signing if the installer supports it; free profiles may limit the available app IDs and entitlements. The extension runs independently with keyless public providers and its own opt-in settings; the main app action uses the configured provider profile and history. No private API or paid membership is required by the app. Physical-device compatibility still needs acceptance.
+See the [step-by-step automation guide](../docs/automation.md) ([Русский](../docs/automation.ru.md)) for native Shortcuts, direct share extension, nested guest URL and completion callback configuration. Keep the extension when signing if the installer supports it; free profiles may limit the available app IDs and entitlements. The extension runs independently with keyless public providers and its own opt-in settings; the main app action uses the configured provider profile and history. No private API or paid membership is required by the app. Physical-device compatibility still needs acceptance.
 
 ## 1.5.1 review changes
 
