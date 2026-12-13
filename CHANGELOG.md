@@ -1,6 +1,14 @@
 # Changelog
 
-## iOS 1.0.0 preview (in development)
+## iOS 1.0.1
+
+- Separate active fallback chain, recommended preset and available catalog; expose all 18 built-in providers and persistent Keychain credentials.
+- Configure custom HTTPS or local API endpoints with GET/POST, response mapping and connection testing.
+- Improve link input, clipboard detection, keyboard dismissal, transcript reading and controls.
+- Add Guide with installation choices, launch and share deep links, LiveContainer URL builder and icon export. Shortcuts are configured manually; no unsigned shortcut import or native guest extension claim.
+- Physical device acceptance of this update remains open (#23).
+
+## iOS 1.0.0 preview
 
 - Native SwiftUI initial implementation, 18 provider request/response adapters, configurable fallback, local history, Keychain, copying and TXT export.
 - Standard GitHub-hosted iOS and Android CI; device IPA packaging for personal sideloading. Physical device acceptance pending (#21).
