@@ -31,9 +31,10 @@ class Provider private constructor(val name: String, val label: String, val requ
         val COPYARCHIVE = Provider("COPYARCHIVE", "CopyYouTubeTranscript", false, "https://copyyoutubetranscript.com")
         val entries = listOf(TUBE, AI, YT, FREE, DATATOLL, DIGUARDIA, TRANSCRIPTION, TRANSCRIBE, CLEAN, NOTE, CO, YOUTU, SCRIBECUE, CHATZAM, TUBESCRIBE, YTTOOLS, TRANSCRIPTWEB, COPYARCHIVE)
         fun custom(profile: CustomProvider) = Provider("custom:" + profile.id, profile.name, profile.authHeader.isNotEmpty(), profile.endpoint)
-        fun valueOf(name: String): Provider = entries.firstOrNull { it.name == name }
+        fun valueOf(name: String): Provider = historical(name, "Custom provider")
+        fun historical(name: String, label: String): Provider = entries.firstOrNull { it.name == name }
             ?: if (name.startsWith("custom:") && runCatching { java.util.UUID.fromString(name.removePrefix("custom:")) }.isSuccess)
-                Provider(name, "Custom provider", false, "")
+                Provider(name, label.take(80).ifBlank { "Custom provider" }, false, "")
             else throw IllegalArgumentException("Unknown provider")
     }
 }
@@ -76,6 +77,15 @@ object Video {
             }
         }
         return null
+    }
+    fun launchLink(input: String): String? {
+        val uri = runCatching { URI(input) }.getOrNull() ?: return null
+        if(uri.scheme != "youtubetranscript" || uri.host != "transcript" || !uri.path.isNullOrEmpty() ||
+            uri.userInfo != null || uri.port != -1 || uri.fragment != null) return null
+        val parts = uri.rawQuery?.split('&') ?: return null
+        if(parts.size != 1 || !parts[0].startsWith("url=")) return null
+        val value = runCatching { URLDecoder.decode(parts[0].substringAfter('='),"UTF-8") }.getOrNull() ?: return null
+        return parse(value)
     }
     fun url(id: String): String {
         require(idPattern.matches(id))
