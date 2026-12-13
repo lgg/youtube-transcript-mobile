@@ -47,7 +47,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.merge_commit_sha }}
           persist-credentials: false
-      - name: Recover verified IPA and publish preview
+      - name: Recover verified IPA and publish iOS update
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -68,7 +68,7 @@ jobs:
           test -n "$version"
           tag="ios-v$version-preview.1"
           if gh release view "$tag" >/dev/null 2>&1; then echo "Release already exists; bump iOS version before publishing another preview."; exit 1; fi
-          gh release create "$tag" "$ipa" "$ipa.sha256" --target "$MERGE_SHA" --title "iOS $version Preview 1" --prerelease --latest=false --notes "First native iOS preview. Device IPA for AltStore Classic / SideStore re-signing. Requires iOS 16 or newer. No Apple developer account secrets used by CI. Physical iPhone installation and live provider acceptance remain pending; see issue #21. Add the official source https://raw.githubusercontent.com/lgg/youtube-transcript-mobile/master/altstore.json to AltStore Classic or SideStore; direct IPA download remains available. Android stable releases remain unchanged."
+          gh release create "$tag" "$ipa" "$ipa.sha256" --target "$MERGE_SHA" --title "iOS $version Preview 1" --prerelease --latest=false --notes "iOS device IPA for personal re-signing or LiveContainer. Requires iOS 16 or newer. No Apple developer account secrets used by CI. Includes the 1.0.1 device-feedback improvements: provider catalog and custom endpoints, polished settings/transcript UI, clipboard and keyboard handling, URL forwarding and setup guide. Physical-device acceptance of this update remains pending; see issues #21 and #23. Add the official source https://raw.githubusercontent.com/lgg/youtube-transcript-mobile/master/altstore.json to AltStore Classic or SideStore; direct IPA download remains available. Android stable releases remain unchanged."
   update-source:
     needs: publish
     if: needs.publish.result == 'success'
