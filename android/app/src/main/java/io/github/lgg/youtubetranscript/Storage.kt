@@ -56,6 +56,12 @@ class Storage(context: Context) {
     var autoPaste: Boolean
         get() = prefs.getBoolean("autoPaste",true)
         set(value) { prefs.edit { putBoolean("autoPaste",value) } }
+    var autoFetch: Boolean
+        get() = prefs.getBoolean("autoFetch",false)
+        set(value) { prefs.edit { putBoolean("autoFetch",value) } }
+    var trashRetention: Int
+        get() = prefs.getInt("trashRetention",30).takeIf { it in trashRetentionChoices } ?: 30
+        set(value) { require(value in trashRetentionChoices); prefs.edit { putInt("trashRetention",value) } }
     var displayTitle: String
         get() = cleanTitle(prefs.getString("displayTitle",DEFAULT_TITLE) ?: DEFAULT_TITLE)
         set(value) { prefs.edit { putString("displayTitle",cleanTitle(value)) } }
@@ -91,23 +97,29 @@ class Storage(context: Context) {
         editor.putString("key_"+provider.name,encoded)
         editor.commit()
     }.getOrDefault(false)
-    fun history(): Result<List<Transcript>> = runCatching {
-        val array = JSONArray(records.getString("items","[]"))
-        (0 until array.length()).map { array.getJSONObject(it) }.map {
-            Transcript(it.getString("id"),resolveProvider(it.getString("provider")) ?: Provider.historical(it.getString("provider"),it.optString("providerLabel","Custom provider")),it.getString("title"),it.getString("plain"),if(it.isNull("timed")) null else it.getString("timed"),it.getLong("created"),captionLanguage(it.opt("language"))).also { item ->
-                require(Video.parse(item.id) == item.id && item.plain.isNotBlank() && item.plain.length <= 1_000_000 && (item.timed?.length ?: 0) <= 1_000_000)
+    private fun decodeItem(it: JSONObject): Transcript =
+        Transcript(it.getString("id"),resolveProvider(it.getString("provider")) ?: Provider.historical(it.getString("provider"),it.optString("providerLabel","Custom provider")),it.getString("title"),it.getString("plain"),if(it.isNull("timed")) null else it.getString("timed"),it.getLong("created"),captionLanguage(it.opt("language"))).also { item ->
+            require(Video.parse(item.id) == item.id && item.plain.isNotBlank() && item.plain.length <= 1_000_000 && (item.timed?.length ?: 0) <= 1_000_000)
+        }
+    private fun encodeItem(item: Transcript) = JSONObject().put("id",item.id).put("provider",item.provider.name).put("providerLabel",item.provider.label).put("title",item.title).put("plain",item.plain).put("timed",item.timed ?: JSONObject.NULL).put("created",item.created).put("language",item.language ?: JSONObject.NULL)
+    internal fun archive(): Result<HistoryArchive> = runCatching {
+        val array=JSONArray(records.getString("items","[]"))
+        val deleted=JSONArray(records.getString("trashV1","[]"))
+        HistoryArchive(
+            (0 until array.length()).map { decodeItem(array.getJSONObject(it)) },
+            (0 until deleted.length()).map { index ->
+                val row=deleted.getJSONObject(index)
+                DeletedTranscript(decodeItem(row.getJSONObject("transcript")),row.getLong("deletedAt"),row.getString("id"))
             }
-        }
+        )
     }
-    fun saveHistory(items: List<Transcript>): Boolean = runCatching {
-        val array = JSONArray()
-        for(item in boundedHistory(items)) {
-            array.put(JSONObject().put("id",item.id).put("provider",item.provider.name).put("providerLabel",item.provider.label).put("title",item.title).put("plain",item.plain).put("timed",item.timed ?: JSONObject.NULL).put("created",item.created).put("language",item.language ?: JSONObject.NULL))
-        }
-        val editor = records.edit()
-        editor.putString("items",array.toString())
-        editor.commit()
+    fun history(): Result<List<Transcript>> = archive().map { it.history }
+    internal fun saveArchive(archive: HistoryArchive): Boolean = runCatching {
+        val active=JSONArray().apply { archive.history.forEach { put(encodeItem(it)) } }
+        val deleted=JSONArray().apply { archive.trash.forEach { put(JSONObject().put("id",it.id).put("deletedAt",it.deletedAt).put("transcript",encodeItem(it.transcript))) } }
+        records.edit().putString("items",active.toString()).putString("trashV1",deleted.toString()).commit()
     }.getOrDefault(false)
+
 }
 
 internal fun mergeHistory(session: List<Transcript>, stored: List<Transcript>): List<Transcript> {
