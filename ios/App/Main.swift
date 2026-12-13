@@ -40,6 +40,8 @@ struct TextDocument: FileDocument {
     }
     @Published var result: Transcript?
     @Published var history: [Transcript] = []
+    @Published var historyReadFailed = false
+    @Published var historyWriteFailed = false
     @Published var status = ""
     @Published var busy = false
     @Published var selected: Provider = .free
@@ -138,7 +140,10 @@ struct TextDocument: FileDocument {
     private let store = UserDefaults.standard
     private let path = FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0].appendingPathComponent("history.json")
     init() {
-        if let d = try? Data(contentsOf:path), let a = try? JSONDecoder().decode([Transcript].self,from:d) { history = a }
+        if FileManager.default.fileExists(atPath:path.path) {
+            do { history = try JSONDecoder().decode([Transcript].self,from:Data(contentsOf:path)) }
+            catch { historyReadFailed=true }
+        }
         if let d=store.data(forKey:"customProviders"),let saved=try? JSONDecoder().decode([CustomProvider].self,from:d) { customProviders=saved }
         if let p = store.string(forKey:"provider").flatMap(Provider.init(rawValue:)), catalog.contains(p) { selected = p }
         if store.object(forKey:"chain") != nil { chain = store.bool(forKey:"chain") }
@@ -160,11 +165,25 @@ struct TextDocument: FileDocument {
         if let data=try? JSONEncoder().encode(customProviders) { store.set(data,forKey:"customProviders") }
         store.set(selected.rawValue,forKey:"provider"); store.set(chain,forKey:"chain"); store.set(order.map(\.rawValue),forKey:"order"); store.set(timeout,forKey:"timeout"); store.set(theme,forKey:"theme"); store.set(locale,forKey:"locale")
     }
+    func retryHistory() {
+        guard historyReadFailed else { persist(); return }
+        do {
+            let saved=try JSONDecoder().decode([Transcript].self,from:Data(contentsOf:path))
+            var seen=Set<String>()
+            history=(history+saved).sorted{$0.date>$1.date}.filter{seen.insert($0.id).inserted}
+            historyReadFailed=false; persist()
+        } catch { historyReadFailed=true }
+    }
+    func clearHistory() {
+        cancel(); result=nil; history=[]; historyReadFailed=false; persist()
+    }
     func persist() {
+        guard !historyReadFailed else { return }
         do {
             try FileManager.default.createDirectory(at:path.deletingLastPathComponent(),withIntermediateDirectories:true)
             try JSONEncoder().encode(history).write(to:path,options:[.atomic,.completeFileProtectionUntilFirstUserAuthentication])
-        } catch { status = translate("Could not save history.") }
+            historyWriteFailed=false
+        } catch { historyWriteFailed=true }
     }
     func cancel() { generation = UUID(); task?.cancel(); task = nil; busy = false; status = "" }
     func run() {
@@ -182,7 +201,11 @@ struct TextDocument: FileDocument {
                     let t = try await Client.fetch(p,id:id,key:Keys.read(p),timeout:limit,custom:profiles.first{$0.provider==p})
                     guard !Task.isCancelled, generation == token else { return }
                     result = t; history.removeAll {$0.id == t.id}; history.insert(t,at:0)
-                    if history.count > 200 { history = Array(history.prefix(200)) }
+                    var chars=0
+                    history=Array(history.prefix(50).prefix { item in
+                        chars += item.plain.utf16.count+(item.timed?.utf16.count ?? 0)+item.title.utf16.count
+                        return chars<=4_000_000
+                    })
                     status = ""; busy = false; persist(); return
                 } catch { last = name(p) + ": " + describe(error) }
             }
@@ -261,15 +284,24 @@ struct HistoryView: View {
     @ObservedObject var model: Model
     var open: () -> Void
     @State private var search = ""
+    @State private var confirmClear = false
     var body: some View {
         NavigationStack {
             List {
+                if model.historyReadFailed || model.historyWriteFailed {
+                    Section {
+                        Text(model.historyReadFailed ? LocalizedStringKey("History could not be read. The saved file has not been overwritten.") : LocalizedStringKey("Could not save history."))
+                        Button("Retry") { model.retryHistory() }
+                    }
+                }
                 ForEach(model.history.filter { search.isEmpty || ($0.title + " " + $0.video + " " + ($0.providerName ?? model.name($0.provider)) + " " + $0.plain).localizedCaseInsensitiveContains(search) }) { t in
                     Button { model.cancel(); model.input=Video.url(t.video); model.result=t; open() } label: {
                         VStack(alignment:.leading) { Text(t.title).font(.headline); Text((t.providerName ?? model.name(t.provider))+" · "+t.date.formatted(date:.abbreviated,time:.omitted)).font(.caption).foregroundStyle(.secondary) }
                     }.swipeActions { Button(role:.destructive) { model.history.removeAll{$0.id==t.id}; model.persist() } label: { Label("Delete",systemImage:"trash") } }
                 }
             }.searchable(text:$search,prompt:Text("Search history")).navigationTitle("History")
+            .toolbar { Button("Clear history",role:.destructive) { confirmClear=true }.disabled(model.history.isEmpty && !model.historyReadFailed) }
+            .confirmationDialog("Clear history?",isPresented:$confirmClear) { Button("Clear history",role:.destructive) {model.clearHistory()} }
         }
     }
 }
