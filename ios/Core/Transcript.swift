@@ -180,7 +180,7 @@ enum LaunchLink {
 }
 
 enum ShortcutBuilder {
-    static func build(container: String?, share: Bool) throws -> Data {
+    static func build(container: String?, share: Bool, iconPNG: Data? = nil) throws -> Data {
         let launch: URL?
         if let container=container {
             guard let url=LaunchLink.container(container) else { throw TranscriptError.invalid }
@@ -213,10 +213,15 @@ enum ShortcutBuilder {
         } else {
             _=action("openurl",["WFInput":launch?.absoluteString ?? "youtubetranscript://launch"])
         }
+        var icon: [String:Any] = ["WFWorkflowIconStartColor":255,"WFWorkflowIconGlyphNumber":61440]
+        if let png=iconPNG, png.count<=1_048_576, png.starts(with:[137,80,78,71,13,10,26,10]) {
+            // Legacy workflow image field; current iOS may ignore it for Home Screen shortcuts.
+            icon["WFWorkflowIconImageData"]=png
+        }
         let workflow: [String:Any]=[
             "WFWorkflowMinimumClientVersionString":"900","WFWorkflowMinimumClientVersion":900,
             "WFWorkflowClientVersion":"3612.0.1.3",
-            "WFWorkflowIcon":["WFWorkflowIconStartColor":4282601983 as Int,"WFWorkflowIconGlyphNumber":61440],
+            "WFWorkflowIcon":icon,
             "WFWorkflowActions":actions,"WFWorkflowHasOutputFallback":false,
             "WFWorkflowOutputContentItemClasses":[String](),
             "WFWorkflowInputContentItemClasses":share ? ["WFURLContentItem","WFStringContentItem"] : [],
@@ -582,5 +587,80 @@ struct Client {
         try Task.checkCancellation()
         if let custom=custom { return try custom.parse(id:id,body:body,mimeType:response.mimeType) }
         return try Contracts.parse(p,id:id,body:body)
+    }
+}
+
+
+// Track each clipboard revision once, even if permission is declined or its contents are invalid.
+struct ClipboardObservation {
+    private(set) var lastChange: Int?
+    mutating func begin(change: Int, enabled: Bool) -> Bool {
+        guard enabled, lastChange != change else { return false }
+        lastChange=change
+        return true
+    }
+    mutating func suppress(change: Int) { lastChange=change }
+    static func newVideo(in text: String, replacing input: String) -> String? {
+        guard let id=Video.parse(text), Video.parse(input) != id else { return nil }
+        return id
+    }
+}
+
+enum TrashRetention: Int, Codable, CaseIterable {
+    case seven = 7, thirty = 30, ninety = 90, never = 0
+    var duration: TimeInterval? { self == .never ? nil : Double(rawValue)*86400 }
+}
+
+struct DeletedTranscript: Codable, Identifiable, Equatable {
+    let id: UUID
+    let transcript: Transcript
+    let deletedAt: Date
+    init(transcript: Transcript, deletedAt: Date) {
+        id=UUID(); self.transcript=transcript; self.deletedAt=deletedAt
+    }
+}
+
+// One atomic document keeps active and deleted entries consistent during migration and restoration.
+struct HistoryArchive: Codable, Equatable {
+    var history: [Transcript] = []
+    var trash: [DeletedTranscript] = []
+    static func decode(_ data: Data) throws -> Self {
+        let decoder=JSONDecoder()
+        if let archive=try? decoder.decode(Self.self,from:data) { return archive }
+        return Self(history:try decoder.decode([Transcript].self,from:data))
+    }
+    mutating func insert(_ item: Transcript) {
+        history.removeAll{$0.id==item.id}
+        history.append(item)
+        history.sort{$0.date>$1.date}
+    }
+    mutating func moveToTrash(_ id: String, now: Date = Date()) {
+        guard let item=history.first(where:{$0.id==id}) else { return }
+        history.removeAll{$0.id==id}
+        trash.insert(DeletedTranscript(transcript:item,deletedAt:now),at:0)
+    }
+    mutating func moveAllToTrash(now: Date = Date()) {
+        trash.insert(contentsOf:history.map{DeletedTranscript(transcript:$0,deletedAt:now)},at:0)
+        history.removeAll()
+    }
+    mutating func restore(_ id: UUID) {
+        guard let entry=trash.first(where:{$0.id==id}) else { return }
+        if !history.contains(where:{$0.id==entry.transcript.id && $0.date>=entry.transcript.date}) {
+            insert(entry.transcript)
+        }
+        trash.removeAll{$0.id==id}
+    }
+    mutating func deletePermanently(_ id: UUID) { trash.removeAll{$0.id==id} }
+    @discardableResult mutating func expire(retention: TrashRetention, now: Date = Date()) -> Bool {
+        guard let duration=retention.duration else { return false }
+        let count=trash.count
+        trash.removeAll{ now.timeIntervalSince($0.deletedAt)>=duration }
+        return count != trash.count
+    }
+    mutating func mergeRecovered(_ saved: Self) {
+        var seen=Set<String>()
+        history=(history+saved.history).sorted{$0.date>$1.date}.filter{seen.insert($0.id).inserted}
+        var deleted=Set<UUID>()
+        trash=(trash+saved.trash).sorted{$0.deletedAt>$1.deletedAt}.filter{deleted.insert($0.id).inserted}
     }
 }
