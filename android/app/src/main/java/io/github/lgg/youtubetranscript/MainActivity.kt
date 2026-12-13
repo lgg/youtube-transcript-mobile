@@ -13,6 +13,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -43,6 +46,7 @@ class MainActivity: AppCompatActivity() {
             TranscriptApp(model,::paste,::copy,::export,::share,::mainVisibilityChanged,::clearInput,::suppressClipboard)
         }
         lifecycleScope.launch(Dispatchers.IO) { pruneSharedFiles() }
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { while(true) { model.expireTrash(); delay(60_000) } } }
     }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); handle(intent) }
     private fun handle(intent: Intent) {
@@ -92,6 +96,8 @@ class MainActivity: AppCompatActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if(hasFocus) suggest() }
     private fun suggest() {
         if(!resumed || !mainVisible || !model.ready || !hasWindowFocus() || !model.autoPaste || copying) return
+        val timestamp=runCatching { clipboard.primaryClipDescription?.timestamp }.getOrNull()
+        if(!suppressNextObservation && timestamp!=null && timestamp>0 && observation.last?.timestamp==timestamp) return
         val clip=readClipboard() ?: return
         if(suppressNextObservation) {
             observation.suppress(clip); suppressNextObservation=false; return
