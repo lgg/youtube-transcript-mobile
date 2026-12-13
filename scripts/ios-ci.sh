@@ -11,7 +11,7 @@ cp -R ios/App/ru.lproj "$app/"
 cp ios/App/ThirdPartyNotices.txt "$app/"
 /usr/libexec/PlistBuddy -c "Add :DTPlatformName string iphoneos" "$app/Info.plist"
 /usr/libexec/PlistBuddy -c "Add :DTSDKName string iphoneos$sdk_version" "$app/Info.plist"
-xcrun --sdk iphoneos swiftc -swift-version 5 -parse-as-library -O -target arm64-apple-ios16.0 -sdk "$sdk" -module-name YouTubeTranscript ios/Core/Transcript.swift ios/App/Main.swift -o "$app/YouTubeTranscript"
+xcrun --sdk iphoneos swiftc -swift-version 5 -parse-as-library -O -target arm64-apple-ios16.0 -sdk "$sdk" -module-name YouTubeTranscript ios/Core/*.swift ios/App/Main.swift -o "$app/YouTubeTranscript"
 swift ios/App/MakeIcons.swift "$app"
 plutil -lint "$app/Info.plist"
 test "$(lipo -archs "$app/YouTubeTranscript")" = arm64

@@ -1,0 +1,115 @@
+import Foundation
+
+enum AutomationFormat: String { case text, timed, json }
+enum AutomationStatus: String { case success, error, cancel }
+
+/// Parsing and formatting are pure. Callers must separately authorize execution and destinations.
+struct AutomationRequest: Equatable {
+    let video: String
+    var auto: Bool? = nil
+    var copy: Bool? = nil
+    var format: AutomationFormat = .text
+    var provider: String? = nil
+    var profile: String? = nil
+    var timeout: Int? = nil
+    var saveHistory: Bool? = nil
+    var requestID: String? = nil
+    var returnFocus: Bool? = nil
+    var success: URL? = nil
+    var error: URL? = nil
+    var cancel: URL? = nil
+    var hasCallbacks: Bool { success != nil || error != nil || cancel != nil }
+
+    func render(_ item: Transcript) throws -> String {
+        guard item.video == video else { throw TranscriptError.invalid }
+        switch format {
+        case .text: return item.plain
+        case .timed:
+            guard let text = item.timed else { throw TranscriptError.malformed }
+            return text
+        case .json:
+            let value: [String:Any] = ["video_id":item.video, "provider":item.providerName ?? item.provider.rawValue,
+                "title":item.title, "text":item.plain, "timed":item.timed as Any? ?? NSNull(),
+                "language":item.language as Any? ?? NSNull(), "request_id":requestID as Any? ?? NSNull()]
+            let data = try JSONSerialization.data(withJSONObject:value,options:[.sortedKeys])
+            return String(decoding:data,as:UTF8.self)
+        }
+    }
+
+    /// Oversized results require an explicit full-text fallback, never truncation.
+    func callbackURL(_ status: AutomationStatus, payload: String = "") -> URL? {
+        let target: URL?
+        switch status { case .success: target=success; case .error: target=error; case .cancel: target=cancel }
+        guard let target, (try? Self.checkedCallback(target.absoluteString)) != nil,
+              var c=URLComponents(url:target,resolvingAgainstBaseURL:false) else { return nil }
+        var items=c.queryItems ?? []
+        items.append(URLQueryItem(name:"status",value:status.rawValue))
+        if let requestID { items.append(URLQueryItem(name:"request_id",value:requestID)) }
+        if status == .success { items.append(URLQueryItem(name:"result",value:payload)) }
+        if status == .error { items.append(URLQueryItem(name:"error",value:payload)) }
+        c.queryItems=items
+        c.percentEncodedQuery=c.percentEncodedQuery?.replacingOccurrences(of:"+",with:"%2B")
+        guard let url=c.url, url.absoluteString.utf8.count<=Self.maxCallbackURL else { return nil }
+        return url
+    }
+
+    static let maxCallbackURL = 8192
+    private static let keys: Set<String> = ["url","auto","copy","format","timestamps","provider","profile","timeout","save_history","request_id","return_focus","x-success","x-error","x-cancel","callback"]
+    private static let reserved: Set<String> = ["result","error","request_id","status"]
+    private static func clean(_ s: String) -> Bool { s.unicodeScalars.allSatisfy { !CharacterSet.controlCharacters.contains($0) } }
+    private static func bool(_ value: String?) throws -> Bool? {
+        switch value { case nil: return nil; case "1","true": return true; case "0","false": return false; default: throw TranscriptError.invalid }
+    }
+    private static func identifier(_ value: String?) throws -> String? {
+        guard let value else { return nil }
+        guard !value.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty, value.utf16.count<=100, clean(value) else { throw TranscriptError.invalid }
+        return value
+    }
+    private static func checkedCallback(_ value: String?) throws -> URL? {
+        guard let value else { return nil }
+        guard value.utf16.count<=2048, clean(value), let c=URLComponents(string:value), let scheme=c.scheme?.lowercased(),
+              !["http","https","file","content","javascript","data","intent","youtubetranscript","tel","sms","mailto"].contains(scheme),
+              let host=c.host, !host.isEmpty, c.user==nil, c.password==nil, c.port==nil, c.fragment==nil,
+              let url=c.url else { throw TranscriptError.invalid }
+        let names=(c.queryItems ?? []).map(\.name)
+        guard Set(names).count==names.count, reserved.isDisjoint(with:names) else { throw TranscriptError.invalid }
+        return url
+    }
+    static func parse(_ url: URL) -> Self? {
+        do { return try checked(url) } catch { return nil }
+    }
+    private static func checked(_ url: URL) throws -> Self {
+        guard url.absoluteString.utf16.count<=32768, let c=URLComponents(url:url,resolvingAgainstBaseURL:false),
+              c.scheme=="youtubetranscript", c.host=="transcript", c.path.isEmpty, c.user==nil, c.password==nil,
+              c.port==nil, c.fragment==nil, let items=c.queryItems else { throw TranscriptError.invalid }
+        var values=[String:String]()
+        for item in items {
+            guard keys.contains(item.name), values[item.name]==nil, let value=item.value,
+                  !value.contains("\u{0}"), item.name=="url" || clean(value) else { throw TranscriptError.invalid }
+            values[item.name]=value
+        }
+        guard let input=values["url"], let video=Video.parse(input),
+              !(values["provider"] != nil && values["profile"] != nil),
+              !(values["callback"] != nil && values["x-success"] != nil) else { throw TranscriptError.invalid }
+        let timed=try bool(values["timestamps"])
+        let format: AutomationFormat
+        switch values["format"] {
+        case nil: format=timed==true ? .timed : .text
+        case "text","txt": format = .text
+        case "timed": format = .timed
+        case "json": format = .json
+        default: throw TranscriptError.invalid
+        }
+        if let timed, format != .json, timed != (format == .timed) { throw TranscriptError.invalid }
+        var timeout: Int?
+        if let raw=values["timeout"] {
+            guard let n=Int(raw), (1...900).contains(n) else { throw TranscriptError.invalid }
+            timeout=n
+        }
+        if let id=values["request_id"], id.range(of:#"^[A-Za-z0-9._-]{1,80}$"#,options:.regularExpression)==nil { throw TranscriptError.invalid }
+        return try Self(video:video,auto:bool(values["auto"]),copy:bool(values["copy"]),format:format,
+            provider:identifier(values["provider"]),profile:identifier(values["profile"]),timeout:timeout,
+            saveHistory:bool(values["save_history"]),requestID:values["request_id"],returnFocus:bool(values["return_focus"]),
+            success:checkedCallback(values["x-success"] ?? values["callback"]),error:checkedCallback(values["x-error"]),cancel:checkedCallback(values["x-cancel"]))
+    }
+}
