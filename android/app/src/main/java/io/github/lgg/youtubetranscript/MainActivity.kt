@@ -22,6 +22,8 @@ import java.util.UUID
 class MainActivity: AppCompatActivity() {
     private val model: TranscriptModel by viewModels()
     private var suggestClipboard = true
+    private var lastClipboardId: String? = null
+    private var previousClipboardTimestamp: Long? = null
     private var explicitQuickEntry = false
     private var preparingShare = false
     private val saveTranscript = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
@@ -32,7 +34,7 @@ class MainActivity: AppCompatActivity() {
         suggestClipboard = savedInstanceState == null
         enableEdgeToEdge()
         if(savedInstanceState == null) handle(intent)
-        setContent { TranscriptApp(model,::paste,::copy,::export,::share) }
+        setContent { TranscriptApp(model,::paste,::copy,::export,::share,::suggestOnMain,::clearInput) }
         lifecycleScope.launch(Dispatchers.IO) { pruneSharedFiles() }
     }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); handle(intent) }
@@ -50,19 +52,40 @@ class MainActivity: AppCompatActivity() {
             if(hasWindowFocus()) suggest()
         }
     }
+    override fun onResume() {
+        super.onResume()
+        suggestClipboard = model.input.isBlank() && !explicitQuickEntry
+        if(hasWindowFocus()) suggest()
+    }
+    private fun suggestOnMain() {
+        if(model.input.isBlank()) { suggestClipboard = true; if(hasWindowFocus()) suggest() }
+    }
+    private fun clearInput() {
+        // Remember the current clip even when manually clearing a pasted URL.
+        readClipboard()
+        model.setInputValue("")
+    }
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if(hasFocus) suggest() }
     private fun suggest() {
         if(!suggestClipboard) return
         suggestClipboard = false
         val accept = explicitQuickEntry || model.input.isBlank()
+        val quick = explicitQuickEntry
         explicitQuickEntry = false
-        if(model.autoPaste && !model.busy && accept) readClipboard()?.let { id ->
-            if (Video.parse(model.input) != id) model.setInputValue(Video.url(id))
+        if(model.autoPaste && !model.busy && accept) {
+            val priorId = lastClipboardId
+            val priorTime = previousClipboardTimestamp
+            readClipboard()?.let { id ->
+                if ((quick || id != priorId || previousClipboardTimestamp != priorTime) && Video.parse(model.input) != id) model.setInputValue(Video.url(id))
+            }
         }
     }
     private fun readClipboard(): String? = runCatching {
         val clip = getSystemService(ClipboardManager::class.java).primaryClip ?: return null
-        if(clip.itemCount == 0) null else Video.parse(clip.getItemAt(0).text?.toString().orEmpty())
+        previousClipboardTimestamp = clip.description.timestamp
+        val id = if(clip.itemCount == 0) null else Video.parse(clip.getItemAt(0).text?.toString().orEmpty())
+        lastClipboardId = id
+        id
     }.getOrNull()
     private fun paste() {
         val id = readClipboard()
