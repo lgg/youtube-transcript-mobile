@@ -190,4 +190,22 @@
     <string name="guide_test_share">Test Share menu</string>
     <string name="guide_quick_title">Quick access</string>
     <string name="guide_quick_steps">Add a shortcut, widget or tile and confirm the system prompt. Tap the added item to test it. If no prompt appears, check launcher and app permissions.</string>
+    <string name="custom_providers">Custom providers</string>
+    <string name="add_custom_provider">Add custom provider</string>
+    <string name="custom_name">Name</string>
+    <string name="custom_endpoint">HTTPS endpoint</string>
+    <string name="custom_https">HTTPS only on Android; local servers need HTTPS with a trusted certificate.</string>
+    <string name="custom_parameter">Parameter name</string>
+    <string name="custom_send_id">Send video ID instead of URL</string>
+    <string name="custom_path">Response path (empty for root)</string>
+    <string name="custom_text_field">Segment text field</string>
+    <string name="custom_start_field">Start field in seconds</string>
+    <string name="custom_header">Auth header (empty = none)</string>
+    <string name="custom_bearer">Bearer token</string>
+    <string name="custom_delete_key">Delete saved API key</string>
+    <string name="custom_invalid">Check endpoint settings and credentials.</string>
+    <string name="custom_test_ok">Connection OK, characters received</string>
+    <string name="custom_test">Test connection</string>
+    <string name="custom_confirm_delete">Remove this provider from all fallback profiles? The saved key is retained unless explicitly deleted.</string>
+    <string name="custom_delete">Delete provider</string>
 </resources>
