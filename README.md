@@ -147,11 +147,10 @@ On Windows use `gradlew.bat`. GitHub Actions verifies changes on `windows-latest
 Swift, SwiftUI and Foundation; iOS 16+, ARM64. Local builds require macOS with Xcode and the iPhoneOS SDK. From the repository root:
 
 ```sh
-swift test --package-path ios
 bash scripts/ios-ci.sh
 ```
 
-The second command already includes tests, compilation, verification and IPA packaging. CI uses GitHub-hosted `macos-15`; the published Preview IPA requires personal re-signing with AltStore Classic / SideStore. The sideloading source is updated independently of application builds.
+This command includes tests, compilation, verification and IPA packaging. CI uses GitHub-hosted `macos-15`; the published Preview IPA requires personal re-signing with AltStore Classic / SideStore. The sideloading source is updated independently of application builds.
 
 [More about iOS development](ios/README.md) · [Build and releases](docs/releases.md)
 
