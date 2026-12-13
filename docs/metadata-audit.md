@@ -38,3 +38,10 @@ Scope: Mobile 1.6.0, issue [#32](https://github.com/lgg/youtube-transcript-mobil
 ## Release gate
 
 All M01–M08 criteria in #32 remain open until their applicable implementation, source/compiled artifact checks and consumer acceptance are recorded. No catalog should advertise an unimplemented feature or an unpublished version. Preserve historical asset identity, existing signature policy and CI content-key reuse.
+
+## Source implementation checkpoint
+
+- M01/M03: canonical iOS display name, preserved IDs, localized metadata, Siri alternatives, App Shortcuts action and Share Extension source. Xcode project generation replaces raw Swift executable compilation; the build must check embedded extension and App Intents metadata. No private transcript content is indexed.
+- M02: existing launcher/widget/shortcut branding remains; Android now declares the authenticated IPC and Locale plugin channels. Real Tasker/MacroDroid and launcher discovery still need verification.
+- M04: inspected upstream LCAppInfo, LaunchAppIntent and share extension code. Pass the entire guest request in URL-encoded Base64 through the host open-url field, not by adding guest query parameters to the host URL. A named completion shortcut is a fallback; exact system callback shape and prior-app restoration require device acceptance.
+- M05–M08: source marketing versions set to 1.6.0, Android build 12 and iOS build 5. Historical release catalogs must remain unchanged until real assets exist. Catalog schema and packaging checks, real screenshots, installer acceptance and final CI remain open.
