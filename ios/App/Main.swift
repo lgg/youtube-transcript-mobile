@@ -61,7 +61,7 @@ struct TextDocument: FileDocument {
     }
     func acceptURL(_ url: URL) -> Bool {
         guard let id=LaunchLink.video(url) else { return false }
-        cancel(); result=nil; input=Video.url(id); return true
+        clipboardInspection=UUID(); cancel(); result=nil; input=Video.url(id); return true
     }
     @Published var timeout = 30.0
     @Published var theme = "system"
@@ -69,21 +69,26 @@ struct TextDocument: FileDocument {
     private var task: Task<Void,Never>?
     private var generation = UUID()
     private var clipboardChange: Int?
+    private var clipboardInspection=UUID()
     func inspectClipboard() {
         let board = UIPasteboard.general
         let change = board.changeCount
         guard input.isEmpty, clipboardChange != change else { return }
         clipboardChange = change
+        clipboardInspection=UUID()
+        let inspection=clipboardInspection
         board.detectPatterns(for: [.probableWebURL]) { result in
             Task { @MainActor in
-                guard case .success(let patterns) = result, patterns.contains(.probableWebURL),
+                guard self.clipboardInspection == inspection, case .success(let patterns) = result, patterns.contains(.probableWebURL),
                       self.input.isEmpty, board.changeCount == change,
                       let text = board.string, let id = Video.parse(text) else { return }
                 self.input = Video.url(id)
             }
         }
     }
+    func manualPaste() { clipboardInspection=UUID(); clipboardChange=UIPasteboard.general.changeCount; if let value=UIPasteboard.general.string { input=value } }
     func clearInput() {
+        clipboardInspection=UUID()
         clipboardChange = UIPasteboard.general.changeCount
         input = ""
         cancel()
@@ -116,13 +121,14 @@ struct TextDocument: FileDocument {
         guard let id = Video.parse(input) else { status = "Invalid YouTube link or video ID."; return }
         result = nil; busy = true
         let token = generation, providers = chain ? Array(order.prefix(10)) : [selected], limit = chain ? timeout : 90
+        let profiles=customProviders
         task = Task {
             var last = ""
             for p in providers {
                 if Task.isCancelled || generation != token { return }
                 status = name(p) + "…"
                 do {
-                    let t = try await Client.fetch(p,id:id,key:Keys.read(p),timeout:limit,custom:config(p))
+                    let t = try await Client.fetch(p,id:id,key:Keys.read(p),timeout:limit,custom:profiles.first{$0.provider==p})
                     guard !Task.isCancelled, generation == token else { return }
                     result = t; history.removeAll {$0.id == t.id}; history.insert(t,at:0)
                     if history.count > 200 { history = Array(history.prefix(200)) }
@@ -164,7 +170,7 @@ struct Home: View {
                         if !model.input.isEmpty {
                             Button { model.clearInput(); inputFocused=false } label: { Image(systemName:"xmark.circle.fill").foregroundStyle(.secondary) }.accessibilityLabel("Clear")
                         }
-                        Button { if let value = UIPasteboard.general.string { model.input = value }; inputFocused=false } label: { Image(systemName:"clipboard") }.accessibilityLabel("Paste")
+                        Button { model.manualPaste(); inputFocused=false } label: { Image(systemName:"clipboard") }.accessibilityLabel("Paste")
                     }.padding(12).background(Color(uiColor:.secondarySystemBackground),in:RoundedRectangle(cornerRadius:14))
                     if !model.chain { Picker("Provider",selection:$model.selected) { ForEach(model.catalog) { Text(model.name($0)).tag($0) } }.onChange(of:model.selected) { _ in model.preferences() } }
                     else { Text("Fallback · \(model.order.count) providers").font(.footnote).foregroundStyle(.secondary).frame(maxWidth:.infinity) }
@@ -207,7 +213,7 @@ struct HistoryView: View {
     var body: some View {
         NavigationStack {
             List {
-                ForEach(model.history.filter { search.isEmpty || ($0.title+" "+ $0.video+" "+($0.providerName ?? model.name($0.provider))+" "+$0.plain).localizedCaseInsensitiveContains(search) }) { t in
+                ForEach(model.history.filter { search.isEmpty || ($0.title + " " + $0.video + " " + ($0.providerName ?? model.name($0.provider)) + " " + $0.plain).localizedCaseInsensitiveContains(search) }) { t in
                     Button { model.cancel(); model.result=t; model.input=Video.url(t.video); open() } label: {
                         VStack(alignment:.leading) { Text(t.title).font(.headline); Text((t.providerName ?? model.name(t.provider))+" · "+t.date.formatted(date:.abbreviated,time:.omitted)).font(.caption).foregroundStyle(.secondary) }
                     }.swipeActions { Button(role:.destructive) { model.history.removeAll{$0.id==t.id}; model.persist() } label: { Label("Delete",systemImage:"trash") } }
@@ -225,7 +231,7 @@ struct KeyEditor: View {
     var body: some View {
         VStack(alignment:.leading) {
             SecureField(Keys.read(provider).isEmpty ? LocalizedStringKey("Enter API key") : LocalizedStringKey("Replace saved key"),text:$key).textInputAutocapitalization(.never).autocorrectionDisabled()
-            HStack { Button("Save") { if Keys.save(provider,key) { message="Saved"; key=""; onSave() } else { message="Keychain error" } }.disabled(key.isEmpty); Button("Delete API key",role:.destructive) { if Keys.save(provider,"") { message="Removed"; key=""; onDelete() } else { message="Keychain error" } } }
+            HStack { Button("Save") { if Keys.save(provider,key) { message="Saved"; key=""; onSave() } else { message="Keychain error" } }.disabled(key.isEmpty || key.utf8.count>4096 || !key.utf8.allSatisfy{ (33...126).contains($0) }); Button("Delete API key",role:.destructive) { if Keys.save(provider,"") { message="Removed"; key=""; onDelete() } else { message="Keychain error" } } }.buttonStyle(.borderless)
             if !message.isEmpty { Text(LocalizedStringKey(message)).font(.caption) }
         }
     }
@@ -477,6 +483,7 @@ struct GuideView: View {
             .preferredColorScheme(model.theme == "dark" ? .dark : model.theme == "light" ? .light : nil)
             .environment(\.locale,model.locale == "system" ? .current : Locale(identifier:model.locale))
             .id(model.locale)
+            .onChange(of:model.locale) { _ in model.preferences() }
         }
     }
 }
