@@ -1,0 +1,35 @@
+package io.github.lgg.youtubetranscript
+
+internal data class AutomationCompletion(val request: AutomationRequest,val status: AutomationStatus,val payload: String="")
+internal data class FetchSelection(val sources: List<Provider>,val sequential: Boolean,val perProviderTimeout: Long)
+
+internal fun resolveFetchSelection(request: AutomationRequest?,selected: Provider,chainEnabled: Boolean,profiles: ChainProfiles,catalog: List<Provider>): FetchSelection {
+    request?.provider?.let { name ->
+        val matches=catalog.filter { it.name==name || it.label==name }
+        require(matches.size==1)
+        return FetchSelection(matches, false,90)
+    }
+    val profile=request?.profile?.let { name ->
+        val matches=profiles.items.filter { it.id==name || it.name==name }
+        require(matches.size==1)
+        matches.single()
+    } ?: profiles.active
+    return if(chainEnabled || request?.profile!=null) FetchSelection(profile.enabledProviders,true,profile.timeoutSeconds.toLong())
+        else FetchSelection(listOf(selected),false,90)
+}
+
+/** The same provider/cache/fallback execution path serves interactive and automation calls. */
+internal suspend fun fetchTranscript(
+    id: String, selection: FetchSelection,client: ProviderClient,history: List<Transcript>,refresh: Boolean,
+    keyAvailable: (Provider)->Boolean,key: suspend (Provider)->String,custom: (Provider)->CustomProvider?,
+    onAttempt: (Int,Provider)->Unit={_,_->},onFailure: (Provider,Failure)->Unit={_,_->}
+): Transcript {
+    suspend fun attempt(source: Provider): Transcript {
+        if(!refresh && !source.isCustom) history.firstOrNull { it.id==id && it.provider==source }?.let { return it }
+        if(source.requiresKey && !keyAvailable(source)) throw TranscriptException(Failure.KEY)
+        return client.get(source,id,if(source.requiresKey) key(source) else "",selection.perProviderTimeout,custom(source))
+    }
+    return if(selection.sequential) firstSuccessful(selection.sources,onAttempt,onFailure,::attempt)
+        ?: throw TranscriptException(Failure.EXHAUSTED)
+    else attempt(selection.sources.single())
+}

@@ -461,6 +461,24 @@ private fun AutomationSettings(model: TranscriptModel) {
         Switch(checked=model.autoFetch,onCheckedChange=model::selectAutoFetch,enabled=model.autoPaste,colors=green)
     }
     SupportingText(stringResource(R.string.auto_fetch_hint))
+    val options=listOf(
+        Triple(R.string.automation_links,model.automationLinks,model::selectAutomationLinks),
+        Triple(R.string.automation_shares,model.automationShares,model::selectAutomationShares),
+        Triple(R.string.automation_copy,model.automationCopy,model::selectAutomationCopy),
+        Triple(R.string.automation_callbacks,model.automationCallbacks,model::selectAutomationCallbacks)
+    )
+    for((label,value,update) in options) {
+        HorizontalDivider()
+        Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically) {
+            Text(stringResource(label),Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
+            Switch(checked=value,onCheckedChange=update,colors=green)
+        }
+    }
+    if(model.automationCallbacks) {
+        OutlinedTextField(value=model.trustedCallbacks,onValueChange=model::setTrustedCallbacks,
+            modifier=Modifier.fillMaxWidth(),label={Text(stringResource(R.string.automation_trusted))},minLines=2,maxLines=5)
+        SupportingText(stringResource(R.string.automation_trusted_hint))
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

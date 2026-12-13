@@ -7,6 +7,8 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.activity.result.contract.ActivityResultContracts
@@ -28,7 +30,7 @@ class MainActivity: AppCompatActivity() {
     private val clipboard by lazy { getSystemService(ClipboardManager::class.java) }
     private val observation = ClipboardObservation()
     private var mainVisible = false
-    private var resumed = false
+    private var resumed by androidx.compose.runtime.mutableStateOf(false)
     private var suppressNextObservation = false
     private var copying = false
     private val clipboardListener = ClipboardManager.OnPrimaryClipChangedListener { if(!copying) suggest() }
@@ -43,6 +45,7 @@ class MainActivity: AppCompatActivity() {
         if(savedInstanceState == null) handle(intent)
         setContent {
             LaunchedEffect(model.ready,model.autoPaste) { if(model.ready) suggest() }
+            LaunchedEffect(model.completion,resumed) { if(resumed) deliverCompletion() }
             TranscriptApp(model,::paste,::copy,::export,::share,::mainVisibilityChanged,::clearInput,::suppressClipboard)
         }
         lifecycleScope.launch(Dispatchers.IO) { pruneSharedFiles() }
@@ -54,12 +57,34 @@ class MainActivity: AppCompatActivity() {
             model.newEntry()
             if(intent.action==Intent.ACTION_VIEW && intent.dataString=="youtubetranscript://launch") { suggest(); return }
             suppressClipboard()
-            val shared=if(intent.action==Intent.ACTION_VIEW) Video.launchLink(intent.dataString.orEmpty())?.let(Video::url).orEmpty()
-                else intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty()
-            model.acceptShared(shared)
+            val request=if(intent.action==Intent.ACTION_VIEW) AutomationRequest.parse(intent.dataString.orEmpty())
+                else Video.parse(intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty())?.let { AutomationRequest(it) }
+            if(request!=null) model.acceptAutomation(request,intent.action==Intent.ACTION_SEND)
+            else if(!model.busy) model.acceptShared("")
         } else if(intent.action==ACTION_OPEN_TRANSCRIPT) {
             model.newEntry()
             suggest()
+        }
+    }
+    private fun deliverCompletion() {
+        val event=model.takeCompletion() ?: return
+        val request=event.request
+        val destination=when(event.status) {
+            AutomationStatus.SUCCESS -> request.success
+            AutomationStatus.ERROR -> request.error
+            AutomationStatus.CANCEL -> request.cancel
+        }
+        if(event.status==AutomationStatus.SUCCESS && request.copy==true && model.automationCopy) copy(event.payload)
+        if(destination==null || !model.automationCallbacks || destination !in model.trustedCallbacks.lineSequence().map(String::trim).toSet()) return
+        val callback=request.callbackUrl(event.status,event.payload)
+        if(callback==null) {
+            Toast.makeText(this,R.string.automation_callback_too_large,Toast.LENGTH_LONG).show()
+            return
+        }
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW,android.net.Uri.parse(callback)).addCategory(Intent.CATEGORY_BROWSABLE))
+        } catch (_: Exception) {
+            Toast.makeText(this,R.string.automation_callback_failed,Toast.LENGTH_LONG).show()
         }
     }
     override fun onResume() {
@@ -95,7 +120,7 @@ class MainActivity: AppCompatActivity() {
     }
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if(hasFocus) suggest() }
     private fun suggest() {
-        if(!resumed || !mainVisible || !model.ready || !hasWindowFocus() || !model.autoPaste || copying) return
+        if(!resumed || !mainVisible || !model.ready || !hasWindowFocus() || !model.autoPaste || copying || model.busy || model.completion!=null) return
         val timestamp=runCatching { clipboard.primaryClipDescription?.timestamp }.getOrNull()
         if(!suppressNextObservation && timestamp!=null && timestamp>0 && observation.last?.timestamp==timestamp) return
         val clip=readClipboard() ?: return

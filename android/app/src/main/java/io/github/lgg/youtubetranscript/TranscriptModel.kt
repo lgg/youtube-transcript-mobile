@@ -83,6 +83,23 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     var theme by mutableStateOf(storage.theme); private set
     var autoPaste by mutableStateOf(storage.autoPaste); private set
     var autoFetch by mutableStateOf(storage.autoFetch); private set
+    var automationLinks by mutableStateOf(storage.automationLinks); private set
+    var automationShares by mutableStateOf(storage.automationShares); private set
+    var automationCopy by mutableStateOf(storage.automationCopy); private set
+    var automationCallbacks by mutableStateOf(storage.automationCallbacks); private set
+    var trustedCallbacks by mutableStateOf(storage.trustedCallbacks); private set
+    internal var completion by mutableStateOf<AutomationCompletion?>(null); private set
+    private var pendingAutomation: AutomationRequest? = null
+    private var activeAutomation: AutomationRequest? = null
+    private var startWhenReady = false
+
+    fun selectAutomationLinks(value: Boolean) { automationLinks=value; storage.automationLinks=value }
+    fun selectAutomationShares(value: Boolean) { automationShares=value; storage.automationShares=value }
+    fun selectAutomationCopy(value: Boolean) { automationCopy=value; storage.automationCopy=value }
+    fun selectAutomationCallbacks(value: Boolean) { automationCallbacks=value; storage.automationCallbacks=value }
+    fun setTrustedCallbacks(value: String) { trustedCallbacks=value.take(8192); storage.trustedCallbacks=trustedCallbacks }
+    internal fun takeCompletion(): AutomationCompletion? = completion.also { completion=null }
+
     var trashRetention by mutableIntStateOf(storage.trashRetention); private set
     var history by mutableStateOf<List<Transcript>>(emptyList()); private set
     var trash by mutableStateOf<List<DeletedTranscript>>(emptyList()); private set
@@ -125,6 +142,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
             ready = true
             expireTrash()
             result?.let(::enrichTitle)
+            if(startWhenReady) { startWhenReady=false; get() }
         }
     }
 
@@ -180,6 +198,33 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
         } else {
             setInputValue(Video.url(id))
             failure = null
+        }
+    }
+
+    internal fun acceptAutomation(request: AutomationRequest, fromShare: Boolean) {
+        // A second external request must not replace an in-flight job or its result.
+        if (busy || completion != null || startWhenReady) return
+        val enabled=if(fromShare) automationShares else automationLinks
+        cancel()
+        setInputValue(Video.url(request.video))
+        updateTranscriptResult(null)
+        failure=null
+        if(!enabled) return
+        val allowed=trustedCallbacks.lineSequence().map(String::trim).filter(String::isNotEmpty).toSet()
+        val safe=request.copy(
+            copy=automationCopy && (request.copy ?: true),
+            success=request.success?.takeIf { automationCallbacks && it in allowed },
+            error=request.error?.takeIf { automationCallbacks && it in allowed },
+            cancel=request.cancel?.takeIf { automationCallbacks && it in allowed }
+        )
+        // Never silently execute a request that explicitly asked for an untrusted callback.
+        if(request.hasCallbacks && listOf(request.success,request.error,request.cancel)!=listOf(safe.success,safe.error,safe.cancel)) {
+            failure=Failure.INVALID
+            return
+        }
+        pendingAutomation=safe
+        if(request.auto != false) {
+            if(ready) get() else startWhenReady=true
         }
     }
 
@@ -285,6 +330,10 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     }
 
     fun cancel() {
+        activeAutomation?.let { completion=AutomationCompletion(it,AutomationStatus.CANCEL) }
+        activeAutomation=null
+        pendingAutomation=null
+        startWhenReady=false
         job?.cancel()
         titleJob?.cancel()
         job = null
@@ -324,60 +373,66 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
 
     fun get(refresh: Boolean = false) {
         if (busy || !ready || (!chainEnabled && keyStatuses[provider] == KeyStatus.SAVING)) return
+        val request=pendingAutomation
+        pendingAutomation=null
         val id = Video.parse(input) ?: run { failure = Failure.INVALID; return }
-        val selected = provider
-        val sequential = chainEnabled
-        val sources = if (sequential) activeChain.enabledProviders else listOf(selected)
-        val timeout = chainTimeoutSeconds.toLong()
-        failure = null
-        attemptFailures = emptyList()
-        if (!refresh && !sequential) {
-            history.firstOrNull { it.id == id && it.provider == selected && !selected.isCustom }?.let {
-                updateTranscriptResult(it)
-                enrichTitle(it)
-                return
+        val selection=try {
+            resolveFetchSelection(request,provider,chainEnabled,chainProfiles,catalog)
+        } catch (_: IllegalArgumentException) {
+            failure=Failure.INVALID
+            request?.let { completion=AutomationCompletion(it,AutomationStatus.ERROR,"invalid_selection") }
+            return
+        }
+        if(!refresh && !selection.sequential && request==null) {
+            val selected=selection.sources.single()
+            history.firstOrNull { it.id==id && it.provider==selected && !selected.isCustom }?.let {
+                updateTranscriptResult(it); enrichTitle(it); return
             }
         }
+        failure=null
+        attemptFailures=emptyList()
         titleJob?.cancel()
-        busy = true
-        if (!refresh) updateTranscriptResult(null)
-        job = viewModelScope.launch {
+        busy=true
+        activeAutomation=request
+        if(!refresh) updateTranscriptResult(null)
+        job=viewModelScope.launch {
             try {
-                attemptTotal = sources.size
-                val fetched = if (sequential) {
-                    firstSuccessful(sources, onAttempt = { index, source -> attemptStartedMs = android.os.SystemClock.elapsedRealtime(); attempt = index + 1 to source },
-                        onFailure = { source, reason -> attemptFailures = attemptFailures + (source to reason) }) { source ->
-                        // Cache is considered only when this source's turn is reached.
-                        val cached = if (!refresh) history.firstOrNull { it.id == id && it.provider == source && !source.isCustom } else null
-                        if (cached != null) cached else {
-                            if (!chainAvailable(source)) throw TranscriptException(Failure.KEY)
-                            val key = if (source.requiresKey) withContext(Dispatchers.IO) { storage.key(source) } else ""
-                            client.get(source,id,key,timeout,customConfig(source))
-                        }
-                    } ?: throw TranscriptException(Failure.EXHAUSTED)
-                } else {
-                    val key = if (selected.requiresKey) withContext(Dispatchers.IO) { storage.key(selected) } else ""
-                    client.get(selected,id,key,custom=customConfig(selected))
+                attemptTotal=selection.sources.size
+                val execute: suspend () -> Transcript = {
+                    fetchTranscript(
+                        id, selection, client, history, refresh,
+                        keyAvailable=::chainAvailable,
+                        key={ source -> withContext(Dispatchers.IO) { storage.key(source) } },
+                        custom=::customConfig,
+                        onAttempt={ index,source -> attemptStartedMs=android.os.SystemClock.elapsedRealtime(); attempt=index+1 to source },
+                        onFailure={ source,reason -> attemptFailures=attemptFailures+(source to reason) }
+                    )
                 }
+                val fetched=if(request?.timeout!=null) {
+                    withTimeoutOrNull(request.timeout*1000L) { execute() } ?: throw TranscriptException(Failure.TIMEOUT)
+                } else execute()
                 ensureActive()
-                attemptFailures = emptyList()
-                val item = if (normalizedVideoTitle(fetched.title,id) == null) fetched.copy(title=knownVideoTitle(history,id).orEmpty()) else fetched
+                val item=if(normalizedVideoTitle(fetched.title,id)==null) fetched.copy(title=knownVideoTitle(history,id).orEmpty()) else fetched
                 updateTranscriptResult(item)
-                history = listOf(item) + history.filterNot {
-                    it.id == id && it.provider == item.provider
+                if(request?.saveHistory!=false) {
+                    history=listOf(item)+history.filterNot { it.id==id && it.provider==item.provider }
+                    persistHistory()
+                    enrichTitle(item)
                 }
-                persistHistory()
-                enrichTitle(item)
+                attemptFailures=emptyList()
+                if(request!=null) completion=AutomationCompletion(request,AutomationStatus.SUCCESS,request.render(item))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: TranscriptException) {
                 ensureActive()
-                failure = e.reason
+                failure=e.reason
+                if(request!=null) completion=AutomationCompletion(request,AutomationStatus.ERROR,e.reason.name.lowercase(java.util.Locale.ROOT))
             } catch (_: Exception) {
                 ensureActive()
-                failure = Failure.NETWORK
+                failure=Failure.NETWORK
+                if(request!=null) completion=AutomationCompletion(request,AutomationStatus.ERROR,"network")
             } finally {
-                if (isActive) { busy = false; attempt = null }
+                if(isActive) { activeAutomation=null; busy=false; attempt=null }
             }
         }
     }

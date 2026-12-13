@@ -239,4 +239,12 @@
     <string name="empty_trash">Empty Trash</string>
     <string name="deleted_date">Deleted: %1$s</string>
     <string name="restore">Restore</string>
+    <string name="automation_links">Automatically process deep links</string>
+    <string name="automation_shares">Automatically process shared links</string>
+    <string name="automation_copy">Allow automatic result copy</string>
+    <string name="automation_callbacks">Allow trusted result callbacks</string>
+    <string name="automation_trusted">Trusted callback URLs</string>
+    <string name="automation_trusted_hint">One exact destination per line, including its query parameters. Only authorize apps and workflows you trust with transcript text.</string>
+    <string name="automation_callback_too_large">Result is too large for a URL callback. Full text remains in the app; copy or export it.</string>
+    <string name="automation_callback_failed">Could not open the callback destination. The result remains in the app.</string>
 </resources>

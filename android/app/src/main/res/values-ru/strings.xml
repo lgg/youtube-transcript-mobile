@@ -239,4 +239,12 @@
     <string name="empty_trash">Очистить корзину</string>
     <string name="deleted_date">Удалено: %1$s</string>
     <string name="restore">Восстановить</string>
+    <string name="automation_links">Автоматически обрабатывать диплинки</string>
+    <string name="automation_shares">Автоматически обрабатывать ссылки из меню Поделиться</string>
+    <string name="automation_copy">Разрешить автоматическое копирование</string>
+    <string name="automation_callbacks">Разрешить доверенные обратные вызовы</string>
+    <string name="automation_trusted">Доверенные URL обратных вызовов</string>
+    <string name="automation_trusted_hint">Один точный адрес на строку, включая параметры запроса. Разрешайте только приложения и сценарии, которым доверяете текст транскрипции.</string>
+    <string name="automation_callback_too_large">Результат слишком длинный для URL. Полный текст остаётся в приложении; скопируйте или сохраните его.</string>
+    <string name="automation_callback_failed">Не удалось открыть обратный вызов. Результат остаётся в приложении.</string>
 </resources>

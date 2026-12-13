@@ -59,6 +59,21 @@ class Storage(context: Context) {
     var autoFetch: Boolean
         get() = prefs.getBoolean("autoFetch",false)
         set(value) { prefs.edit { putBoolean("autoFetch",value) } }
+    var automationLinks: Boolean
+        get() = prefs.getBoolean("automationLinks",false)
+        set(value) { prefs.edit { putBoolean("automationLinks",value) } }
+    var automationShares: Boolean
+        get() = prefs.getBoolean("automationShares",false)
+        set(value) { prefs.edit { putBoolean("automationShares",value) } }
+    var automationCopy: Boolean
+        get() = prefs.getBoolean("automationCopy",false)
+        set(value) { prefs.edit { putBoolean("automationCopy",value) } }
+    var automationCallbacks: Boolean
+        get() = prefs.getBoolean("automationCallbacks",false)
+        set(value) { prefs.edit { putBoolean("automationCallbacks",value) } }
+    var trustedCallbacks: String
+        get() = prefs.getString("trustedCallbacks","").orEmpty()
+        set(value) { prefs.edit { putString("trustedCallbacks",value.take(8192)) } }
     var trashRetention: Int
         get() = prefs.getInt("trashRetention",30).takeIf { it in trashRetentionChoices } ?: 30
         set(value) { require(value in trashRetentionChoices); prefs.edit { putInt("trashRetention",value) } }
