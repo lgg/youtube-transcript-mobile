@@ -8,6 +8,8 @@
 
 Нативное приложение для Android и iOS с таймкодами, локальной историей и гибкими цепочками провайдеров
 
+**Установи один раз — получай транскрипты автоматически.** Передавай ссылки YouTube через Команды (Apple Shortcuts), Tasker или MacroDroid, получай субтитры в фоне без открытия основного интерфейса там, где это поддерживается, и копируй полный текст в буфер обмена или передавай его следующему действию. [Инструкция по настройке](automation.ru.md).
+
 [![Быстрая установка](https://img.shields.io/badge/%D0%91%D1%8B%D1%81%D1%82%D1%80%D0%B0%D1%8F%20%D1%83%D1%81%D1%82%D0%B0%D0%BD%D0%BE%D0%B2%D0%BA%D0%B0-242424?style=for-the-badge&logo=githubpages&logoColor=white)](https://lgg.github.io/youtube-transcript-mobile/)
 
 [![Obtainium · One Click](https://img.shields.io/badge/Obtainium%20%C2%B7%20One%20Click-242424?style=for-the-badge&logo=android&logoColor=white)](https://lgg.github.io/youtube-transcript-mobile/?install=obtainium)  [![AltStore · One Click](https://img.shields.io/badge/AltStore%20%C2%B7%20One%20Click-242424?style=for-the-badge&logo=apple&logoColor=white)](https://lgg.github.io/youtube-transcript-mobile/?install=altstore)

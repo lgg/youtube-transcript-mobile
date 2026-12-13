@@ -8,6 +8,8 @@
 
 A native app for Android and iOS with timestamps, local history and configurable provider fallback.
 
+**Install once, automate your transcripts.** Send a YouTube link through Apple Shortcuts, Tasker or MacroDroid, retrieve captions without opening the main app when supported, and copy the full transcript to your clipboard or pass it to the next action. [Setup guide](docs/automation.md).
+
 [![Quick Install](https://img.shields.io/badge/Quick%20Install-242424?style=for-the-badge&logo=githubpages&logoColor=white)](https://lgg.github.io/youtube-transcript-mobile/)
 
 [![Obtainium · One Click](https://img.shields.io/badge/Obtainium%20%C2%B7%20One%20Click-242424?style=for-the-badge&logo=android&logoColor=white)](https://lgg.github.io/youtube-transcript-mobile/?install=obtainium)  [![AltStore · One Click](https://img.shields.io/badge/AltStore%20%C2%B7%20One%20Click-242424?style=for-the-badge&logo=apple&logoColor=white)](https://lgg.github.io/youtube-transcript-mobile/?install=altstore)
