@@ -201,11 +201,7 @@ struct TextDocument: FileDocument {
                     let t = try await Client.fetch(p,id:id,key:Keys.read(p),timeout:limit,custom:profiles.first{$0.provider==p})
                     guard !Task.isCancelled, generation == token else { return }
                     result = t; history.removeAll {$0.id == t.id}; history.insert(t,at:0)
-                    var chars=0
-                    history=Array(history.prefix(50).prefix { item in
-                        chars += item.plain.utf16.count+(item.timed?.utf16.count ?? 0)+item.title.utf16.count
-                        return chars<=4_000_000
-                    })
+                    if history.count > 200 { history = Array(history.prefix(200)) }
                     status = ""; busy = false; persist(); return
                 } catch { last = name(p) + ": " + describe(error) }
             }
