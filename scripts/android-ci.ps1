@@ -40,34 +40,29 @@ switch ($Operation) {
         }
         if ($env:GITHUB_REF -ne 'refs/heads/master') { throw 'Stable releases must use master.' }
         $version = Get-Version
-        if ([version]$version.Name -lt [version]'1.5.0') { throw 'New signing identity starts at Android 1.5.0.' }
-        if (-not $env:ANDROID_RELEASE_KEYSTORE_B64 -or -not $env:ANDROID_RELEASE_KEYSTORE_PASSWORD -or
-            $env:ANDROID_SIGNING_CERT_SHA256 -notmatch '^[0-9a-f]{64}$') {
-            throw 'Initialize the new permanent release key once using scripts/setup-android-signing.ps1. No legacy key is required.'
-        }
         $tags = & gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" --paginate --jq '.[].tag_name'
         if ($LASTEXITCODE -ne 0) { throw 'Could not list releases' }
         if ($version.Tag -in $tags) { throw 'Release already exists; increment version and code.' }
         $key = Get-KeyPath
         Write-Output "::add-mask::$key"
         if (Test-Path $key) { throw 'Signing file already exists.' }
-        $bytes = [Convert]::FromBase64String($env:ANDROID_RELEASE_KEYSTORE_B64)
-        $stream = [IO.File]::Open($key, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
-        try {
-            if (-not $IsWindows) { Invoke-Checked chmod @('600',$key) }
-            $stream.Write($bytes, 0, $bytes.Length)
-        } finally {
-            $stream.Dispose()
-            [Array]::Clear($bytes,0,$bytes.Length)
-        }
+        # Disposable signing identity for direct sideload builds. Never publish private key material.
+        $passwordBytes = New-Object byte[] 32
+        $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+        try { $rng.GetBytes($passwordBytes) } finally { $rng.Dispose() }
+        $env:ANDROID_RELEASE_KEYSTORE_PASSWORD = [Convert]::ToBase64String($passwordBytes)
+        [Array]::Clear($passwordBytes,0,$passwordBytes.Length)
+        Write-Output "::add-mask::$env:ANDROID_RELEASE_KEYSTORE_PASSWORD"
+        Invoke-Checked keytool @('-genkeypair','-storetype','PKCS12','-keystore',$key,'-alias','release','-keyalg','RSA','-keysize','3072','-sigalg','SHA256withRSA','-validity','12000','-dname','CN=YouTube Transcript Mobile Sideload','-storepass:env','ANDROID_RELEASE_KEYSTORE_PASSWORD','-keypass:env','ANDROID_RELEASE_KEYSTORE_PASSWORD','-noprompt')
         $certificate = Join-Path $env:RUNNER_TEMP 'android-release-cert.der'
         try {
             Invoke-Checked keytool @('-exportcert','-storetype','PKCS12','-keystore',$key,'-alias','release','-storepass:env','ANDROID_RELEASE_KEYSTORE_PASSWORD','-file',$certificate)
             $actual = (Get-FileHash $certificate -Algorithm SHA256).Hash.ToLowerInvariant()
-            if ($actual -ne $env:ANDROID_SIGNING_CERT_SHA256.ToLowerInvariant()) { throw 'Configured signing certificate does not match the permanent release certificate.' }
+            "ANDROID_SIGNING_CERT_SHA256=$actual" >> $env:GITHUB_ENV
         } finally {
             if (Test-Path $certificate) { Remove-Item -Force $certificate }
         }
+        "ANDROID_RELEASE_KEYSTORE_PASSWORD=$env:ANDROID_RELEASE_KEYSTORE_PASSWORD" >> $env:GITHUB_ENV
         "ANDROID_KEYSTORE=$key" >> $env:GITHUB_ENV
     }
     'release' {
@@ -93,19 +88,7 @@ switch ($Operation) {
         if ($LASTEXITCODE -ne 0) { throw 'APK signature invalid.' }
         $signature | Write-Host
         $expected = $env:ANDROID_SIGNING_CERT_SHA256
-        if ($expected -notmatch '^[0-9a-f]{64}$' -or ($signature -join " ") -notmatch ("(?i)Signer #1 certificate SHA-256 digest:\s*" + $expected)) { throw 'APK signing certificate differs from the configured permanent release key.' }
-        # The first release in the new signing era establishes the public continuity anchor.
-        if ([version]$version.Name -gt [version]'1.5.0') {
-            $anchor = Join-Path $env:RUNNER_TEMP 'android-signing-anchor'
-            New-Item -ItemType Directory -Force $anchor | Out-Null
-            try {
-                Invoke-Checked gh @('release','download','android-v1.5.0','--repo',$env:GITHUB_REPOSITORY,'--pattern','YouTubeTranscript-Android-1.5.0.apk','--dir',$anchor,'--clobber')
-                $oldSignature = & $signer verify --print-certs (Join-Path $anchor 'YouTubeTranscript-Android-1.5.0.apk')
-                if ($LASTEXITCODE -ne 0 -or ($oldSignature -join " ") -notmatch ("(?i)Signer #1 certificate SHA-256 digest:\s*" + $expected)) {
-                    throw 'Signing identity differs from the Android 1.5.0 continuity anchor.'
-                }
-            } finally { Remove-Item -Recurse -Force $anchor }
-        }
+        if ($expected -notmatch '^[0-9a-f]{64}$' -or ($signature -join " ") -notmatch ("(?i)Signer #1 certificate SHA-256 digest:\s*" + $expected)) { throw 'APK signing certificate differs from the key generated for this publication.' }
         $badging = & $aapt dump badging $apk
         if ($LASTEXITCODE -ne 0 -or -not (($badging -join " ") -like "*name='$package' versionCode='$($version.Code)' versionName='$($version.Name)'*")) {
             throw 'APK identity or version mismatch.'
@@ -116,7 +99,7 @@ switch ($Operation) {
         Copy-Item $apk "dist/$name" -Force
         $hash = (Get-FileHash "dist/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
         "$hash  $name" | Set-Content -Encoding ascii "dist/$name.sha256"
-        $notes = "Android $($version.Name). Non-debuggable release build. Uses the permanent release signing key introduced in 1.5.0. Upgrading from 1.4.3 or earlier requires one uninstall/reinstall; later releases support in-place upgrades. See CHANGELOG.md."
+        $notes = "Android $($version.Name). Non-debuggable release build. Automatically signed for direct sideloading with a disposable key. Existing installations with a different signature must be uninstalled first; uninstalling removes local app data. Future releases may require reinstalling too. See CHANGELOG.md."
         $releaseFlag = '--latest'
         $source = (& git rev-parse HEAD).Trim()
         if ($LASTEXITCODE -ne 0 -or $source -notmatch '^[0-9a-f]{40}$') { throw 'Cannot identify release source.' }
@@ -136,5 +119,6 @@ switch ($Operation) {
         if (Test-Path $key) { Remove-Item -Force $key }
         $aligned = Join-Path $env:RUNNER_TEMP 'release-aligned.apk'
         if (Test-Path $aligned) { Remove-Item -Force $aligned }
+        'ANDROID_RELEASE_KEYSTORE_PASSWORD=' >> $env:GITHUB_ENV
     }
 }

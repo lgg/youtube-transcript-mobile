@@ -5,7 +5,7 @@
 - Center the empty-state form, use compact primary action and a clear-link icon; dismiss the keyboard on submission, result, outside tap and scrolling. Keep the full transcript reader and balance copy/export actions.
 - Foreground clipboard detection, no repeated insertion after clear, and native Guide with Share/deep-link tests, shortcut, widget, tile and permission actions.
 - Custom HTTPS providers with stable IDs, GET/POST, JSON/text response mapping, secure individual credentials, test connection and fallback profile integration. Preserve all 18 built-in adapters and existing stored settings.
-- Build unsigned APK once; release after merge consumes the verified artifact and signs it without recompiling. The package ID is retained, but 1.5.0 starts a new permanent signing identity by owner decision. Uninstall 1.4.3 or earlier once before installing 1.5.0; subsequent updates keep the new signing certificate. Uninstalling removes local app data.
+- Build unsigned APK once; release after merge consumes the verified artifact and signs it without recompiling. The package ID is retained. GitHub Actions automatically signs each release with a disposable key. Existing installations with a different certificate require uninstall/reinstall; export important local data beforehand. No signing secrets or manual setup required.
 
 ## iOS 1.0.2
 

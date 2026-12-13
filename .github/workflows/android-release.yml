@@ -4,6 +4,7 @@ on:
     branches: [master]
     types: [opened, synchronize, reopened, closed]
     paths:
+      - 'scripts/android-ci.ps1'
       - 'android/**'
       - '!android/README.md'
       - '!android/README.ru.md'
@@ -183,20 +184,14 @@ jobs:
       - name: Prepare signing key
         env:
           GH_TOKEN: ${{ github.token }}
-          ANDROID_RELEASE_KEYSTORE_B64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_B64 }}
-          ANDROID_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
-          ANDROID_SIGNING_CERT_SHA256: ${{ vars.ANDROID_SIGNING_CERT_SHA256 }}
         shell: pwsh
         run: ./scripts/android-ci.ps1 -Operation prepare
       - name: Sign existing APK
-        env:
-          ANDROID_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
         shell: pwsh
         run: ./scripts/android-ci.ps1 -Operation release
       - name: Verify signature, version and publish
         env:
           GH_TOKEN: ${{ github.token }}
-          ANDROID_SIGNING_CERT_SHA256: ${{ vars.ANDROID_SIGNING_CERT_SHA256 }}
         shell: pwsh
         run: ./scripts/android-ci.ps1 -Operation publish
       - name: Remove signing file

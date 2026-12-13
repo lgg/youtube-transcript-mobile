@@ -72,7 +72,7 @@ The recommended way to install on Android and iOS: automatic platform detection,
 
 </div>
 
-**Android 1.5.0 signing migration:** uninstall 1.4.3 or earlier once before installing the new release. Save important local data first; uninstalling removes app settings, history and keys. Subsequent updates use the same new signing identity.
+**Android signing:** APKs are automatically signed on GitHub Actions without manual key setup. Uninstall the previous version before installing an APK with a different signature (local data is erased); export important transcripts first. Each new release uses a new signing identity.
 
 ### Manual installation
 

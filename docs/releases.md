@@ -13,13 +13,11 @@ Only application-changing PRs or an explicit verify operation invoke the planner
 
 ## Android release setup
 
-The release is a non-debuggable Android APK. Starting with Android 1.5.0, the owner explicitly authorized a new permanent signing identity; the package ID stays unchanged. Android 1.4.3 and earlier must be uninstalled once before installing 1.5.0. Export important transcripts first if needed: uninstalling removes local history, settings and stored keys. All subsequent releases use the same new signing certificate and support in-place upgrades.
+Android is distributed as a non-debuggable, automatically signed sideload APK. GitHub-hosted CI generates a disposable signing key for each unpublished version, signs the verified unsigned APK and verifies its signature, package, version and checksum. The key is deleted after publication. No repository secrets, local runner or manual setup are needed.
 
-Current CI uses standard GitHub-hosted Windows runners, JDK 21, the Gradle wrapper, Android SDK 36 and Build Tools 36.0.0. No previous machine or key is needed. The unsigned APK from successful verification is retained and signed without recompilation.
+The package ID remains unchanged. Since the signing certificate changes between releases, upgrading an existing installation requires uninstalling the old app and installing the new APK. Uninstallation clears local app data; export important transcripts beforehand. Seamless in-place updates would require a persistent private signing key, which is intentionally not configured in this distribution mode.
 
-One-time owner bootstrap on any Windows PC with GitHub CLI and a Java JDK: run [scripts/setup-android-signing.ps1](../scripts/setup-android-signing.ps1). It generates a new RSA-3072 PKCS12 key using a random password, stores the encrypted keystore and password as repository Actions secrets (`ANDROID_RELEASE_KEYSTORE_B64` and `ANDROID_RELEASE_KEYSTORE_PASSWORD`), and publishes only the certificate SHA-256 as the repository variable `ANDROID_SIGNING_CERT_SHA256`. It keeps a private local backup protected by Windows user DPAPI, never uploads the key to the public repository or artifacts, and does not replace existing signing configuration. GitHub CLI authorization must have repository Secrets write permission. The script dispatches Android → release with confirm on master; use `-NoPublish` to configure only. Subsequent releases require no local PC or manual signing.
-
-The release job verifies the new certificate and, after 1.5.0, the published 1.5.0 APK as a continuity anchor. Missing or mismatched credentials stop publication rather than silently rotating again. The release planner reuses the already verified unsigned APK as long as it is retained; no verification rebuild is needed.
+Publication is triggered by Android-changing or signing-script PR merges, or manual Android → release with confirm on master. It uses the retained verified APK, not Gradle. Current CI uses standard GitHub-hosted Windows runners, JDK 21, Android SDK 36 and Build Tools 36.0.0.
 
 For Obtainium use the repository URL, stable releases, and APK regex `^YouTubeTranscript-Android-[0-9]+\.[0-9]+\.[0-9]+\.apk$`. Remove the old release title and preview-only APK filters.
 
