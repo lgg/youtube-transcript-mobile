@@ -4,193 +4,202 @@ on:
     branches: [master]
     paths:
       - 'android/**'
-      - '!android/**/*.md'
-      - 'scripts/build-inputs.py'
-      - 'scripts/find-build.py'
-      - 'scripts/android-ci.ps1'
-      - '.github/workflows/android-release.yml'
+      - '!android/README.md'
+      - '!android/README.ru.md'
+      - 'scripts/android-build.ps1'
   workflow_dispatch:
     inputs:
       operation:
-        description: Prepare hosted tools, verify or publish a signed release
+        description: Check tools, verify, build a debug APK, or publish a signed release
         type: choice
-        options: [preflight, verify, release]
+        options: [preflight, verify, debug, release]
         default: preflight
-      upload_artifact:
-        description: Optional debug APK artifact (expires after 24 hours)
-        type: boolean
-        default: false
       confirm:
         description: Explicitly authorize manual operation
         type: boolean
         default: false
 permissions:
   contents: read
-concurrency:
-  group: android-${{ github.ref }}
-  cancel-in-progress: false
+  actions: read
 jobs:
-  preflight:
-    name: Check hosted Windows environment
-    if: >-
-      github.event_name == 'workflow_dispatch' && inputs.operation == 'preflight' &&
-      inputs.confirm && github.actor == github.repository_owner && github.ref == 'refs/heads/master'
-    runs-on: windows-latest
-    timeout-minutes: 5
+  plan:
+    if: github.event_name == 'pull_request' || (inputs.operation == 'verify' && inputs.confirm && github.actor == github.repository_owner)
+    runs-on: ubuntu-latest
+    outputs:
+      key: ${{ steps.plan.outputs.key }}
+      run: ${{ steps.plan.outputs.run }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-      - name: Prepare hosted SDK and Gradle wrapper
-        shell: pwsh
-        run: |
-          $sdkmanager = Join-Path $env:ANDROID_HOME 'cmdline-tools/latest/bin/sdkmanager.bat'
-          & $sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
-          if ($LASTEXITCODE) { throw 'SDK setup failed' }
-          Push-Location android
-          try { & .\gradlew.bat --version; if ($LASTEXITCODE) { throw 'Gradle setup failed' } } finally { Pop-Location }
-      - name: Check installed tools only
-        shell: pwsh
-        run: ./scripts/android-ci.ps1 -Operation sdk
-
-  verify:
-    permissions:
-      contents: read
-      actions: read
-    name: Verify
-    if: >-
-      github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.operation == 'verify' && inputs.confirm && github.actor == github.repository_owner && github.ref_type == 'branch')
-    runs-on: windows-latest
-    timeout-minutes: 45
-    defaults:
-      run:
-        shell: pwsh
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - name: Find existing verified APK
-        id: reuse
+      - id: plan
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
+          key=$(python3 scripts/build-inputs.py android HEAD)
+          run=$(python3 scripts/find-build.py android "$key")
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          if [ -n "$run" ]; then echo "Reusing verified APK from run $run"; fi
+  verify:
+    name: Build verified artifact
+    needs: plan
+    if: needs.plan.outputs.run == ''
+    runs-on: windows-latest
+    timeout-minutes: 45
+    concurrency:
+      group: android-build-${{ needs.plan.outputs.key }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - id: reuse
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEY: ${{ needs.plan.outputs.key }}
+        shell: pwsh
+        run: |
           $key = python scripts/build-inputs.py android HEAD
-          "key=$key" >> $env:GITHUB_OUTPUT
+          if ($LASTEXITCODE -or $key -ne $env:KEY) { throw 'Build inputs changed' }
           $id = python scripts/find-build.py android $key
           if ($LASTEXITCODE) { throw 'Artifact lookup failed' }
-          if ($id) { "found=true" >> $env:GITHUB_OUTPUT }
-
+          "run=$id" >> $env:GITHUB_OUTPUT
       - uses: actions/setup-java@v4
-        if: steps.reuse.outputs.found != 'true'
+        if: steps.reuse.outputs.run == ''
         with:
           distribution: temurin
           java-version: '21'
-      - name: Prepare hosted SDK and Gradle wrapper
-        if: steps.reuse.outputs.found != 'true'
+      - name: Test, lint and build unsigned APK
+        if: steps.reuse.outputs.run == ''
         shell: pwsh
-        run: |
-          $sdkmanager = Join-Path $env:ANDROID_HOME 'cmdline-tools/latest/bin/sdkmanager.bat'
-          & $sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
-          if ($LASTEXITCODE) { throw 'SDK setup failed' }
-          Push-Location android
-          try { & .\gradlew.bat --version; if ($LASTEXITCODE) { throw 'Gradle setup failed' } } finally { Pop-Location }
-      - name: Validate release script syntax
-        if: steps.reuse.outputs.found != 'true'
-        run: |
-          $tokens = $null; $parseErrors = $null
-          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'scripts/android-ci.ps1').Path,[ref]$tokens,[ref]$parseErrors) | Out-Null
-          if ($parseErrors.Count) { $parseErrors | ForEach-Object { Write-Host $_.Message }; throw 'Invalid release script syntax' }
-      - name: Check existing Android build environment
-        if: steps.reuse.outputs.found != 'true'
-        run: ./scripts/android-ci.ps1 -Operation sdk
-      - name: Unit tests, lint and APK assembly
-        if: steps.reuse.outputs.found != 'true'
-        env:
-          ANDROID_DEPENDENCY_DOWNLOADS_ALLOWED: 'true'
-        run: ./scripts/android-ci.ps1 -Operation verify
-      - name: Debug APK for device acceptance (manual opt-in only)
-        if: steps.reuse.outputs.found != 'true' && github.event_name == 'workflow_dispatch' && inputs.upload_artifact == true
-        continue-on-error: true
+        run: ./scripts/android-build.ps1
+      - name: Upload verified artifact
+        if: steps.reuse.outputs.run == ''
         uses: actions/upload-artifact@v4
+        with:
+          name: android-verified-v2-${{ needs.plan.outputs.key }}
+          path: |
+            android/app/build/outputs/apk/release/app-release-unsigned.apk
+            android/app/build/outputs/apk/release/app-release-unsigned.apk.sha256
+          retention-days: 90
+          if-no-files-found: error
+          overwrite: true
+  tools-or-debug:
+    if: github.event_name == 'workflow_dispatch' && inputs.confirm && github.actor == github.repository_owner && (inputs.operation == 'preflight' || inputs.operation == 'debug')
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - if: inputs.operation == 'preflight'
+        shell: pwsh
+        run: ./scripts/android-build.ps1 -Preflight
+      - if: inputs.operation == 'debug'
+        shell: pwsh
+        run: ./scripts/android-build.ps1 -DebugOnly
+      - uses: actions/upload-artifact@v4
+        if: inputs.operation == 'debug'
         with:
           name: android-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
           retention-days: 1
-      - uses: actions/upload-artifact@v4
-        if: steps.reuse.outputs.found != 'true'
-        with:
-          name: android-apk-${{ steps.reuse.outputs.key }}
-          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
-          retention-days: 90
-
-  release:
-    name: Release
-    if: >-
-      github.event_name == 'workflow_dispatch' && inputs.operation == 'release' &&
-      inputs.confirm &&
-      github.actor == github.repository_owner && github.ref == 'refs/heads/master'
-    runs-on: windows-latest
-    timeout-minutes: 45
-    permissions:
-      contents: write
-      actions: read
-    defaults:
-      run:
-        shell: pwsh
+  release-plan:
+    if: github.event_name == 'workflow_dispatch' && inputs.operation == 'release' && inputs.confirm && github.actor == github.repository_owner && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    outputs:
+      key: ${{ steps.plan.outputs.key }}
+      run: ${{ steps.plan.outputs.run }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^appVersion=//p' android/gradle.properties | tr -d '\r')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tags=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate --jq '.[].tag_name')
+          if grep -Fxq "android-v$version" <<< "$tags"; then echo "Version already published; no rebuild."; exit 0; fi
+          key=$(python3 scripts/build-inputs.py android HEAD)
+          run=$(python3 scripts/find-build.py android "$key")
+          if [ -z "$run" ]; then echo "::error::No retained verified APK for these inputs. Run verify once, then release."; exit 1; fi
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+  release:
+    name: Sign and publish verified APK
+    needs: release-plan
+    if: needs.release-plan.outputs.run != ''
+    runs-on: windows-latest
+    timeout-minutes: 15
+    concurrency:
+      group: android-publication
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
           persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
-      - name: Recover verified unsigned APK
+      - name: Recover verified unsigned APK and validate checksum
         env:
           GH_TOKEN: ${{ github.token }}
+          KEY: ${{ needs.release-plan.outputs.key }}
+          RUN: ${{ needs.release-plan.outputs.run }}
+        shell: pwsh
         run: |
           $key = python scripts/build-inputs.py android HEAD
-          $id = python scripts/find-build.py android $key
-          if ($LASTEXITCODE -or -not $id) { throw 'No verified APK for these inputs; verify once.' }
-          gh run download $id --name "android-apk-$key" --dir android/app/build/outputs/apk/release
+          if ($LASTEXITCODE -or $key -ne $env:KEY) { throw 'Build inputs changed' }
+          $folder = 'android/app/build/outputs/apk/release'
+          gh run download $env:RUN --name "android-verified-v2-$key" --dir $folder
           if ($LASTEXITCODE) { throw 'Artifact download failed' }
-
+          $expected = ((Get-Content "$folder/app-release-unsigned.apk.sha256" -Raw).Trim() -split '\s+')[0]
+          $actual = (Get-FileHash "$folder/app-release-unsigned.apk" -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($expected -notmatch '^[0-9a-f]{64}$' -or $expected -ne $actual) { throw 'APK checksum mismatch' }
       - name: Prepare signing tools only
+        shell: pwsh
         run: |
           $sdkmanager = Join-Path $env:ANDROID_HOME 'cmdline-tools/latest/bin/sdkmanager.bat'
           & $sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
           if ($LASTEXITCODE) { throw 'SDK setup failed' }
-      - name: Preflight release and prepare signing
+      - name: Prepare signing key
         env:
           GH_TOKEN: ${{ github.token }}
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: pwsh
         run: ./scripts/android-ci.ps1 -Operation prepare
-      - name: Sign existing verified APK
+      - name: Sign existing APK
         env:
-          ANDROID_DEPENDENCY_DOWNLOADS_ALLOWED: 'true'
-          GH_TOKEN: ${{ github.token }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: pwsh
         run: ./scripts/android-ci.ps1 -Operation release
-      - name: Verify and publish signed APK
+      - name: Verify signature, version and publish
         env:
           GH_TOKEN: ${{ github.token }}
+        shell: pwsh
         run: ./scripts/android-ci.ps1 -Operation publish
       - name: Remove signing file
         if: always()
+        shell: pwsh
         run: ./scripts/android-ci.ps1 -Operation clean
   pages:
     needs: release
