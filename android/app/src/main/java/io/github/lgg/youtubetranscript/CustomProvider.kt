@@ -66,7 +66,7 @@ data class CustomProvider(
             if(value is JSONObject) {
                 val root = value
                 if(listOf("partial","truncated","incomplete","preview").any { root.opt(it)==true } ||
-                    root.opt("success")==false || root.opt("ok")==false ||
+                    listOf("success","ok").any { root.has(it) && root.opt(it)!=true } ||
                     (!root.isNull("error") && root.opt("error") != false && root.optString("error").isNotBlank())) malformed()
                 for(field in listOf("videoId","video_id","videoID")) if(!root.isNull(field) && root.opt(field)!=video) malformed()
                 title = normalizedVideoTitle(root.opt("title") as? String,video) ?: video
@@ -89,10 +89,10 @@ data class CustomProvider(
                         if(lines.isNotEmpty()) lines.append('\n')
                         lines.append(text)
                         val raw=row.opt(startField)
-                        val start=(raw as? Number)?.toDouble() ?: (raw as? String)?.toDoubleOrNull()
+                        val start=(raw as? Number)?.toDouble()
                         if(complete && start!=null && start.isFinite() && start in 0.0..315360000.0 && start>=last) {
                             last=start
-                            val ms=(start*1000).toLong()
+                            val ms=kotlin.math.round(start*1000).toLong()
                             val line=String.format(Locale.ROOT,"[%02d:%02d:%02d.%03d] %s",ms/3600000,ms/60000%60,ms/1000%60,ms%1000,text)
                             if(stamps.length.toLong()+line.length+1<=1_000_001) {
                                 if(stamps.isNotEmpty()) stamps.append('\n')
