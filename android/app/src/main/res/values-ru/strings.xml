@@ -209,4 +209,6 @@
     <string name="custom_confirm_delete">Удалить провайдера из всех цепочек и удалить его сохранённый ключ?</string>
     <string name="custom_delete">Удалить провайдер</string>
     <string name="guide_test_link">Проверить передачу ссылки</string>
+    <string name="guide_install_title">Установка и обновления</string>
+    <string name="guide_install_steps">Установите официальный APK или добавьте источник Android-релизов в Obtainium. Обновляйте поверх установленного приложения, чтобы сохранить настройки и историю.</string>
 </resources>
