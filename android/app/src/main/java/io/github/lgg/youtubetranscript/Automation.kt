@@ -39,7 +39,7 @@ internal data class AutomationRequest(
 
     /** Returns null for oversized results. The caller must authorize the original
      * destination and offer a full-text fallback; this function never opens URLs. */
-    fun callbackUrl(status: AutomationStatus, payload: String = ""): String? {
+    fun callbackUrl(status: AutomationStatus, payload: String = "", clipboard: Boolean = false): String? {
         val target=when(status) {
             AutomationStatus.SUCCESS -> success
             AutomationStatus.ERROR -> error
@@ -49,7 +49,7 @@ internal data class AutomationRequest(
             val uri=URI(checkedCallback(target))
             val params=mutableListOf("status" to status.name.lowercase(Locale.ROOT))
             requestId?.let { params.add("request_id" to it) }
-            if(status==AutomationStatus.SUCCESS) params.add("result" to payload)
+            if(status==AutomationStatus.SUCCESS) params.add(if(clipboard) "transport" to "clipboard" else "result" to payload)
             if(status==AutomationStatus.ERROR) params.add("error" to payload)
             val added=params.joinToString("&") { (k,v) -> encode(k)+"="+encode(v) }
             val sep=if(uri.rawQuery.isNullOrEmpty()) (if(uri.rawQuery==null) "?" else "") else "&"
@@ -61,7 +61,7 @@ internal data class AutomationRequest(
         const val MAX_CALLBACK_URL = 8192
         private val keys=setOf("url","auto","copy","format","timestamps","provider","profile","timeout","save_history","request_id","return_focus","x-success","x-error","x-cancel","callback")
         private val idPattern=Regex("[A-Za-z0-9._-]{1,80}")
-        private val reserved=setOf("result","error","request_id","status")
+        private val reserved=setOf("result","error","request_id","status","transport")
         private val forbiddenSchemes=setOf("http","https","file","content","javascript","data","intent","youtubetranscript","tel","sms","mailto")
         private fun decode(raw: String): String = URLDecoder.decode(raw.replace("+","%2B"),"UTF-8")
         private fun encode(raw: String): String = URLEncoder.encode(raw,"UTF-8").replace("+","%20")
@@ -79,6 +79,10 @@ internal data class AutomationRequest(
             val names=uri.rawQuery?.takeIf { it.isNotEmpty() }?.split('&')?.map { decode(it.substringBefore('=')) }.orEmpty()
             require(names.distinct()==names && names.none { it in reserved })
             return value
+        }
+        fun parseExternal(raw: String): AutomationRequest? {
+            if(raw.length !in 1..32768) return null
+            return if(raw.startsWith("youtubetranscript:",ignoreCase=true)) parse(raw) else Video.parse(raw)?.let { AutomationRequest(it) }
         }
         fun parse(link: String): AutomationRequest? = runCatching {
             require(link.length in 1..32768)

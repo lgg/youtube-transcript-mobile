@@ -41,9 +41,8 @@ class AutomationService : Service() {
             if(msg.what!=FETCH || requestId==null) { respond(reply,requestId,"error","invalid"); return }
             if(running?.isCompleted==false) { respond(reply,requestId,"error","busy"); return }
             val raw=data.getString("url").orEmpty()
-            val request=if(raw.startsWith("youtubetranscript:")) AutomationRequest.parse(raw)
-                else Video.parse(raw.take(32768))?.let { AutomationRequest(it) }
-            if(request==null || raw.length>32768 || request.hasCallbacks || request.copy==true ||
+            val request=AutomationRequest.parseExternal(raw)
+            if(request==null || request.auto==false || request.hasCallbacks || request.copy==true ||
                 (request.requestId!=null && request.requestId!=requestId)) {
                 respond(reply,requestId,"error","invalid"); return
             }

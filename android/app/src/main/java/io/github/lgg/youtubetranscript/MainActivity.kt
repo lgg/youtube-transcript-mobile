@@ -74,9 +74,12 @@ class MainActivity: AppCompatActivity() {
             AutomationStatus.ERROR -> request.error
             AutomationStatus.CANCEL -> request.cancel
         }
-        if(event.status==AutomationStatus.SUCCESS && request.copy==true && model.automationCopy) copy(event.payload)
-        if(destination==null || !model.automationCallbacks || destination !in model.trustedCallbacks.lineSequence().map(String::trim).toSet()) return
-        val callback=request.callbackUrl(event.status,event.payload)
+        val copied=event.status==AutomationStatus.SUCCESS && request.copy==true && model.automationCopy && copy(event.payload)
+        if(destination==null || !model.automationCallbacks || destination !in model.trustedCallbacks.lineSequence().map(String::trim).toSet()) {
+            if(request.returnFocus==true && event.status==AutomationStatus.SUCCESS && copied) finish()
+            return
+        }
+        val callback=request.callbackUrl(event.status,event.payload) ?: if(copied) request.callbackUrl(event.status,clipboard=true) else null
         if(callback==null) {
             Toast.makeText(this,R.string.automation_callback_too_large,Toast.LENGTH_LONG).show()
             return

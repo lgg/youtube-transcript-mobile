@@ -53,7 +53,7 @@ internal suspend fun executeBackground(storage: Storage,request: AutomationReque
     val selection=resolveFetchSelection(request,storage.provider,storage.chainEnabled,storage.chainProfiles,
         orderedProviders+config.map { it.provider })
     val cache=withContext(Dispatchers.IO) {
-        mergeHistory(storage.history().getOrDefault(emptyList()),storage.pendingExternal().getOrDefault(emptyList()))
+        mergeHistory(storage.pendingExternal().getOrDefault(emptyList()),storage.history().getOrDefault(emptyList()))
     }
     val item=withTimeoutOrNull((request.timeout ?: 90)*1000L) {
         fetchTranscript(request.video,selection,AutomationRuntime.client,cache,false,

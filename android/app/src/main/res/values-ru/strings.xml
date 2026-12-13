@@ -264,4 +264,8 @@
     <string name="automation_plugin_uri">URI файла для длинного результата</string>
     <string name="automation_plugin_size">Размер результата в байтах</string>
     <string name="automation_plugin_save">Сохранить действие</string>
+    <string name="discovery_short">Транскрипция</string>
+    <string name="discovery_long">Получить субтитры YouTube текстом</string>
+    <string name="automation_activity_cancel">Отменить запрос</string>
+    <string name="automation_activity_working">Получение транскрипции YouTube…</string>
 </resources>

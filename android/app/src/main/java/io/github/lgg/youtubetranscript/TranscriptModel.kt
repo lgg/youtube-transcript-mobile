@@ -106,9 +106,13 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     private var pendingAutomation: AutomationRequest? = null
     private var activeAutomation: AutomationRequest? = null
     private var startWhenReady = false
+    private var pendingFromShare=false
+    private fun cancelPendingAutomation(fromShare: Boolean) {
+        if(pendingFromShare==fromShare && (pendingAutomation!=null || activeAutomation!=null)) cancel()
+    }
 
-    fun selectAutomationLinks(value: Boolean) { automationLinks=value; storage.automationLinks=value }
-    fun selectAutomationShares(value: Boolean) { automationShares=value; storage.automationShares=value }
+    fun selectAutomationLinks(value: Boolean) { automationLinks=value; storage.automationLinks=value; if(!value) cancelPendingAutomation(false) }
+    fun selectAutomationShares(value: Boolean) { automationShares=value; storage.automationShares=value; if(!value) cancelPendingAutomation(true) }
     fun selectAutomationCopy(value: Boolean) { automationCopy=value; storage.automationCopy=value }
     fun selectAutomationCallbacks(value: Boolean) { automationCallbacks=value; storage.automationCallbacks=value }
     fun setTrustedCallbacks(value: String) { trustedCallbacks=value.take(8192); storage.trustedCallbacks=trustedCallbacks }
@@ -169,7 +173,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
             if(pending.isFailure) { historyError=true; return@withLock }
             val items=pending.getOrThrow()
             if(items.isEmpty()) return@withLock
-            history=mergeHistory(history,items)
+            history=mergeHistory((history+items).sortedByDescending { it.created },emptyList())
             val snapshot=HistoryArchive(history,trash)
             historyError=!withContext(Dispatchers.IO) { storage.saveArchive(snapshot,items) }
         }
@@ -252,6 +256,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
             failure=Failure.INVALID
             return
         }
+        pendingFromShare=fromShare
         pendingAutomation=safe
         if(request.auto != false) {
             if(ready) get() else startWhenReady=true
@@ -402,7 +407,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     }
 
     fun get(refresh: Boolean = false) {
-        if (busy || !ready || (!chainEnabled && keyStatuses[provider] == KeyStatus.SAVING)) return
+        if (busy || !ready || completion!=null || (!chainEnabled && keyStatuses[provider] == KeyStatus.SAVING)) return
         val request=pendingAutomation
         pendingAutomation=null
         val id = Video.parse(input) ?: run { failure = Failure.INVALID; return }

@@ -21,6 +21,9 @@
         <activity-alias android:name=".LauncherOutline" android:targetActivity=".LauncherActivity" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_outline" android:label="@string/app_name">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity-alias>
+        <activity android:name=".AutomationResultActivity" android:exported="true" android:label="@string/automation_plugin_title" android:excludeFromRecents="true">
+            <intent-filter><action android:name="io.github.lgg.youtubetranscript.GET_TRANSCRIPT"/><category android:name="android.intent.category.DEFAULT"/></intent-filter>
+        </activity>
         <activity android:name=".AutomationPluginConfig" android:exported="true" android:label="@string/automation_plugin_title" android:icon="@mipmap/ic_launcher">
             <intent-filter><action android:name="com.twofortyfouram.locale.intent.action.EDIT_SETTING"/><category android:name="android.intent.category.DEFAULT"/></intent-filter>
         </activity>

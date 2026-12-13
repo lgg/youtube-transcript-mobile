@@ -69,7 +69,7 @@ internal object AutomationPlugin {
         require(Storage(context).authorizedPlugin(host,token))
         val raw=data.getString(URL).orEmpty()
         require(raw.length in 1..32768)
-        val request=if(raw.startsWith("youtubetranscript:")) AutomationRequest.parse(raw) else Video.parse(raw)?.let { AutomationRequest(it) }
+        val request=AutomationRequest.parseExternal(raw)
         require(request!=null && !request.hasCallbacks && request.copy!=true)
         val callback=Intent.parseUri(intent.getStringExtra(PREFIX+"COMPLETION_INTENT") ?: error("completion"),Intent.URI_INTENT_SCHEME)
         require(callback.selector==null && callback.clipData==null && (callback.component?.packageName ?: host)==host && (callback.`package` ?: host)==host)
@@ -169,7 +169,7 @@ class AutomationPluginReceiver: BroadcastReceiver() {
             context.startForegroundService(Intent(intent).setComponent(ComponentName(context,AutomationPluginService::class.java)))
         } catch(_: Exception) {
             if(isOrderedBroadcast) resultCode=AutomationPlugin.FAILED
-            AutomationPlugin.finish(context,call,error="background_start_denied")
+            else AutomationPlugin.finish(context,call,error="background_start_denied")
         }
     }
 }

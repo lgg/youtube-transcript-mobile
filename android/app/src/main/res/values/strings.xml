@@ -264,4 +264,8 @@
     <string name="automation_plugin_uri">Full result file URI for large text</string>
     <string name="automation_plugin_size">Result size in bytes</string>
     <string name="automation_plugin_save">Save action</string>
+    <string name="discovery_short">Get transcript</string>
+    <string name="discovery_long">Get YouTube captions as text</string>
+    <string name="automation_activity_cancel">Cancel request</string>
+    <string name="automation_activity_working">Retrieving YouTube transcript…</string>
 </resources>
