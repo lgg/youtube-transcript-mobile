@@ -24,7 +24,7 @@ class MainActivity: AppCompatActivity() {
     private val model: TranscriptModel by viewModels()
     private val clipboard by lazy { getSystemService(ClipboardManager::class.java) }
     private val observation = ClipboardObservation()
-    private var mainVisible = true
+    private var mainVisible = false
     private var resumed = false
     private var suppressNextObservation = false
     private var copying = false
@@ -156,9 +156,10 @@ class MainActivity: AppCompatActivity() {
         }
     }
 
-    private fun copy(text: String) {
+    private fun copy(text: String): Boolean {
         copying=true
         val ok = try { text.length <= 400_000 && runCatching { clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.result),text)); suppressClipboard() }.isSuccess } finally { copying=false }
         if(!ok || android.os.Build.VERSION.SDK_INT < 33) Toast.makeText(this,if(ok) R.string.copied else R.string.copy_error,Toast.LENGTH_SHORT).show()
+        return ok
     }
 }
