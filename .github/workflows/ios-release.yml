@@ -10,6 +10,7 @@ on:
       - 'ios/Package.swift'
       - 'scripts/ios-ci.sh'
       - '.github/workflows/ios-release.yml'
+      - 'scripts/build-inputs.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -26,14 +27,16 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+      - id: identity
+        run: echo "key=$(python3 scripts/build-inputs.py ios HEAD)" >> "$GITHUB_OUTPUT"
       - run: bash scripts/ios-ci.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: ios-ipa-${{ github.event.pull_request.head.sha || github.sha }}
+          name: ios-ipa-${{ steps.identity.outputs.key }}
           path: |
             dist/*.ipa
             dist/*.sha256
-          retention-days: 1
+          retention-days: 90
           if-no-files-found: error
   publish:
     if: github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'master'
@@ -54,12 +57,12 @@ jobs:
           MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
         run: |
           set -euo pipefail
-          head_tree=$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$HEAD_SHA" --jq .tree.sha)
-          merge_tree=$(git rev-parse HEAD^{tree})
-          test "$head_tree" = "$merge_tree"
-          run_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ios-release.yml/runs?event=pull_request&head_sha=$HEAD_SHA&status=success" --jq '.workflow_runs[0].id // empty')
-          test -n "$run_id"
-          gh run download "$run_id" --name "ios-ipa-$HEAD_SHA" --dir dist
+          key=$(python3 scripts/build-inputs.py ios HEAD)
+          artifact=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=ios-ipa-$key&per_page=100" --jq '.artifacts[] | select(.expired == false) | .workflow_run.id' | while read -r run; do
+            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq 'select(.conclusion=="success" and .path==".github/workflows/ios-release.yml" and .head_repository.full_name==.repository.full_name) | .id' | grep -qx "$run"; then echo "$run"; break; fi
+          done)
+          test -n "$artifact"
+          gh run download "$artifact" --name "ios-ipa-$key" --dir dist
           cd dist
           sha256sum -c *.sha256
           ipa=$(find . -maxdepth 1 -name '*.ipa' -printf '%f\n')
