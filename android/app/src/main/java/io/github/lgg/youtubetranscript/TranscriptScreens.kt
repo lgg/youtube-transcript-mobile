@@ -220,7 +220,7 @@ private fun SupportingText(value: String) {
 private fun MainScreen(
     model: TranscriptModel,
     paste: () -> Unit,
-    copy: (String) -> Unit,
+    copy: (String) -> Boolean,
     export: (Transcript, Boolean) -> Unit,
     share: (Transcript, Boolean) -> Unit,
     scroll: ScrollState,
