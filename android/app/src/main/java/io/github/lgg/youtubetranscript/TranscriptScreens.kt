@@ -123,7 +123,7 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Uni
             }
         }
         Scaffold(containerColor=MaterialTheme.colorScheme.background,snackbarHost={SnackbarHost(snackbar)}, topBar = {
-            TopAppBar(colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.background), title = { Text(if(screen=="main") model.displayTitle else if(screen.startsWith("provider/")) Provider.entries.firstOrNull { it.name == screen.substringAfter("/") }?.label ?: stringResource(R.string.providers) else stringResource(when(screen) {"settings" -> R.string.settings; "history" -> R.string.history; "appearance" -> R.string.appearance; "name" -> R.string.display_title; "icon" -> R.string.app_icon; "permissions" -> R.string.permissions; "quick" -> R.string.quick_access; "guide" -> R.string.setup_guide; "providers" -> R.string.providers; "about" -> R.string.about; else -> R.string.app_name}),style=MaterialTheme.typography.titleLarge,maxLines=1,overflow=TextOverflow.Ellipsis) },
+            TopAppBar(colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.background), title = { Text(if(screen=="main") model.displayTitle else if(screen.startsWith("provider/")) model.catalog.firstOrNull { it.name == screen.substringAfter("/") }?.label ?: stringResource(R.string.providers) else stringResource(when(screen) {"settings" -> R.string.settings; "history" -> R.string.history; "appearance" -> R.string.appearance; "name" -> R.string.display_title; "icon" -> R.string.app_icon; "permissions" -> R.string.permissions; "quick" -> R.string.quick_access; "guide" -> R.string.setup_guide; "providers" -> R.string.providers; "about" -> R.string.about; else -> R.string.app_name}),style=MaterialTheme.typography.titleLarge,maxLines=1,overflow=TextOverflow.Ellipsis) },
                 navigationIcon = { if(screen != "main") IconButton(onClick=back) { Icon(painterResource(R.drawable.ic_back),stringResource(R.string.back)) } },
                 actions = { if(screen=="main") {
                     TextButton(onClick={screen="guide"}) { Text(stringResource(R.string.setup_guide)) }
@@ -229,13 +229,13 @@ private fun MainScreen(
                     Text(stringResource(R.string.choose_provider),style=MaterialTheme.typography.labelMedium)
                 }
                 DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
-                    providerPriorityGroups.forEachIndexed { groupIndex, group ->
+                    model.providerGroups.forEachIndexed { groupIndex, group ->
                         ProviderGroupLabel(groupIndex)
                         group.forEach { provider ->
                         DropdownMenuItem(
                             text={Column(verticalArrangement=Arrangement.spacedBy(2.dp)) {
                                 Text(provider.label)
-                                Text(stringResource(if(provider.requiresKey) R.string.api_key else if(provider.probeFailed) R.string.experimental_unavailable else if(provider==Provider.COPYARCHIVE) R.string.archive_only_short else R.string.experimental),style=MaterialTheme.typography.bodySmall)
+                                Text(stringResource(if(provider.requiresKey) R.string.api_key else if(provider.isCustom) R.string.custom_providers else if(provider.probeFailed) R.string.experimental_unavailable else if(provider==Provider.COPYARCHIVE) R.string.archive_only_short else R.string.experimental),style=MaterialTheme.typography.bodySmall)
                             }},
                             onClick={model.selectProvider(provider);expanded=false}
                         )
@@ -243,7 +243,7 @@ private fun MainScreen(
                     }
                 }
             }
-            SupportingText(stringResource(if(model.provider.probeFailed) R.string.experimental_unavailable else if(model.provider==Provider.COPYARCHIVE) R.string.archive_only else if(!model.provider.requiresKey) R.string.experimental else R.string.provider_hint))
+            SupportingText(stringResource(if(model.provider.isCustom) R.string.custom_providers else if(model.provider.probeFailed) R.string.experimental_unavailable else if(model.provider==Provider.COPYARCHIVE) R.string.archive_only else if(!model.provider.requiresKey) R.string.experimental else R.string.provider_hint))
             if (model.ready && model.provider.requiresKey && model.storedKeys[model.provider] != true && model.result == null) {
                 TextButton(onClick=settings) { Text(stringResource(R.string.missing_key)) }
             }
@@ -574,6 +574,8 @@ private fun ProviderSettings(model: TranscriptModel,open: (Provider) -> Unit) {
     var nameInput by rememberSaveable { mutableStateOf("") }
     var nameError by rememberSaveable { mutableStateOf(false) }
     var confirmRemove by rememberSaveable { mutableStateOf(false) }
+    var customEditor by remember { mutableStateOf<CustomProvider?>(null) }
+    customEditor?.let { profile -> CustomProviderDialog(model,profile) { customEditor=null } }
     val editable = model.ready && !model.busy
     val profile = model.activeChain
     if(nameDialog.isNotEmpty()) AlertDialog(
@@ -600,7 +602,7 @@ private fun ProviderSettings(model: TranscriptModel,open: (Provider) -> Unit) {
         Row(verticalAlignment=Alignment.CenterVertically) {
             Text(stringResource(R.string.chain_enable),modifier=Modifier.weight(1f))
             val toggleLabel=stringResource(R.string.chain_enable)
-            Switch(checked=model.chainEnabled,onCheckedChange=model::selectChainMode,enabled=model.ready && !model.busy,modifier=Modifier.semantics { contentDescription=toggleLabel })
+            Switch(checked=model.chainEnabled,onCheckedChange=model::selectChainMode,colors=SwitchDefaults.colors(checkedTrackColor=androidx.compose.ui.graphics.Color(0xFF21874A),checkedThumbColor=androidx.compose.ui.graphics.Color.White),enabled=model.ready && !model.busy,modifier=Modifier.semantics { contentDescription=toggleLabel })
         }
         SupportingText(stringResource(R.string.chain_privacy))
         val recommendedLabel=stringResource(R.string.recommended_chain)
@@ -666,11 +668,11 @@ private fun ProviderSettings(model: TranscriptModel,open: (Provider) -> Unit) {
             }
         }
         var expanded by remember { mutableStateOf(false) }
-        val choices = orderedProviders.filter { it !in profile.providers && model.chainAvailable(it) }
+        val choices = model.catalog.filter { it !in profile.providers && model.chainAvailable(it) }
         Box {
             OutlinedButton(enabled=editable && profile.entries.size<MAX_CHAIN_ENTRIES && choices.isNotEmpty(),onClick={expanded=true},modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.add_chain_provider)) }
             DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
-                providerPriorityGroups.forEachIndexed { groupIndex, group ->
+                model.providerGroups.forEachIndexed { groupIndex, group ->
                     val available=group.filter { it in choices }
                     if(available.isNotEmpty()) ProviderGroupLabel(groupIndex)
                     available.forEach { source ->
@@ -681,14 +683,15 @@ private fun ProviderSettings(model: TranscriptModel,open: (Provider) -> Unit) {
         }
     }
     Column(Modifier.fillMaxWidth()) {
-        providerPriorityGroups.forEachIndexed { groupIndex, group ->
-            ProviderGroupLabel(groupIndex)
+        model.providerGroups.forEachIndexed { groupIndex, group ->
+            if(group.isNotEmpty()) ProviderGroupLabel(groupIndex)
             group.forEachIndexed { index, provider ->
-                val detail = if(provider.probeFailed) R.string.experimental_unavailable else if(provider==Provider.COPYARCHIVE) R.string.archive_only_short else if(!provider.requiresKey) R.string.experimental else if(model.storedKeys[provider] == true) R.string.key_stored else R.string.key_not_stored
-                SettingsRow(provider.label,stringResource(detail)) { open(provider) }
+                val detail = if(provider.probeFailed) R.string.experimental_unavailable else if(provider==Provider.COPYARCHIVE) R.string.archive_only_short else if(provider.isCustom && !provider.requiresKey) R.string.custom_providers else if(!provider.requiresKey) R.string.experimental else if(model.storedKeys[provider] == true) R.string.key_stored else R.string.key_not_stored
+                SettingsRow(provider.label,stringResource(detail)) { if(provider.isCustom) customEditor=model.customConfig(provider) else open(provider) }
                 if(index < group.lastIndex) HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
             }
         }
+        OutlinedButton(enabled=editable && model.customProviders.size<30,onClick={customEditor=CustomProvider()},modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.add_custom_provider)) }
     }
 }
 
@@ -697,7 +700,8 @@ private fun ProviderGroupLabel(index: Int) {
     Text(stringResource(when(index) {
         0 -> R.string.recommended_keyless
         1 -> R.string.additional_keyless
-        else -> R.string.personal_key_providers
+        2 -> R.string.personal_key_providers
+        else -> R.string.custom_providers
     }),style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant,
         modifier=Modifier.padding(horizontal=16.dp,vertical=10.dp).semantics { heading() })
 }
