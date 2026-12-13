@@ -34,12 +34,12 @@ Native clients for Android 10+ (stable) and iOS 16+ (Preview), with the same cor
 - **Smart fallback** — choose a single provider or try up to 10 ordered providers with a configurable timeout, stopping at the first valid result.
 - **Read and export** — plain text, timestamps when available, paginated long transcripts, full-text copy and TXT export.
 - **Local history** — search by video title, ID, provider or transcript text and revisit saved results.
-- **Personalization** — light, dark and system themes; English and Russian (iOS localization is still partial).
+- **Personalization** — light, dark and system themes; English and Russian.
 - **Privacy** — history is stored locally; credentials use Android Keystore or iOS Keychain. Each selected third-party provider receives the video ID or public URL and only its own API key if required. The app retrieves existing captions rather than downloading audio or running speech recognition. [Android privacy details](docs/privacy.md) · [iOS details](ios/README.md).
 
 **Android:** also includes the YouTube share menu, home screen widget, Quick Settings tile, launcher shortcuts, named fallback profiles, custom app name and launcher icons.
 
-**iOS Preview:** core features are implemented, but the Share Extension, widgets, named fallback profiles and full Android feature parity are not available yet. See the [iOS documentation](ios/README.md) and [issue #21](https://github.com/lgg/youtube-transcript-mobile/issues/21).
+**iOS:** the 1.0.1 update adds custom/self-hosted APIs, an explicit provider catalog, clipboard URL detection, keyboard and reader improvements, an in-app setup guide, and URL-based sharing through Apple Shortcuts or LiveContainer. A native guest Share Extension, widgets, named fallback profiles and full Android feature parity are not available yet. See the [iOS documentation](ios/README.md) and [issue #21](https://github.com/lgg/youtube-transcript-mobile/issues/21).
 
 ### Usage
 
