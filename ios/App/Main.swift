@@ -33,7 +33,11 @@ struct TextDocument: FileDocument {
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents:Data(text.utf8)) }
 }
 @MainActor final class Model: ObservableObject {
-    @Published var input = ""
+    @Published var input = "" {
+        didSet {
+            if oldValue != input { cancel(); result = nil; clipboardInspection = UUID() }
+        }
+    }
     @Published var result: Transcript?
     @Published var history: [Transcript] = []
     @Published var status = ""
@@ -83,7 +87,7 @@ struct TextDocument: FileDocument {
     func inspectClipboard() {
         let board = UIPasteboard.general
         let change = board.changeCount
-        guard input.isEmpty, clipboardChange != change else { return }
+        guard input.isEmpty, !busy, clipboardChange != change else { return }
         clipboardChange = change
         clipboardInspection=UUID()
         let inspection=clipboardInspection
@@ -96,7 +100,7 @@ struct TextDocument: FileDocument {
             }
         }
     }
-    func manualPaste() { clipboardInspection=UUID(); clipboardChange=UIPasteboard.general.changeCount; if let value=UIPasteboard.general.string { input=value } }
+    func manualPaste() { clipboardInspection=UUID(); clipboardChange=UIPasteboard.general.changeCount; if let value=UIPasteboard.general.string, let id=Video.parse(value) { input=Video.url(id) } }
     func clearInput() {
         clipboardInspection=UUID()
         clipboardChange = UIPasteboard.general.changeCount
@@ -224,7 +228,7 @@ struct HistoryView: View {
         NavigationStack {
             List {
                 ForEach(model.history.filter { search.isEmpty || ($0.title + " " + $0.video + " " + ($0.providerName ?? model.name($0.provider)) + " " + $0.plain).localizedCaseInsensitiveContains(search) }) { t in
-                    Button { model.cancel(); model.result=t; model.input=Video.url(t.video); open() } label: {
+                    Button { model.cancel(); model.input=Video.url(t.video); model.result=t; open() } label: {
                         VStack(alignment:.leading) { Text(t.title).font(.headline); Text((t.providerName ?? model.name(t.provider))+" · "+t.date.formatted(date:.abbreviated,time:.omitted)).font(.caption).foregroundStyle(.secondary) }
                     }.swipeActions { Button(role:.destructive) { model.history.removeAll{$0.id==t.id}; model.persist() } label: { Label("Delete",systemImage:"trash") } }
                 }
@@ -313,7 +317,7 @@ struct SettingsView: View {
                     Button { customEditor=CustomProvider() } label: { Label("Add custom provider",systemImage:"plus.circle") }
                 }
                 Section("About") {
-                    HStack { Text("Version"); Spacer(); Text(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—").foregroundStyle(.secondary) }
+                    HStack { Text("Version"); Spacer(); Text((Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—") + " (" + (Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "—") + ")").foregroundStyle(.secondary) }
                     Link(destination:URL(string:"https://github.com/lgg/youtube-transcript-mobile")!) { Label("GitHub",systemImage:"arrow.up.right.square") }
                 }
             }.navigationTitle("Settings").toolbar { Button { withAnimation { editMode = editMode == .active ? .inactive : .active } } label: { Text(editMode == .active ? LocalizedStringKey("Done") : LocalizedStringKey("Edit")) } }.environment(\.editMode,$editMode)
@@ -485,15 +489,15 @@ struct GuideView: View {
         NavigationStack {
             Form {
                 Section("Installation method") {
-                    Picker("Installation method",selection:$method) { Text("Direct / AltStore / SideStore / Feather").tag("direct"); Text("LiveContainer").tag("container") }
+                    Picker("Installation method",selection:$method) { Text("Direct / AltStore / SideStore / Feather").tag("direct"); Text("LiveContainer").tag("container") }.disabled(signing)
                     Link(destination:URL(string:"https://lgg.github.io/youtube-transcript-mobile/#ios")!) { Label("Installation and updates",systemImage:"arrow.up.right.square") }
                     Text("TestFlight and App Store distribution are not currently available.").font(.caption).foregroundStyle(.secondary)
                 }
                 if method=="container" {
                     Section("Home screen icon") {
                         Text("In LiveContainer, hold the app, choose Add to Home Screen, then Copy Launch URL and Save App Icon.")
-                        TextField("LiveContainer launch URL",text:$launch).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                        Button { launch=UIPasteboard.general.string ?? "" } label: { Label("Paste",systemImage:"clipboard") }
+                        TextField("LiveContainer launch URL",text:$launch).disabled(signing).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        Button { launch=UIPasteboard.general.string ?? "" } label: { Label("Paste",systemImage:"clipboard") }.disabled(signing)
                         if let url=launchURL {
                             Button { copy(url.absoluteString) } label: { Label("Copy launch URL",systemImage:"doc.on.doc") }
                             Button { openURL(url) } label: { Label("Test launch",systemImage:"play.circle") }
@@ -546,6 +550,8 @@ struct GuideView: View {
                     } else { Text("For LiveContainer, use Save App Icon in its app menu.") }
                 }
             }.navigationTitle("Guide")
+            .onChange(of:method) { _ in signedURL=nil }
+            .onChange(of:launch) { _ in signedURL=nil }
             .alert("Copied",isPresented:$copied) { Button("OK",role:.cancel) {} }
             .confirmationDialog("Sign via Shortcuty?",isPresented:$confirmSigning,titleVisibility:.visible) {
                 Button("Send and sign") { signShortcut() }
