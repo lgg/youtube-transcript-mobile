@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 import Security
 import UniformTypeIdentifiers
+import CryptoKit
 
 enum Keys {
     static func query(_ p: Provider) -> [String:Any] {
@@ -405,12 +406,59 @@ struct CustomProviderEditor: View {
         }
     }
 }
+
+enum ShortcutSigner {
+    struct Response: Decodable {
+        let success: Bool
+        let file: SignedFile?
+    }
+    struct SignedFile: Decodable {
+        let content_base64: String
+        let format: String
+        let signing_mode: String
+        let size: Int
+        let input_sha256: String
+        let signed_sha256: String
+    }
+    static func digest(_ data: Data) -> String {
+        SHA256.hash(data:data).map{String(format:"%02x",$0)}.joined()
+    }
+    static func sign(_ raw: Data, share: Bool) async throws -> URL {
+        let filename=share ? "YouTube Transcript - Share.shortcut" : "YouTube Transcript.shortcut"
+        var req=URLRequest(url:URL(string:"https://sign.shortcuty.app/api/v1/sign?response=json")!)
+        req.httpMethod="POST"; req.httpBody=raw; req.timeoutInterval=90
+        req.setValue("application/octet-stream",forHTTPHeaderField:"Content-Type")
+        req.setValue(filename,forHTTPHeaderField:"X-Filename")
+        let config=URLSessionConfiguration.ephemeral
+        config.httpShouldSetCookies=false; config.urlCache=nil
+        let session=URLSession(configuration:config,delegate:NoRedirect(),delegateQueue:nil)
+        defer { session.finishTasksAndInvalidate() }
+        let (data,response)=try await session.data(for:req)
+        guard let http=response as? HTTPURLResponse,(200...299).contains(http.statusCode),data.count<=8*1024*1024 else { throw TranscriptError.malformed }
+        let decoded=try JSONDecoder().decode(Response.self,from:data)
+        guard decoded.success,let file=decoded.file,file.format=="AEA1",file.signing_mode=="anyone",
+              let signed=Data(base64Encoded:file.content_base64),signed.count==file.size,
+              signed.starts(with:Data("AEA1".utf8)),digest(raw)==file.input_sha256.lowercased(),
+              digest(signed)==file.signed_sha256.lowercased() else { throw TranscriptError.malformed }
+        let folder=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString,isDirectory:true)
+        try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
+        let url=folder.appendingPathComponent(filename)
+        try signed.write(to:url,options:.atomic)
+        return url
+    }
+}
+
 struct GuideView: View {
     @AppStorage("guideMethod") private var method="direct"
     @AppStorage("containerLaunchURL") private var launch=""
     @State private var example=""
     @Environment(\.openURL) private var openURL
     @State private var copied=false
+    @State private var signing=false
+    @State private var confirmSigning=false
+    @State private var shareShortcut=false
+    @State private var signedURL: URL?
+    @State private var signingError=false
     private var launchURL: URL? { LaunchLink.container(launch) }
     private var testURL: URL? {
         guard let id=Video.parse(example) else { return nil }
@@ -421,6 +469,18 @@ struct GuideView: View {
         return url.absoluteString + "&open-url="
     }
     func copy(_ text: String) { UIPasteboard.general.string=text; copied=true }
+    private func signShortcut() {
+        let container=method=="container" ? launch : nil
+        let share=shareShortcut
+        signing=true; signedURL=nil
+        Task {
+            defer { signing=false }
+            do {
+                let raw=try ShortcutBuilder.build(container:container,share:share)
+                signedURL=try await ShortcutSigner.sign(raw,share:share)
+            } catch { signingError=true }
+        }
+    }
     var body: some View {
         NavigationStack {
             Form {
@@ -459,6 +519,20 @@ struct GuideView: View {
                     Text("Shortcuts must be signed for file import. These steps do not require a separate Apple signing account.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
+                Section("Ready-made shortcuts") {
+                    Button { shareShortcut=false; confirmSigning=true } label: { Label("Generate Home Screen shortcut",systemImage:"plus.app") }
+                        .disabled(signing || (method=="container" && launchURL==nil))
+                    Button { shareShortcut=true; confirmSigning=true } label: { Label("Generate Share Sheet shortcut",systemImage:"square.and.arrow.up") }
+                        .disabled(signing || (method=="container" && launchURL==nil))
+                    if signing { ProgressView("Signing shortcut…") }
+                    if let file=signedURL {
+                        ShareLink(item:file) { Label("Export signed shortcut",systemImage:"square.and.arrow.up") }
+                        Text("Save to Files, open the shortcut, and choose Add Shortcut. For a Home Screen icon, open its details and choose Add to Home Screen.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Text("Optional online signing by Shortcuty. Manual setup above works without it.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 Section("Test link forwarding") {
                     TextField("YouTube link or video ID",text:$example).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                     if let url=testURL {
@@ -473,6 +547,11 @@ struct GuideView: View {
                 }
             }.navigationTitle("Guide")
             .alert("Copied",isPresented:$copied) { Button("OK",role:.cancel) {} }
+            .confirmationDialog("Sign via Shortcuty?",isPresented:$confirmSigning,titleVisibility:.visible) {
+                Button("Send and sign") { signShortcut() }
+                Button("Cancel",role:.cancel) {}
+            } message: { Text("The generated workflow, including your LiveContainer launch URL and container identifier if configured, will be sent to Shortcuty. No API keys, transcripts or video links are sent.") }
+            .alert("Signing failed",isPresented:$signingError) { Button("OK",role:.cancel) {} } message: { Text("Try again or use the manual Shortcuts instructions.") }
         }
     }
 }
@@ -487,7 +566,7 @@ struct GuideView: View {
                 SettingsView(model:model).tabItem { Label("Settings",systemImage:"gearshape") }.tag(2)
                 GuideView().tabItem { Label("Guide",systemImage:"book") }.tag(3)
             }.tint(.primary)
-            .onOpenURL { url in if model.acceptURL(url) { tab=0 } }
+            .onOpenURL { url in if url.absoluteString=="youtubetranscript://launch" || model.acceptURL(url) { tab=0 } }
             .onChange(of:tab) { value in if value==0 { model.inspectClipboard() } }
             .preferredColorScheme(model.theme == "dark" ? .dark : model.theme == "light" ? .light : nil)
             .environment(\.locale,model.locale == "system" ? .current : Locale(identifier:model.locale))
