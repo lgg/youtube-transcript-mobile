@@ -147,3 +147,6 @@
 "Clear history?" = "Очистить историю?";
 "Clear history" = "Очистить историю";
 "Retry" = "Повторить";
+
+"Previous probes failed" = "Предыдущие проверки не прошли";
+"Archive only" = "Только архив";
