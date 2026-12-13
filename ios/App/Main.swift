@@ -164,6 +164,7 @@ struct TextDocument: FileDocument {
     func copyText(_ text: String) {
         suspendClipboardInspection()
         UIPasteboard.general.string=text
+        suspendClipboardInspection()
         clipboardObservation.suppress(change:UIPasteboard.general.changeCount)
     }
     func clearInput() {
@@ -842,7 +843,7 @@ struct GuideView: View {
                         Text("If LiveContainer appears in the share sheet, choose it and select YouTube Transcript. Otherwise create a shortcut using the following actions.")
                         Text("Enable Show in Share Sheet and accept URLs or Text. Encode Shortcut Input for the URL query, build the guest URL, Base64 Encode it without line breaks, URL Encode that result, append it to the launch prefix and use Open URLs.")
                         if let prefix=sharePrefix { Button { copy(prefix) } label: { Label("Copy launch prefix",systemImage:"doc.on.doc") } }
-                        Text("Fallback: copy Shortcut Input to the clipboard, then open the saved launch URL. If the previous input is still present, tap Paste. Allow paste if prompted.")
+                        Text("Fallback: copy Shortcut Input to the clipboard, then open the saved launch URL. A new YouTube link replaces the current one when automatic paste is enabled. Allow paste if prompted.")
                     } else {
                         Text("Create a shortcut, enable Show in Share Sheet and accept URLs or Text. URL Encode Shortcut Input, append to the guest URL prefix, then use Open URLs.")
                     }
@@ -905,7 +906,12 @@ struct GuideView: View {
                 HistoryView(model:model,open:{tab=0}).tabItem { Label("History",systemImage:"clock") }.tag(1)
                 SettingsView(model:model).tabItem { Label("Settings",systemImage:"gearshape") }.tag(2)
             }.tint(.primary)
-            .onOpenURL { url in if url.absoluteString=="youtubetranscript://launch" || model.acceptURL(url) { tab=0 } }
+            .onOpenURL { url in
+                if url.absoluteString=="youtubetranscript://launch" {
+                    tab=0
+                    if scenePhase == .active { model.inspectClipboard() }
+                } else if model.acceptURL(url) { tab=0 }
+            }
             .onChange(of:scenePhase) { phase in if phase == .active { model.expireTrash() } }
             .task(id:scenePhase) {
                 guard scenePhase == .active else { return }
