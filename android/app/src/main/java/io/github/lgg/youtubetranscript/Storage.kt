@@ -94,7 +94,7 @@ class Storage(context: Context) {
     fun history(): Result<List<Transcript>> = runCatching {
         val array = JSONArray(records.getString("items","[]"))
         (0 until array.length()).map { array.getJSONObject(it) }.map {
-            Transcript(it.getString("id"),resolveProvider(it.getString("provider")) ?: Provider.valueOf(it.getString("provider")),it.getString("title"),it.getString("plain"),if(it.isNull("timed")) null else it.getString("timed"),it.getLong("created"),captionLanguage(it.opt("language"))).also { item ->
+            Transcript(it.getString("id"),resolveProvider(it.getString("provider")) ?: Provider.historical(it.getString("provider"),it.optString("providerLabel","Custom provider")),it.getString("title"),it.getString("plain"),if(it.isNull("timed")) null else it.getString("timed"),it.getLong("created"),captionLanguage(it.opt("language"))).also { item ->
                 require(Video.parse(item.id) == item.id && item.plain.isNotBlank() && item.plain.length <= 1_000_000 && (item.timed?.length ?: 0) <= 1_000_000)
             }
         }
@@ -102,7 +102,7 @@ class Storage(context: Context) {
     fun saveHistory(items: List<Transcript>): Boolean = runCatching {
         val array = JSONArray()
         for(item in boundedHistory(items)) {
-            array.put(JSONObject().put("id",item.id).put("provider",item.provider.name).put("title",item.title).put("plain",item.plain).put("timed",item.timed ?: JSONObject.NULL).put("created",item.created).put("language",item.language ?: JSONObject.NULL))
+            array.put(JSONObject().put("id",item.id).put("provider",item.provider.name).put("providerLabel",item.provider.label).put("title",item.title).put("plain",item.plain).put("timed",item.timed ?: JSONObject.NULL).put("created",item.created).put("language",item.language ?: JSONObject.NULL))
         }
         val editor = records.edit()
         editor.putString("items",array.toString())
