@@ -87,7 +87,7 @@ internal fun encodeChainProfiles(config: ChainProfiles): String {
     }).toString()
 }
 
-internal fun decodeChainProfiles(raw: String): ChainProfiles? = runCatching {
+internal fun decodeChainProfiles(raw: String, resolve: (String) -> Provider? = { name -> Provider.entries.firstOrNull { it.name == name } }): ChainProfiles? = runCatching {
     require(raw.length<=100_000)
     val root=JSONObject(raw)
     val list=root.getJSONArray("profiles")
@@ -98,7 +98,7 @@ internal fun decodeChainProfiles(raw: String): ChainProfiles? = runCatching {
         require(rawEntries.length() in 1..MAX_CHAIN_ENTRIES)
         val entries=(0 until rawEntries.length()).mapNotNull entryLoop@ { j ->
             val entry=rawEntries.getJSONObject(j)
-            val provider=Provider.entries.firstOrNull { it.name==entry.getString("provider") } ?: return@entryLoop null
+            val provider=resolve(entry.getString("provider")) ?: return@entryLoop null
             ChainEntry(provider,entry.getBoolean("enabled"))
         }
         // A provider can disappear from a future registry; retain the surviving profiles.
