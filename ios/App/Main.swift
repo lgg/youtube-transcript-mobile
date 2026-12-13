@@ -41,6 +41,7 @@ struct TextDocument: FileDocument {
     @Published var chain = true
     @Published var order = Provider.recommended
     @Published var customProviders: [CustomProvider] = []
+    @Published var keyRevision=0
     var catalog: [Provider] { Provider.allCases + customProviders.map(\.provider) }
     func config(_ p: Provider) -> CustomProvider? { customProviders.first { $0.provider == p } }
     func name(_ p: Provider) -> String { config(p)?.name ?? p.rawValue }
@@ -55,7 +56,7 @@ struct TextDocument: FileDocument {
         order.removeAll {$0==p.provider}
         if order.isEmpty { order=Provider.recommended }
         if selected == p.provider { selected = .free }
-        // Credentials are removed only by an explicit Delete API key action.
+        // Disabling or removing from the active chain never deletes credentials.
         preferences()
     }
     func acceptURL(_ url: URL) -> Bool {
@@ -220,17 +221,20 @@ struct KeyEditor: View {
     @State private var key = ""
     @State private var message = ""
     var onSave: () -> Void = {}
+    var onDelete: () -> Void = {}
     var body: some View {
         VStack(alignment:.leading) {
-            SecureField(Keys.read(provider).isEmpty ? "Enter API key" : "Replace saved key",text:$key).textInputAutocapitalization(.never).autocorrectionDisabled()
-            HStack { Button("Save") { if Keys.save(provider,key) { message="Saved"; key=""; onSave() } else { message="Keychain error" } }.disabled(key.isEmpty); Button("Delete API key",role:.destructive) { message=Keys.save(provider,"") ? "Removed" : "Keychain error"; key="" } }
-            if !message.isEmpty { Text(message).font(.caption) }
+            SecureField(Keys.read(provider).isEmpty ? LocalizedStringKey("Enter API key") : LocalizedStringKey("Replace saved key"),text:$key).textInputAutocapitalization(.never).autocorrectionDisabled()
+            HStack { Button("Save") { if Keys.save(provider,key) { message="Saved"; key=""; onSave() } else { message="Keychain error" } }.disabled(key.isEmpty); Button("Delete API key",role:.destructive) { if Keys.save(provider,"") { message="Removed"; key=""; onDelete() } else { message="Keychain error" } } }
+            if !message.isEmpty { Text(LocalizedStringKey(message)).font(.caption) }
         }
     }
 }
 struct SettingsView: View {
     @ObservedObject var model: Model
     @State private var keyProvider: Provider?
+    @State private var addAfterKey=false
+    @State private var editMode: EditMode = .inactive
     @State private var customEditor: CustomProvider?
     var body: some View {
         NavigationStack {
@@ -257,7 +261,7 @@ struct SettingsView: View {
                             Text("\(index+1)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                             Text(model.name(p))
                             Spacer(minLength:4)
-                            if model.requiresKey(p) { Text("API").font(.caption2.weight(.semibold)).padding(4).background(.quaternary,in:Capsule()) }
+                            if model.requiresKey(p) { Button { addAfterKey=false; keyProvider=p } label: { Text("API").font(.caption2.weight(.semibold)).padding(4).background(.quaternary,in:Capsule()) }.buttonStyle(.borderless).accessibilityLabel("Manage API key") }
                             Button { if index > 0 { model.order.swapAt(index,index-1) } } label: { Image(systemName:"chevron.up") }.buttonStyle(.borderless).disabled(index==0).accessibilityLabel("Move up")
                             Button { if index+1 < model.order.count { model.order.swapAt(index,index+1) } } label: { Image(systemName:"chevron.down") }.buttonStyle(.borderless).disabled(index+1>=model.order.count).accessibilityLabel("Move down")
                             Button { model.order.removeAll{$0==p} } label: { Image(systemName:"minus.circle").foregroundStyle(.red) }.buttonStyle(.borderless).disabled(model.order.count<=1).accessibilityLabel("Remove provider")
@@ -271,13 +275,14 @@ struct SettingsView: View {
                         HStack {
                             VStack(alignment:.leading,spacing:4) {
                                 Text(model.name(p))
-                                if model.requiresKey(p) { Text(Keys.read(p).isEmpty ? "API key required" : "API key saved").font(.caption).foregroundStyle(.secondary) }
+                                if model.requiresKey(p) { Text(Keys.read(p).isEmpty ? LocalizedStringKey("API key required") : LocalizedStringKey("API key saved")).font(.caption).foregroundStyle(.secondary) }
                                 else if p.isCustom { Text("Self-hosted").font(.caption).foregroundStyle(.secondary) }
                                 else if !Provider.recommended.contains(p) { Text("Experimental").font(.caption).foregroundStyle(.secondary) }
                             }
                             Spacer()
+                            if model.requiresKey(p) { Button { addAfterKey=false; keyProvider=p } label: { Image(systemName:"key").foregroundStyle(.secondary) }.buttonStyle(.borderless).accessibilityLabel("Manage API key") }
                             Button {
-                                if model.requiresKey(p) && Keys.read(p).isEmpty { keyProvider=p }
+                                if model.requiresKey(p) && Keys.read(p).isEmpty { addAfterKey=true; keyProvider=p }
                                 else if model.order.count<10 { model.order.append(p) }
                             } label: { Image(systemName:"plus.circle").foregroundStyle(.green) }.buttonStyle(.borderless).disabled(model.order.count>=10).accessibilityLabel("Add provider")
                         }
@@ -291,19 +296,12 @@ struct SettingsView: View {
                     }
                     Button { customEditor=CustomProvider() } label: { Label("Add custom provider",systemImage:"plus.circle") }
                 }
-                Section("Personal API keys") {
-                    ForEach(model.catalog.filter { model.requiresKey($0) }) { p in
-                        DisclosureGroup { KeyEditor(provider:p) } label: {
-                            VStack(alignment:.leading) { Text(model.name(p)); Text(Keys.read(p).isEmpty ? "API key required" : "API key saved").font(.caption).foregroundStyle(.secondary) }
-                        }
-                    }
-                }
                 Section("About") {
                     HStack { Text("Version"); Spacer(); Text(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—").foregroundStyle(.secondary) }
                     Link(destination:URL(string:"https://github.com/lgg/youtube-transcript-mobile")!) { Label("GitHub",systemImage:"arrow.up.right.square") }
                 }
-            }.navigationTitle("Settings").toolbar { EditButton() }
-            .sheet(item:$keyProvider) { p in NavigationStack { Form { Section { KeyEditor(provider:p,onSave:{ if model.order.count<10 && !model.order.contains(p) { model.order.append(p) }; keyProvider=nil }) } }.navigationTitle(model.name(p)).toolbar { ToolbarItem(placement:.cancellationAction) { Button("Cancel") { keyProvider=nil } } } } }
+            }.navigationTitle("Settings").toolbar { Button { withAnimation { editMode = editMode == .active ? .inactive : .active } } label: { Text(editMode == .active ? LocalizedStringKey("Done") : LocalizedStringKey("Edit")) } }.environment(\.editMode,$editMode)
+            .sheet(item:$keyProvider) { p in NavigationStack { Form { Section { KeyEditor(provider:p,onSave:{ model.keyRevision += 1; if addAfterKey && model.order.count<10 && !model.order.contains(p) { model.order.append(p); keyProvider=nil } },onDelete:{ model.keyRevision += 1 }) } }.navigationTitle(model.name(p)).toolbar { ToolbarItem(placement:.cancellationAction) { Button("Cancel") { keyProvider=nil } } } } }
             .sheet(item:$customEditor) { p in CustomProviderEditor(profile:p,model:model) }
             .onChange(of:model.theme) { _ in model.preferences() }
             .onChange(of:model.locale) { _ in model.preferences() }
@@ -335,7 +333,7 @@ struct CustomProviderEditor: View {
                     Picker("Method",selection:$profile.method) { Text("GET").tag("GET"); Text("POST").tag("POST") }
                     TextField("Parameter name",text:$profile.parameter).textInputAutocapitalization(.never).autocorrectionDisabled()
                     Toggle("Send video ID instead of URL",isOn:$profile.sendID)
-                    Text("HTTPS recommended. HTTP is limited to local host names without credentials.").font(.caption).foregroundStyle(.secondary)
+                    Text("HTTPS recommended. HTTP is limited to local addresses without credentials.").font(.caption).foregroundStyle(.secondary)
                 }
                 Section("Response") {
                     Picker("Format",selection:$profile.format) { Text("JSON").tag("json"); Text("Plain text").tag("text") }
@@ -350,10 +348,10 @@ struct CustomProviderEditor: View {
                     TextField("Header (empty = no authentication)",text:$profile.authHeader).textInputAutocapitalization(.never).autocorrectionDisabled()
                     if profile.requiresKey {
                         Toggle("Bearer token",isOn:$profile.bearer)
-                        SecureField(Keys.read(profile.provider).isEmpty ? "Enter API key" : "Replace saved key",text:$token).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        SecureField(Keys.read(profile.provider).isEmpty ? LocalizedStringKey("Enter API key") : LocalizedStringKey("Replace saved key"),text:$token).textInputAutocapitalization(.never).autocorrectionDisabled()
                     }
                     if existing && !Keys.read(profile.provider).isEmpty {
-                        Button("Delete API key",role:.destructive) { if Keys.save(profile.provider,"") { token=""; testStatus="Removed" } else { testStatus="Keychain error" } }.disabled(testing)
+                        Button("Delete API key",role:.destructive) { if Keys.save(profile.provider,"") { token=""; testStatus="Removed"; model.keyRevision += 1 } else { testStatus="Keychain error" } }.disabled(testing)
                     }
                 }
                 Section("Test connection") {
@@ -381,13 +379,13 @@ struct CustomProviderEditor: View {
                 ToolbarItem(placement:.confirmationAction) {
                     Button("Save") {
                         if !token.isEmpty && !Keys.save(profile.provider,token) { testStatus="Keychain error"; return }
-                        model.saveCustom(profile); dismiss()
+                        model.saveCustom(profile); model.keyRevision += 1; dismiss()
                     }.disabled(!valid || testing)
                 }
             }
             .confirmationDialog("Delete provider",isPresented:$deleteConfirm,titleVisibility:.visible) {
-                Button("Delete provider",role:.destructive) { model.deleteCustom(profile); dismiss() }
-            } message: { Text("Remove the saved API key separately if desired.") }
+                Button("Delete provider and API key",role:.destructive) { if Keys.save(profile.provider,"") { model.deleteCustom(profile); dismiss() } else { testStatus="Keychain error" } }
+            } message: { Text("This permanently removes the custom profile and its saved key. To keep them, remove the provider only from the active chain.") }
             .onDisappear { testTask?.cancel() }
         }
     }
@@ -412,8 +410,9 @@ struct GuideView: View {
         NavigationStack {
             Form {
                 Section("Installation method") {
-                    Picker("Installation method",selection:$method) { Text("Direct / AltStore / SideStore").tag("direct"); Text("LiveContainer").tag("container") }
+                    Picker("Installation method",selection:$method) { Text("Direct / AltStore / SideStore / Feather").tag("direct"); Text("LiveContainer").tag("container") }
                     Link(destination:URL(string:"https://lgg.github.io/youtube-transcript-mobile/#ios")!) { Label("Installation and updates",systemImage:"arrow.up.right.square") }
+                    Text("TestFlight and App Store distribution are not currently available.").font(.caption).foregroundStyle(.secondary)
                 }
                 if method=="container" {
                     Section("Home screen icon") {
@@ -453,7 +452,7 @@ struct GuideView: View {
                     }
                 }
                 Section("App icon") {
-                    if let imageURL=Bundle.main.url(forResource:"AppIcon60x60@3x",withExtension:"png") {
+                    if let imageURL=Bundle.main.url(forResource:"ShortcutIcon",withExtension:"png") {
                         ShareLink(item:imageURL) { Label("Export app icon",systemImage:"square.and.arrow.up") }
                     } else { Text("For LiveContainer, use Save App Icon in its app menu.") }
                 }
@@ -477,6 +476,7 @@ struct GuideView: View {
             .onChange(of:tab) { value in if value==0 { model.inspectClipboard() } }
             .preferredColorScheme(model.theme == "dark" ? .dark : model.theme == "light" ? .light : nil)
             .environment(\.locale,model.locale == "system" ? .current : Locale(identifier:model.locale))
+            .id(model.locale)
         }
     }
 }
