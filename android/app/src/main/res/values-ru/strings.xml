@@ -183,4 +183,11 @@
     <string name="additional_keyless">Дополнительные · без API-ключа</string>
     <string name="personal_key_providers">Требуется личный API-ключ</string>
     <string name="recommended_chain_limit">Достигнут лимит профилей. Удалите ненужную цепочку, чтобы добавить рекомендуемую.</string>
+    <string name="setup_guide">Гайд</string>
+    <string name="clear_input">Сброс</string>
+    <string name="guide_share_title">Поделиться из YouTube</string>
+    <string name="guide_share_steps">В YouTube выберите Поделиться и найдите приложение в системном меню. Ссылка заполнится без автоматического запуска запроса.</string>
+    <string name="guide_test_share">Проверить меню Поделиться</string>
+    <string name="guide_quick_title">Быстрый доступ</string>
+    <string name="guide_quick_steps">Добавьте ярлык, виджет или плитку, подтвердите системный запрос. Нажмите добавленный элемент для проверки. Если запрос не появляется, проверьте разрешения лаунчера и приложения.</string>
 </resources>
