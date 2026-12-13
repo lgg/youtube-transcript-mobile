@@ -578,7 +578,7 @@ struct Client {
         var req = try custom.map { try $0.request(id:id,key:key) } ?? Contracts.request(p,id:id,key:key); req.timeoutInterval = timeout
         let (body,response) = try await boundedData(session,request:req,limit:8*1024*1024)
         guard let status = (response as? HTTPURLResponse)?.statusCode else { throw TranscriptError.malformed }
-        guard (200...299).contains(status) else { throw TranscriptError.http(status) }
+        guard status == 200 else { throw TranscriptError.http(status) }
         try Task.checkCancellation()
         if let custom=custom { return try custom.parse(id:id,body:body,mimeType:response.mimeType) }
         return try Contracts.parse(p,id:id,body:body)
