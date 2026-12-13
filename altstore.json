@@ -26,6 +26,17 @@
       "screenshotURLs": [],
       "versions": [
         {
+          "version": "1.5.1",
+          "buildVersion": "4",
+          "date": "2026-12-13",
+          "localizedDescription": "Device IPA for personal re-signing or LiveContainer. iOS 16+. Physical-device acceptance remains separate from build verification. See CHANGELOG.md. Verified build: 49072552848.",
+          "downloadURL": "https://github.com/lgg/youtube-transcript-mobile/releases/download/ios-v1.5.1-preview.1/YouTubeTranscript-iOS-1.5.1.ipa",
+          "size": 548210,
+          "sha256": "8e276908ce78f2854c01ba49b1390fd32da3c82db2e71f7f95e87a8fdea3a89e",
+          "minOSVersion": "16.0",
+          "marketingVersion": "1.5.1 Preview 1"
+        },
+        {
           "version": "1.0.2",
           "buildVersion": "3",
           "date": "2026-12-13",
@@ -65,11 +76,11 @@
           "NSLocalNetworkUsageDescription": "Connect to a transcript provider you configure on your local network."
         }
       },
-      "version": "1.0.2",
+      "version": "1.5.1",
       "versionDate": "2026-12-13",
-      "versionDescription": "Device IPA for personal re-signing or LiveContainer. iOS 16+. Physical-device acceptance remains separate from build verification. See CHANGELOG.md. Verified build: 49068103715.",
-      "downloadURL": "https://github.com/lgg/youtube-transcript-mobile/releases/download/ios-v1.0.2-preview.1/YouTubeTranscript-iOS-1.0.2.ipa",
-      "size": 462262
+      "versionDescription": "Device IPA for personal re-signing or LiveContainer. iOS 16+. Physical-device acceptance remains separate from build verification. See CHANGELOG.md. Verified build: 49072552848.",
+      "downloadURL": "https://github.com/lgg/youtube-transcript-mobile/releases/download/ios-v1.5.1-preview.1/YouTubeTranscript-iOS-1.5.1.ipa",
+      "size": 548210
     }
   ],
   "news": []
