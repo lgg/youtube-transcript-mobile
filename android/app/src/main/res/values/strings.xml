@@ -208,4 +208,5 @@
     <string name="custom_test">Test connection</string>
     <string name="custom_confirm_delete">Remove this provider from all fallback profiles? The saved key is retained unless explicitly deleted.</string>
     <string name="custom_delete">Delete provider</string>
+    <string name="guide_test_link">Test link forwarding</string>
 </resources>
