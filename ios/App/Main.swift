@@ -3,6 +3,7 @@ import UIKit
 import Security
 import UniformTypeIdentifiers
 import CryptoKit
+import Combine
 
 enum Keys {
     static func query(_ p: Provider) -> [String:Any] {
@@ -154,6 +155,11 @@ struct TextDocument: FileDocument {
             input=Video.url(id)
             if autoPaste && autoFetch && !busy && result==nil { run() }
         }
+    }
+    func openHistory(_ item: Transcript) {
+        suspendClipboardInspection()
+        clipboardObservation.suppress(change:UIPasteboard.general.changeCount)
+        cancel(); input=Video.url(item.video); result=item
     }
     func copyText(_ text: String) {
         suspendClipboardInspection()
@@ -379,7 +385,7 @@ struct HistoryView: View {
                                 .background(Color(uiColor:.tertiarySystemFill),in:RoundedRectangle(cornerRadius:12))
                         }.buttonStyle(.borderless).accessibilityLabel("Copy transcript")
                         Button {
-                            model.cancel(); model.input=Video.url(t.video); model.result=t; open()
+                            model.openHistory(t); open()
                         } label: {
                             VStack(alignment:.leading,spacing:5) {
                                 Text(t.title).font(.headline).lineLimit(2)
@@ -479,6 +485,44 @@ struct KeyEditor: View {
             HStack { Button("Save") { if Keys.save(provider,key) { message="Saved"; key=""; onSave() } else { message="Keychain error" } }.disabled(key.isEmpty || key.utf8.count>4096 || !key.utf8.allSatisfy{ (33...126).contains($0) }); Button("Delete API key",role:.destructive) { if Keys.save(provider,"") { message="Removed"; key=""; onDelete() } else { message="Keychain error" } } }.buttonStyle(.borderless)
             if !message.isEmpty { Text(LocalizedStringKey(message)).font(.caption) }
         }
+    }
+}
+// GitHub Mark, derived from primer/octicons mark-github-16.svg (MIT; see bundled notices).
+struct GitHubMark: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p=Path()
+        p.move(to:CGPoint(x:6.766,y:11.328))
+        p.addCurve(to:CGPoint(x:3.25,y:7.672),control1:CGPoint(x:4.703,y:11.078),control2:CGPoint(x:3.25,y:9.594))
+        p.addCurve(to:CGPoint(x:4,y:5.484),control1:CGPoint(x:3.25,y:6.891),control2:CGPoint(x:3.531,y:6.047))
+        p.addCurve(to:CGPoint(x:4.063,y:3.422),control1:CGPoint(x:3.797,y:4.969),control2:CGPoint(x:3.828,y:3.875))
+        p.addCurve(to:CGPoint(x:6.031,y:4.125),control1:CGPoint(x:4.688,y:3.344),control2:CGPoint(x:5.531,y:3.672))
+        p.addCurve(to:CGPoint(x:8.016,y:3.844),control1:CGPoint(x:6.625,y:3.938),control2:CGPoint(x:7.25,y:3.844))
+        p.addCurve(to:CGPoint(x:9.969,y:4.109),control1:CGPoint(x:8.781,y:3.844),control2:CGPoint(x:9.406,y:3.938))
+        p.addCurve(to:CGPoint(x:11.938,y:3.422),control1:CGPoint(x:10.453,y:3.672),control2:CGPoint(x:11.313,y:3.344))
+        p.addCurve(to:CGPoint(x:11.984,y:5.469),control1:CGPoint(x:12.156,y:3.844),control2:CGPoint(x:12.188,y:4.937))
+        p.addCurve(to:CGPoint(x:12.75,y:7.672),control1:CGPoint(x:12.484,y:6.062),control2:CGPoint(x:12.75,y:6.859))
+        p.addCurve(to:CGPoint(x:9.203,y:11.312),control1:CGPoint(x:12.75,y:9.594),control2:CGPoint(x:11.297,y:11.047))
+        p.addCurve(to:CGPoint(x:10.093,y:13.266),control1:CGPoint(x:9.734,y:11.656),control2:CGPoint(x:10.093,y:12.406))
+        p.addLine(to:CGPoint(x:10.093,y:14.891))
+        p.addCurve(to:CGPoint(x:10.953,y:15.438),control1:CGPoint(x:10.093,y:15.359),control2:CGPoint(x:10.484,y:15.625))
+        p.addCurve(to:CGPoint(x:16,y:8.03),control1:CGPoint(x:13.781,y:14.359),control2:CGPoint(x:16,y:11.53))
+        p.addCurve(to:CGPoint(x:7.984,y:0),control1:CGPoint(x:16,y:3.61),control2:CGPoint(x:12.406,y:0))
+        p.addCurve(to:CGPoint(x:0,y:8.031),control1:CGPoint(x:3.563,y:0),control2:CGPoint(x:0,y:3.61))
+        p.addCurve(to:CGPoint(x:5.172,y:15.453),control1:CGPoint(x:-0.00922,y:11.34674),control2:CGPoint(x:2.05818,y:14.31354))
+        p.addCurve(to:CGPoint(x:6,y:14.906),control1:CGPoint(x:5.594,y:15.609),control2:CGPoint(x:6,y:15.328))
+        p.addLine(to:CGPoint(x:6,y:13.656))
+        p.addCurve(to:CGPoint(x:5.25,y:13.812),control1:CGPoint(x:5.781,y:13.75),control2:CGPoint(x:5.5,y:13.812))
+        p.addCurve(to:CGPoint(x:3.172,y:12.203),control1:CGPoint(x:4.219,y:13.812),control2:CGPoint(x:3.61,y:13.25))
+        p.addCurve(to:CGPoint(x:2.453,y:11.484),control1:CGPoint(x:3,y:11.781),control2:CGPoint(x:2.812,y:11.531))
+        p.addCurve(to:CGPoint(x:2.203,y:11.297),control1:CGPoint(x:2.266,y:11.469),control2:CGPoint(x:2.203,y:11.391))
+        p.addCurve(to:CGPoint(x:2.828,y:10.969),control1:CGPoint(x:2.203,y:11.109),control2:CGPoint(x:2.516,y:10.969))
+        p.addCurve(to:CGPoint(x:4.078,y:11.829),control1:CGPoint(x:3.281,y:10.969),control2:CGPoint(x:3.672,y:11.25))
+        p.addCurve(to:CGPoint(x:5.109,y:12.484),control1:CGPoint(x:4.391,y:12.281),control2:CGPoint(x:4.718,y:12.484))
+        p.addCurve(to:CGPoint(x:6.109,y:11.984),control1:CGPoint(x:5.5,y:12.484),control2:CGPoint(x:5.75,y:12.344))
+        p.addCurve(to:CGPoint(x:6.766,y:11.328),control1:CGPoint(x:6.375,y:11.719),control2:CGPoint(x:6.579,y:11.484))
+        p.closeSubpath()
+        let scale=min(rect.width,rect.height)/16
+        return p.applying(CGAffineTransform(scaleX:scale,y:scale)).applying(CGAffineTransform(translationX:rect.midX-8*scale,y:rect.midY-8*scale))
     }
 }
 struct SettingsView: View {
