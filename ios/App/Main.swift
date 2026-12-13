@@ -152,8 +152,9 @@ struct TextDocument: FileDocument {
         let board=UIPasteboard.general
         clipboardObservation.suppress(change:board.changeCount)
         if let value=board.string, let id=Video.parse(value) {
+            guard Video.parse(input) != id else { return }
             input=Video.url(id)
-            if autoPaste && autoFetch && !busy && result==nil { run() }
+            if autoPaste && autoFetch { run() }
         }
     }
     func openHistory(_ item: Transcript) {
