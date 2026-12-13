@@ -1,5 +1,13 @@
 # Changelog
 
+## iOS 1.5.1 — unreleased
+
+- Separate opt-in automatic transcript retrieval after allowed clipboard paste; detect different YouTube links even with a previous result, cancel stale requests and suppress repeat processing after clear.
+- Guide / Transcript / History / Settings tab order; synchronized marketing version 1.5.1 without the internal build number, and GitHub mark with star link.
+- One-tap history copy, text previews, red swipe-to-Trash, restore, confirmed permanent deletion and configurable per-item retention (30 days default).
+- Migrate existing history without discarding it; preserve unreadable files. Experimental embedded shortcut icon with manual export fallback.
+- Final build and physical device checks pending; Android 1.5.1 feedback to be included before the coordinated release.
+
 ## Android 1.5.0
 
 - Center the empty-state form, use compact primary action and a clear-link icon; dismiss the keyboard on submission, result, outside tap and scrolling. Keep the full transcript reader and balance copy/export actions.
