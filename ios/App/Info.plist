@@ -13,6 +13,7 @@
 <key>CFBundleURLTypes</key><array><dict><key>CFBundleTypeRole</key><string>Viewer</string><key>CFBundleURLName</key><string>io.github.lgg.youtubetranscript.ios</string><key>CFBundleURLSchemes</key><array><string>youtubetranscript</string></array></dict></array>
 <key>NSLocalNetworkUsageDescription</key><string>Connect to a transcript provider you configure on your local network.</string>
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+<key>INAlternativeAppNames</key><array><dict><key>INAlternativeAppName</key><string>YT Transcript</string></dict><dict><key>INAlternativeAppName</key><string>YouTube Captions</string></dict></array>
 <key>CFBundleLocalizations</key><array><string>en</string><string>ru</string></array>
 <key>MinimumOSVersion</key><string>16.0</string>
 <key>LSRequiresIPhoneOS</key><true/>

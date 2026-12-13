@@ -198,3 +198,13 @@
 "Automation is disabled in Settings." = "Автоматизация отключена в настройках.";
 "Another transcript request is in progress." = "Уже выполняется другой запрос транскрипции.";
 "Automation request timed out." = "Истекло время выполнения запроса.";
+
+"Allow native Shortcuts actions" = "Разрешить нативные действия Команд";
+"Get YouTube Transcript" = "Получить транскрипцию YouTube";
+"Get existing YouTube captions as text." = "Получить готовые субтитры YouTube в виде текста.";
+"YouTube URL or video ID" = "Ссылка YouTube или ID видео";
+"Include timestamps" = "Добавить таймкоды";
+"Save to history" = "Сохранить в истории";
+"Provider (optional)" = "Провайдер (необязательно)";
+"Profile (optional)" = "Профиль (необязательно)";
+"Timeout in seconds" = "Тайм-аут в секундах";

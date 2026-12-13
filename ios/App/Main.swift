@@ -636,6 +636,7 @@ struct SettingsView: View {
                     Text("New clipboard links replace the current link. When automatic retrieval is enabled, the detected link is sent to your configured providers after you allow paste.").font(.caption).foregroundStyle(.secondary)
                 }
                 Section("Automation") {
+                    Toggle("Allow native Shortcuts actions",isOn:$model.automationIntents)
                     Toggle("Automatically process deep links",isOn:$model.automationLinks)
                     Toggle("Automatically process shared links",isOn:$model.automationShares)
                     Toggle("Allow automatic result copy",isOn:$model.automationCopy)

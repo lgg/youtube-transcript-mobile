@@ -1,0 +1,8 @@
+"Share extension uses public, keyless providers. For your saved provider profile and history, use the app or its Shortcuts action." = "Расширение использует общедоступные провайдеры без ключей. Для сохранённого профиля и истории используйте приложение или его действие Команд.";
+"Include timestamps" = "Добавить таймкоды";
+"Preview only. Copy returns the complete text." = "Предпросмотр. Копирование возвращает полный текст.";
+"Copy full transcript" = "Скопировать полный текст";
+"Return text" = "Вернуть текст";
+"Get YouTube Transcript" = "Получить транскрипцию YouTube";
+"Invalid or ambiguous YouTube link." = "Некорректная или неоднозначная ссылка YouTube.";
+"Close" = "Закрыть";
