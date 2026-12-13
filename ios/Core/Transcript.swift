@@ -213,7 +213,7 @@ enum ShortcutBuilder {
         } else {
             _=action("openurl",["WFInput":launch?.absoluteString ?? "youtubetranscript://launch"])
         }
-        var icon: [String:Any] = ["WFWorkflowIconStartColor":255,"WFWorkflowIconGlyphNumber":61440]
+        var icon: [String:Any] = ["WFWorkflowIconStartColor":4282601983 as Int,"WFWorkflowIconGlyphNumber":61440]
         if let png=iconPNG, png.count<=1_048_576, png.starts(with:[137,80,78,71,13,10,26,10]) {
             // Legacy workflow image field; current iOS may ignore it for Home Screen shortcuts.
             icon["WFWorkflowIconImageData"]=png
