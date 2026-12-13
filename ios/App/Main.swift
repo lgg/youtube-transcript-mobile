@@ -39,7 +39,9 @@ struct TextDocument: FileDocument {
         }
     }
     @Published var result: Transcript?
-    @Published var history: [Transcript] = []
+    @Published private(set) var archive = HistoryArchive()
+    var history: [Transcript] { archive.history }
+    var trash: [DeletedTranscript] { archive.trash }
     @Published var historyReadFailed = false
     @Published var historyWriteFailed = false
     @Published var status = ""
@@ -50,6 +52,8 @@ struct TextDocument: FileDocument {
     @Published var profiles: [FallbackProfile] = []
     @Published var activeProfile: UUID?
     @Published var autoPaste = true
+    @Published var autoFetch = false
+    @Published var trashRetention = TrashRetention.thirty
     private var switchingProfile = false
     func selectProfile(_ id: UUID) {
         guard let p=profiles.first(where:{$0.id==id}) else { return }
@@ -113,35 +117,52 @@ struct TextDocument: FileDocument {
     }
     func acceptURL(_ url: URL) -> Bool {
         guard let id=LaunchLink.video(url) else { return false }
-        clipboardInspection=UUID(); cancel(); result=nil; input=Video.url(id); return true
+        suspendClipboardInspection(); clipboardObservation.suppress(change:UIPasteboard.general.changeCount)
+        cancel(); result=nil; input=Video.url(id); return true
     }
     @Published var timeout = 30.0
     @Published var theme = "system"
     @Published var locale = "system"
     private var task: Task<Void,Never>?
     private var generation = UUID()
-    private var clipboardChange: Int?
+    private var clipboardObservation = ClipboardObservation()
     private var clipboardInspection=UUID()
+    func suspendClipboardInspection() { clipboardInspection=UUID() }
     func inspectClipboard() {
         let board = UIPasteboard.general
         let change = board.changeCount
-        guard autoPaste, input.isEmpty, !busy, clipboardChange != change else { return }
-        clipboardChange = change
+        guard clipboardObservation.begin(change:change,enabled:autoPaste) else { return }
         clipboardInspection=UUID()
         let inspection=clipboardInspection
         board.detectPatterns(for: [.probableWebURL]) { result in
             Task { @MainActor in
                 guard self.clipboardInspection == inspection, case .success(let patterns) = result, patterns.contains(.probableWebURL),
-                      self.autoPaste, self.input.isEmpty, board.changeCount == change,
-                      let text = board.string, let id = Video.parse(text) else { return }
+                      self.autoPaste, board.changeCount == change,
+                      let text = board.string, self.clipboardInspection == inspection,
+                      board.changeCount == change,
+                      let id = ClipboardObservation.newVideo(in:text,replacing:self.input) else { return }
                 self.input = Video.url(id)
+                if self.autoFetch { self.run() }
             }
         }
     }
-    func manualPaste() { clipboardInspection=UUID(); clipboardChange=UIPasteboard.general.changeCount; if let value=UIPasteboard.general.string, let id=Video.parse(value) { input=Video.url(id) } }
+    func manualPaste() {
+        suspendClipboardInspection()
+        let board=UIPasteboard.general
+        clipboardObservation.suppress(change:board.changeCount)
+        if let value=board.string, let id=Video.parse(value) {
+            input=Video.url(id)
+            if autoPaste && autoFetch && !busy && result==nil { run() }
+        }
+    }
+    func copyText(_ text: String) {
+        suspendClipboardInspection()
+        UIPasteboard.general.string=text
+        clipboardObservation.suppress(change:UIPasteboard.general.changeCount)
+    }
     func clearInput() {
-        clipboardInspection=UUID()
-        clipboardChange = UIPasteboard.general.changeCount
+        suspendClipboardInspection()
+        clipboardObservation.suppress(change:UIPasteboard.general.changeCount)
         input = ""
         cancel()
         result = nil
@@ -150,7 +171,7 @@ struct TextDocument: FileDocument {
     private let path = FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0].appendingPathComponent("history.json")
     init() {
         if FileManager.default.fileExists(atPath:path.path) {
-            do { history = try JSONDecoder().decode([Transcript].self,from:Data(contentsOf:path)) }
+            do { archive = try HistoryArchive.decode(Data(contentsOf:path)) }
             catch { historyReadFailed=true }
         }
         if let d=store.data(forKey:"customProviders"),let saved=try? JSONDecoder().decode([CustomProvider].self,from:d) { customProviders=saved }
@@ -160,37 +181,62 @@ struct TextDocument: FileDocument {
         if store.double(forKey:"timeout") >= 10 { timeout = min(90,store.double(forKey:"timeout")) }
         theme = store.string(forKey:"theme") ?? "system"; locale = store.string(forKey:"locale") ?? "system"
         autoPaste=store.object(forKey:"autoPaste")==nil || store.bool(forKey:"autoPaste")
+        autoFetch=store.bool(forKey:"autoFetch")
+        trashRetention=store.object(forKey:"trashRetention").flatMap{($0 as? Int).flatMap(TrashRetention.init(rawValue:))} ?? .thirty
         if let raw=store.data(forKey:"fallbackProfiles"), let values=try? JSONDecoder().decode([FallbackProfile].self,from:raw) { profiles=Array(values.prefix(20)).map {$0.normalized(catalog:catalog)} }
         if profiles.isEmpty { profiles=[FallbackProfile(name:"",order:order,timeout:timeout).normalized(catalog:catalog)] }
         let chosen=store.string(forKey:"activeProfile").flatMap(UUID.init(uuidString:))
         let p=profiles.first(where:{$0.id==chosen}) ?? profiles[0]
         activeProfile=p.id; order=p.order; timeout=p.timeout
+        expireTrash()
     }
     func preferences() {
         guard !switchingProfile else { return }
         if let index=profiles.firstIndex(where:{$0.id==activeProfile}) { profiles[index].order=order; profiles[index].timeout=timeout }
         if let data=try? JSONEncoder().encode(profiles) { store.set(data,forKey:"fallbackProfiles") }
-        store.set(activeProfile?.uuidString,forKey:"activeProfile"); store.set(autoPaste,forKey:"autoPaste")
+        store.set(activeProfile?.uuidString,forKey:"activeProfile"); store.set(autoPaste,forKey:"autoPaste"); store.set(autoFetch,forKey:"autoFetch"); store.set(trashRetention.rawValue,forKey:"trashRetention")
         if let data=try? JSONEncoder().encode(customProviders) { store.set(data,forKey:"customProviders") }
         store.set(selected.rawValue,forKey:"provider"); store.set(chain,forKey:"chain"); store.set(order.map(\.rawValue),forKey:"order"); store.set(timeout,forKey:"timeout"); store.set(theme,forKey:"theme"); store.set(locale,forKey:"locale")
     }
     func retryHistory() {
         guard historyReadFailed else { persist(); return }
         do {
-            let saved=try JSONDecoder().decode([Transcript].self,from:Data(contentsOf:path))
-            var seen=Set<String>()
-            history=(history+saved).sorted{$0.date>$1.date}.filter{seen.insert($0.id).inserted}
-            historyReadFailed=false; persist()
+            let saved=try HistoryArchive.decode(Data(contentsOf:path))
+            archive.mergeRecovered(saved)
+            historyReadFailed=false
+            _=archive.expire(retention:trashRetention)
+            persist()
         } catch { historyReadFailed=true }
     }
+    func trashItem(_ id: String) {
+        guard !historyReadFailed else { return }
+        archive.moveToTrash(id); persist()
+    }
     func clearHistory() {
-        cancel(); result=nil; history=[]; historyReadFailed=false; persist()
+        guard !historyReadFailed else { return }
+        archive.moveAllToTrash(); persist()
+    }
+    func restoreItem(_ id: UUID) {
+        guard !historyReadFailed else { return }
+        archive.restore(id); persist()
+    }
+    func deleteTrashItem(_ id: UUID) {
+        guard !historyReadFailed else { return }
+        archive.deletePermanently(id); persist()
+    }
+    func emptyTrash() {
+        guard !historyReadFailed else { return }
+        archive.trash.removeAll(); persist()
+    }
+    func expireTrash() {
+        guard !historyReadFailed else { return }
+        if archive.expire(retention:trashRetention) { persist() }
     }
     func persist() {
         guard !historyReadFailed else { return }
         do {
             try FileManager.default.createDirectory(at:path.deletingLastPathComponent(),withIntermediateDirectories:true)
-            try JSONEncoder().encode(history).write(to:path,options:[.atomic,.completeFileProtectionUntilFirstUserAuthentication])
+            try JSONEncoder().encode(archive).write(to:path,options:[.atomic,.completeFileProtectionUntilFirstUserAuthentication])
             historyWriteFailed=false
         } catch { historyWriteFailed=true }
     }
@@ -209,8 +255,7 @@ struct TextDocument: FileDocument {
                 do {
                     let t = try await Client.fetch(p,id:id,key:Keys.read(p),timeout:limit,custom:profiles.first{$0.provider==p})
                     guard !Task.isCancelled, generation == token else { return }
-                    result = t; history.removeAll {$0.id == t.id}; history.insert(t,at:0)
-                    if history.count > 200 { history = Array(history.prefix(200)) }
+                    result = t; archive.insert(t)
                     status = ""; busy = false; persist(); return
                 } catch { last = name(p) + ": " + describe(error) }
             }
@@ -221,6 +266,7 @@ struct TextDocument: FileDocument {
 }
 struct Home: View {
     @ObservedObject var model: Model
+    let isSelected: Bool
     @State private var timed = false
     @State private var page = 0
     @State private var export = false
@@ -264,7 +310,7 @@ struct Home: View {
                         Text((t.providerName ?? model.name(t.provider)) + (t.language.map { " · "+$0 } ?? "")).font(.subheadline).foregroundStyle(.secondary)
                         if t.timed != nil { Picker("Format",selection:$timed) { Text("Plain").tag(false); Text("Timestamps").tag(true) }.pickerStyle(.segmented).onChange(of:timed) { _ in page=0 } }
                         HStack {
-                            Button { UIPasteboard.general.string=output; copied=true } label: { Label("Copy all",systemImage:"doc.on.doc").frame(maxWidth:.infinity) }
+                            Button { model.copyText(output); copied=true } label: { Label("Copy all",systemImage:"doc.on.doc").frame(maxWidth:.infinity) }
                             Button { export=true } label: { Label("Export TXT",systemImage:"square.and.arrow.up").frame(maxWidth:.infinity) }
                         }.buttonStyle(.bordered).controlSize(.large)
                         if !chunks.isEmpty {
@@ -281,8 +327,17 @@ struct Home: View {
         }.fileExporter(isPresented:$export,document:TextDocument(output),contentType:.plainText,defaultFilename:"YouTube-\(model.result?.video ?? "transcript")\(timed ? "-timed" : "").txt") { r in if case .failure(let e) = r { model.status=e.localizedDescription } }
         .alert("Copied",isPresented:$copied) { Button("OK",role:.cancel) {} }
         .onChange(of:model.result) { _ in page=0; timed=false; inputFocused=false }
-        .onAppear { model.inspectClipboard() }
-        .onChange(of:scenePhase) { phase in if phase == .active { model.inspectClipboard() } }
+        .onChange(of:model.busy) { active in if active { inputFocused=false; page=0; timed=false } }
+        .onAppear { if isSelected && scenePhase == .active { model.inspectClipboard() } }
+        .onDisappear { model.suspendClipboardInspection() }
+        .onChange(of:isSelected) { selected in
+            if selected && scenePhase == .active { model.inspectClipboard() }
+            else { model.suspendClipboardInspection() }
+        }
+        .onChange(of:scenePhase) { phase in if phase == .active && isSelected { model.inspectClipboard() } }
+        .onReceive(NotificationCenter.default.publisher(for:UIPasteboard.changedNotification)) { _ in
+            if isSelected && scenePhase == .active { model.inspectClipboard() }
+        }
     }
 }
 struct HistoryView: View {
@@ -290,6 +345,11 @@ struct HistoryView: View {
     var open: () -> Void
     @State private var search = ""
     @State private var confirmClear = false
+    @State private var copiedID: String?
+    @State private var copyTask: Task<Void,Never>?
+    private var filtered: [Transcript] {
+        model.history.filter { search.isEmpty || ($0.title + " " + $0.video + " " + ($0.providerName ?? model.name($0.provider)) + " " + $0.plain).localizedCaseInsensitiveContains(search) }
+    }
     var body: some View {
         NavigationStack {
             List {
@@ -299,15 +359,112 @@ struct HistoryView: View {
                         Button("Retry") { model.retryHistory() }
                     }
                 }
-                ForEach(model.history.filter { search.isEmpty || ($0.title + " " + $0.video + " " + ($0.providerName ?? model.name($0.provider)) + " " + $0.plain).localizedCaseInsensitiveContains(search) }) { t in
-                    Button { model.cancel(); model.input=Video.url(t.video); model.result=t; open() } label: {
-                        VStack(alignment:.leading) { Text(t.title).font(.headline); Text((t.providerName ?? model.name(t.provider))+" · "+t.date.formatted(date:.abbreviated,time:.omitted)).font(.caption).foregroundStyle(.secondary) }
-                    }.swipeActions { Button(role:.destructive) { model.history.removeAll{$0.id==t.id}; model.persist() } label: { Label("Delete",systemImage:"trash") } }
+                if filtered.isEmpty { Text(search.isEmpty ? LocalizedStringKey("No transcripts yet") : LocalizedStringKey("No matching transcripts")).foregroundStyle(.secondary) }
+                ForEach(filtered) { t in
+                    HStack(alignment:.center,spacing:12) {
+                        Button {
+                            model.copyText(t.plain)
+                            copyTask?.cancel()
+                            withAnimation(.easeInOut(duration:0.18)) { copiedID=t.id }
+                            UIImpactFeedbackGenerator(style:.light).impactOccurred()
+                            copyTask=Task {
+                                try? await Task.sleep(nanoseconds:1_400_000_000)
+                                if !Task.isCancelled { withAnimation { copiedID=nil } }
+                            }
+                        } label: {
+                            Image(systemName:copiedID==t.id ? "checkmark" : "doc.on.doc")
+                                .font(.system(size:17,weight:.semibold))
+                                .foregroundStyle(copiedID==t.id ? Color.green : Color.primary)
+                                .frame(width:44,height:44)
+                                .background(Color(uiColor:.tertiarySystemFill),in:RoundedRectangle(cornerRadius:12))
+                        }.buttonStyle(.borderless).accessibilityLabel("Copy transcript")
+                        Button {
+                            model.cancel(); model.input=Video.url(t.video); model.result=t; open()
+                        } label: {
+                            VStack(alignment:.leading,spacing:5) {
+                                Text(t.title).font(.headline).lineLimit(2)
+                                Text(t.plain).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                                Text((t.providerName ?? model.name(t.provider))+" · "+t.date.formatted(date:.abbreviated,time:.omitted)).font(.caption).foregroundStyle(.secondary)
+                            }.frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
+                        }.buttonStyle(.borderless)
+                    }.padding(.vertical,4)
+                    .swipeActions(edge:.trailing,allowsFullSwipe:true) {
+                        Button { withAnimation(.easeInOut(duration:0.25)) { model.trashItem(t.id) } } label: {
+                            Label("Move to Trash",systemImage:"trash.fill")
+                        }.tint(.red).disabled(model.historyReadFailed)
+                    }
                 }
             }.searchable(text:$search,prompt:Text("Search history")).navigationTitle("History")
-            .toolbar { Button("Clear history",role:.destructive) { confirmClear=true }.disabled(model.history.isEmpty && !model.historyReadFailed) }
-            .confirmationDialog("Clear history?",isPresented:$confirmClear) { Button("Clear history",role:.destructive) {model.clearHistory()} }
+            .toolbar {
+                ToolbarItemGroup(placement:.navigationBarTrailing) {
+                    NavigationLink { TrashView(model:model) } label: {
+                        Image(systemName:model.trash.isEmpty ? "trash" : "trash.fill")
+                    }.accessibilityLabel("Trash")
+                    Menu {
+                        Button(role:.destructive) { confirmClear=true } label: { Label("Move all to Trash",systemImage:"trash") }
+                            .disabled(model.history.isEmpty || model.historyReadFailed)
+                    } label: { Image(systemName:"ellipsis.circle") }
+                }
+            }
+            .confirmationDialog("Move all history to Trash?",isPresented:$confirmClear,titleVisibility:.visible) {
+                Button("Move all to Trash",role:.destructive) {withAnimation{model.clearHistory()}}
+            } message: { Text("You can restore deleted transcripts from Trash.") }
+            .onAppear { model.expireTrash() }
+            .onDisappear { copyTask?.cancel(); copiedID=nil }
         }
+    }
+}
+struct TrashView: View {
+    @ObservedObject var model: Model
+    @State private var confirmEmpty=false
+    @State private var pendingDelete: DeletedTranscript?
+    @State private var confirmDelete=false
+    var body: some View {
+        List {
+            if model.historyReadFailed || model.historyWriteFailed {
+                Section {
+                    Text(model.historyReadFailed ? LocalizedStringKey("History could not be read. The saved file has not been overwritten.") : LocalizedStringKey("Could not save history."))
+                    Button("Retry") { model.retryHistory() }
+                }
+            }
+            if model.trash.isEmpty {
+                VStack(spacing:10) {
+                    Image(systemName:"trash").font(.largeTitle).foregroundStyle(.secondary)
+                    Text("Trash is empty").font(.headline)
+                }.frame(maxWidth:.infinity).padding(.vertical,30)
+            }
+            Section {
+                ForEach(model.trash) { entry in
+                    VStack(alignment:.leading,spacing:6) {
+                        Text(entry.transcript.title).font(.headline).lineLimit(2)
+                        Text(entry.transcript.plain).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                        Text("Deleted \(entry.deletedAt.formatted(date:.abbreviated,time:.omitted))").font(.caption).foregroundStyle(.secondary)
+                        HStack {
+                            Button { withAnimation { model.restoreItem(entry.id) } } label: { Label("Restore",systemImage:"arrow.uturn.backward") }.buttonStyle(.borderless).tint(.primary)
+                            Spacer()
+                            Button { pendingDelete=entry; confirmDelete=true } label: { Image(systemName:"trash.fill").frame(minWidth:44,minHeight:44) }.buttonStyle(.borderless).tint(.red).accessibilityLabel("Delete permanently")
+                        }.disabled(model.historyReadFailed)
+                    }.padding(.vertical,4)
+                    .swipeActions(edge:.trailing,allowsFullSwipe:false) {
+                        Button { pendingDelete=entry; confirmDelete=true } label: { Label("Delete permanently",systemImage:"trash.fill") }.tint(.red).disabled(model.historyReadFailed)
+                    }
+                }
+            } footer: {
+                if model.trashRetention == .never { Text("Automatic deletion is off.") }
+                else { Text("Items are permanently removed \(model.trashRetention.rawValue) days after their own deletion date.") }
+            }
+        }.navigationTitle("Trash")
+        .toolbar {
+            Button("Empty Trash",role:.destructive) { confirmEmpty=true }.disabled(model.trash.isEmpty || model.historyReadFailed).tint(.red)
+        }
+        .confirmationDialog("Permanently empty Trash?",isPresented:$confirmEmpty,titleVisibility:.visible) {
+            Button("Empty Trash",role:.destructive) {withAnimation{model.emptyTrash()}}
+        } message: { Text("This cannot be undone.") }
+        .alert("Delete permanently?",isPresented:$confirmDelete) {
+            Button("Delete permanently",role:.destructive) { if let entry=pendingDelete { withAnimation { model.deleteTrashItem(entry.id) } }; pendingDelete=nil }
+            Button("Cancel",role:.cancel) {pendingDelete=nil}
+        } message: { Text("This cannot be undone.") }
+        .onAppear {model.expireTrash()}
     }
 }
 struct KeyEditor: View {
@@ -344,6 +501,8 @@ struct SettingsView: View {
                 }
                 Section("Quick access") {
                     Toggle("Automatically paste YouTube links",isOn:$model.autoPaste).tint(.green)
+                    Toggle("Automatically get transcript after pasting",isOn:$model.autoFetch).tint(.green).disabled(!model.autoPaste)
+                    Text("New clipboard links replace the current link. When automatic retrieval is enabled, the detected link is sent to your configured providers after you allow paste.").font(.caption).foregroundStyle(.secondary)
                 }
                 Section("Providers") {
                     Toggle("Sequential fallback",isOn:$model.chain).tint(.green)
@@ -406,9 +565,23 @@ struct SettingsView: View {
                     }
                     Button { customEditor=CustomProvider() } label: { Label("Add custom provider",systemImage:"plus.circle") }.disabled(model.customProviders.count>=30)
                 }
+                Section("History") {
+                    Picker("Automatically empty Trash",selection:$model.trashRetention) {
+                        Text("7 days").tag(TrashRetention.seven); Text("30 days").tag(TrashRetention.thirty); Text("90 days").tag(TrashRetention.ninety); Text("Never").tag(TrashRetention.never)
+                    }
+                    Text("Each item expires based on when it was deleted, not when the Trash was last emptied. Cleanup runs while the app is open.").font(.caption).foregroundStyle(.secondary)
+                }
                 Section("About") {
-                    HStack { Text("Version"); Spacer(); Text((Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—") + " (" + (Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "—") + ")").foregroundStyle(.secondary) }
-                    Link(destination:URL(string:"https://github.com/lgg/youtube-transcript-mobile")!) { Label("GitHub",systemImage:"arrow.up.right.square") }
+                    HStack { Text("Version"); Spacer(); Text(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—").foregroundStyle(.secondary) }
+                    Link(destination:URL(string:"https://github.com/lgg/youtube-transcript-mobile")!) {
+                        HStack(spacing:10) {
+                            GitHubMark().fill(Color.primary).frame(width:23,height:23)
+                            Text("Star Project on GitHub").fontWeight(.medium)
+                            Spacer()
+                            Image(systemName:"star").foregroundStyle(.secondary)
+                            Image(systemName:"chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                        }.foregroundStyle(.primary)
+                    }
                 }
             }.navigationTitle("Settings").toolbar { Button { withAnimation { editMode = editMode == .active ? .inactive : .active } } label: { Text(editMode == .active ? LocalizedStringKey("Done") : LocalizedStringKey("Edit")) } }.environment(\.editMode,$editMode)
             .sheet(item:$keyProvider) { p in NavigationStack { Form { Section { KeyEditor(provider:p,onSave:{ model.keyRevision += 1; if addAfterKey && model.order.count<10 && !model.order.contains(p) { model.order.append(p); keyProvider=nil } },onDelete:{ model.keyRevision += 1 }) } }.navigationTitle(model.name(p)).toolbar { ToolbarItem(placement:.cancellationAction) { Button("Cancel") { keyProvider=nil } } } } }
@@ -420,7 +593,9 @@ struct SettingsView: View {
             }
             .alert("Invalid or duplicate profile name",isPresented:$profileError) { Button("OK",role:.cancel) {} }
             .confirmationDialog("Delete profile",isPresented:$confirmProfileDelete) { Button("Delete",role:.destructive) {model.removeProfile()} }
-            .onChange(of:model.autoPaste) { _ in model.preferences() }
+            .onChange(of:model.autoPaste) { enabled in if !enabled { model.suspendClipboardInspection() }; model.preferences() }
+            .onChange(of:model.autoFetch) { _ in model.preferences() }
+            .onChange(of:model.trashRetention) { _ in model.preferences(); model.expireTrash() }
             .onChange(of:model.theme) { _ in model.preferences() }
             .onChange(of:model.locale) { _ in model.preferences() }
             .onChange(of:model.chain) { _ in model.cancel(); model.result=nil; model.preferences() }
@@ -560,6 +735,7 @@ struct GuideView: View {
     @State private var confirmSigning=false
     @State private var shareShortcut=false
     @State private var signedURL: URL?
+    @AppStorage("shortcutEmbeddedIcon") private var includeIcon=true
     @State private var signingError=false
     private var launchURL: URL? { LaunchLink.container(launch) }
     private var testURL: URL? {
@@ -571,14 +747,25 @@ struct GuideView: View {
         return url.absoluteString + "&open-url="
     }
     func copy(_ text: String) { UIPasteboard.general.string=text; copied=true }
+    private static func embeddedIcon() -> Data? {
+        guard let url=Bundle.main.url(forResource:"ShortcutIcon",withExtension:"png"),
+              let image=UIImage(contentsOfFile:url.path) else { return nil }
+        let format=UIGraphicsImageRendererFormat()
+        format.scale=1
+        return UIGraphicsImageRenderer(size:CGSize(width:256,height:256),format:format).image { _ in
+            image.draw(in:CGRect(x:0,y:0,width:256,height:256))
+        }.pngData()
+    }
     private func signShortcut() {
         let container=method=="container" ? launch : nil
         let share=shareShortcut
+        let embed=includeIcon
         signing=true; signedURL=nil
         Task {
             defer { signing=false }
             do {
-                let raw=try ShortcutBuilder.build(container:container,share:share)
+                let png: Data? = embed ? Self.embeddedIcon() : nil
+                let raw=try ShortcutBuilder.build(container:container,share:share,iconPNG:png)
                 signedURL=try await ShortcutSigner.sign(raw,share:share)
             } catch { signingError=true }
         }
@@ -622,6 +809,8 @@ struct GuideView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Section("Ready-made shortcuts") {
+                    Toggle("Include app icon (experimental)",isOn:$includeIcon).tint(.green).disabled(signing)
+                    Text("The icon is embedded in the shortcut before signing. iOS may ignore custom shortcut images for Home Screen icons. If signing or importing fails, turn this option off and regenerate.").font(.caption).foregroundStyle(.secondary)
                     Button { shareShortcut=false; confirmSigning=true } label: { Label("Generate Home Screen shortcut",systemImage:"plus.app") }
                         .disabled(signing || (method=="container" && launchURL==nil))
                     Button { shareShortcut=true; confirmSigning=true } label: { Label("Generate Share Sheet shortcut",systemImage:"square.and.arrow.up") }
@@ -648,6 +837,7 @@ struct GuideView: View {
                     } else { Text("For LiveContainer, use Save App Icon in its app menu.") }
                 }
             }.navigationTitle("Guide")
+            .onChange(of:includeIcon) { _ in signedURL=nil }
             .onChange(of:method) { _ in signedURL=nil }
             .onChange(of:launch) { _ in signedURL=nil }
             .alert("Copied",isPresented:$copied) { Button("OK",role:.cancel) {} }
@@ -662,16 +852,25 @@ struct GuideView: View {
 @main struct TranscriptApp: App {
     @StateObject private var model = Model()
     @State private var tab = 0
+    @Environment(\.scenePhase) private var scenePhase
     var body: some Scene {
         WindowGroup {
             TabView(selection:$tab) {
-                Home(model:model).tabItem { Label("Transcript",systemImage:"text.bubble") }.tag(0)
+                GuideView().tabItem { Label("Guide",systemImage:"book") }.tag(3)
+                Home(model:model,isSelected:tab==0).tabItem { Label("Transcript",systemImage:"text.bubble") }.tag(0)
                 HistoryView(model:model,open:{tab=0}).tabItem { Label("History",systemImage:"clock") }.tag(1)
                 SettingsView(model:model).tabItem { Label("Settings",systemImage:"gearshape") }.tag(2)
-                GuideView().tabItem { Label("Guide",systemImage:"book") }.tag(3)
             }.tint(.primary)
             .onOpenURL { url in if url.absoluteString=="youtubetranscript://launch" || model.acceptURL(url) { tab=0 } }
-            .onChange(of:tab) { value in if value==0 { model.inspectClipboard() } }
+            .onChange(of:scenePhase) { phase in if phase == .active { model.expireTrash() } }
+            .task(id:scenePhase) {
+                guard scenePhase == .active else { return }
+                model.expireTrash()
+                while !Task.isCancelled {
+                    do { try await Task.sleep(nanoseconds:60_000_000_000) } catch { return }
+                    model.expireTrash()
+                }
+            }
             .preferredColorScheme(model.theme == "dark" ? .dark : model.theme == "light" ? .light : nil)
             .environment(\.locale,model.locale == "system" ? .current : Locale(identifier:model.locale))
             .id(model.locale)
