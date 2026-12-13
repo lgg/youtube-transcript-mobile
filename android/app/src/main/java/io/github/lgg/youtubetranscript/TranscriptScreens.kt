@@ -553,6 +553,14 @@ private fun QuickSettings(model: TranscriptModel, openPermissions: () -> Unit) {
 private fun SetupGuide(model: TranscriptModel, openPermissions: () -> Unit) {
     val context = LocalContext.current
     SectionCard {
+        Text(stringResource(R.string.guide_install_title),style=MaterialTheme.typography.titleMedium)
+        SupportingText(stringResource(R.string.guide_install_steps))
+        OutlinedButton(onClick={
+            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://lgg.github.io/youtube-transcript-mobile/#android"))) }
+                .onFailure { Toast.makeText(context,R.string.settings_open_error,Toast.LENGTH_SHORT).show() }
+        },modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.guide_install_title)) }
+    }
+    SectionCard {
         Text(stringResource(R.string.guide_share_title),style=MaterialTheme.typography.titleMedium)
         SupportingText(stringResource(R.string.guide_share_steps))
         OutlinedButton(onClick={
