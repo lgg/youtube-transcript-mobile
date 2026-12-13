@@ -380,6 +380,8 @@ struct SettingsView: View {
                                 Text(model.name(p))
                                 if model.requiresKey(p) { Text(Keys.read(p).isEmpty ? LocalizedStringKey("API key required") : LocalizedStringKey("API key saved")).font(.caption).foregroundStyle(.secondary) }
                                 else if p.isCustom { Text("Self-hosted").font(.caption).foregroundStyle(.secondary) }
+                                else if p.probeFailed { Text("Previous probes failed").font(.caption).foregroundStyle(.secondary) }
+                                else if p.archiveOnly { Text("Archive only").font(.caption).foregroundStyle(.secondary) }
                                 else if !Provider.recommended.contains(p) { Text("Experimental").font(.caption).foregroundStyle(.secondary) }
                             }
                             Spacer()
