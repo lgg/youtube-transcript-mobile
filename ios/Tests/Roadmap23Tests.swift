@@ -69,4 +69,22 @@ final class Roadmap23Tests: XCTestCase {
         XCTAssertEqual(String(data:try XCTUnwrap(Data(base64Encoded:encoded)),encoding:.utf8),guest.absoluteString)
         XCTAssertNil(LaunchLink.container("https://example.test"))
     }
+    func testShortcutWorkflows() throws {
+        let launch="livecontainer://livecontainer-launch?bundle-name=Example.app&container-folder-name=ABC"
+        for container in [nil,launch] as [String?] {
+            for share in [false,true] {
+                let data=try ShortcutBuilder.build(container:container,share:share)
+                let plist=try XCTUnwrap(try PropertyListSerialization.propertyList(from:data,options:[],format:nil) as? [String:Any])
+                let actions=try XCTUnwrap(plist["WFWorkflowActions"] as? [[String:Any]])
+                XCTAssertEqual(actions.count,share ? (container==nil ? 3 : 6) : 1)
+                XCTAssertEqual(plist["WFWorkflowTypes"] as? [String],share ? ["ActionExtension"] : [])
+                XCTAssertEqual(actions.last?["WFWorkflowActionIdentifier"] as? String,"is.workflow.actions.openurl")
+                if !share {
+                    let p=try XCTUnwrap(actions.last?["WFWorkflowActionParameters"] as? [String:Any])
+                    XCTAssertEqual(p["WFInput"] as? String,container==nil ? "youtubetranscript://launch" : launch)
+                }
+            }
+        }
+        XCTAssertThrowsError(try ShortcutBuilder.build(container:"https://example.test",share:true))
+    }
 }
