@@ -64,7 +64,11 @@ struct CustomProvider: Codable, Equatable, Identifiable {
               u.user == nil, u.password == nil, u.fragment == nil,
               ["GET","POST"].contains(method), ["json","text"].contains(format),
               parameter.range(of:#"^[A-Za-z0-9_.-]{1,80}$"#,options:.regularExpression) != nil else { throw TranscriptError.invalid }
-        let local = host.hasSuffix(".local") || (!host.contains(".") && !host.contains(":"))
+        let parts=host.split(separator:".",omittingEmptySubsequences:false).compactMap{ UInt8($0) }
+        let privateIPv4=parts.count==4 && (parts[0]==10 || parts[0]==127 || (parts[0]==192 && parts[1]==168) || (parts[0]==172 && (16...31).contains(parts[1])) || (parts[0]==169 && parts[1]==254))
+        let ipv6=host.trimmingCharacters(in:CharacterSet(charactersIn:"[]"))
+        let privateIPv6=ipv6=="::1" || (ipv6.contains(":") && (ipv6.hasPrefix("fc") || ipv6.hasPrefix("fd") || ipv6.hasPrefix("fe80:")))
+        let local = host.hasSuffix(".local") || (!host.contains(".") && !host.contains(":")) || privateIPv4 || privateIPv6
         guard u.scheme?.lowercased() == "https" || (u.scheme?.lowercased() == "http" && local && !requiresKey) else { throw TranscriptError.invalid }
         let value = sendID ? id : Video.url(id)
         if method == "GET" {
@@ -150,7 +154,9 @@ enum LaunchLink {
             guard let guest=guestURL(id:id) else { return nil }
             items.append(URLQueryItem(name:"open-url",value:Data(guest.absoluteString.utf8).base64EncodedString()))
         }
-        c.queryItems=items; return c.url
+        c.queryItems=items
+        c.percentEncodedQuery=c.percentEncodedQuery?.replacingOccurrences(of:"+",with:"%2B")
+        return c.url
     }
 }
 enum TranscriptError: LocalizedError {
@@ -178,7 +184,9 @@ struct Transcript: Codable, Identifiable, Equatable {
     var id: String { video + "|" + provider.rawValue }
 }
 enum Video {
-    static func parse(_ input: String) -> String? {
+    static func parse(_ input: String) -> String? { parse(input,depth:0) }
+    private static func parse(_ input: String, depth: Int) -> String? {
+        guard depth<=2 else { return nil }
         let s = input.trimmingCharacters(in: .whitespacesAndNewlines)
         func valid(_ x: String) -> Bool { x.range(of: #"^[A-Za-z0-9_-]{11}$"#, options: .regularExpression) != nil }
         if valid(s) { return s }
@@ -196,7 +204,15 @@ enum Video {
                 if p == ["watch"] { candidate = u.queryItems?.first(where: { $0.name == "v" })?.value }
                 if p.count == 2, ["shorts", "live", "embed", "v"].contains(p[0]) { candidate = p[1] }
             }
+            if ["youtube-nocookie.com","www.youtube-nocookie.com"].contains(host), p.count==2, p[0]=="embed" { candidate=p[1] }
             if let candidate = candidate, valid(candidate) { return candidate }
+            let youtubeRedirect = ["youtube.com","www.youtube.com","m.youtube.com"].contains(host) && p==["redirect"]
+            let googleRedirect = ["google.com","www.google.com"].contains(host) && p==["url"]
+            if youtubeRedirect || googleRedirect {
+                if let target=u.queryItems?.first(where:{["q","url"].contains($0.name)})?.value,
+                   let targetURL=URLComponents(string:target), ["http","https"].contains(targetURL.scheme?.lowercased() ?? ""),
+                   let id=parse(target,depth:depth+1) { return id }
+            }
         }
         return nil
     }
