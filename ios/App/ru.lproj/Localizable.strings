@@ -218,3 +218,12 @@
 "Automation guide" = "Руководство по автоматизации";
 "Automatically process shared video" = "Автоматически обрабатывать переданное видео";
 "Enable automatic deep links in Settings first. The shortcut does not force the app to close." = "Сначала включите автоматические диплинки в настройках. Команда не закрывает приложение принудительно.";
+
+"Automatically process test link" = "Автоматически обрабатывать тестовую ссылку";
+"Copy test result" = "Копировать тестовый результат";
+"Return to completion shortcut" = "Вернуться через команду завершения";
+"Success callback URL (optional)" = "URL успешного обратного вызова (необязательно)";
+"When retained during signing, the native share extension appears in Share. It uses public providers and can copy the full transcript. Use a Shortcut with Get YouTube Transcript to use your saved profile." = "Если расширение сохранено при подписи, оно доступно в меню «Поделиться». Оно использует публичные провайдеры и копирует полный текст. Для сохранённого профиля используйте действие получения транскрипции в Командах.";
+"Output format" = "Формат результата";
+"Timestamped text" = "Текст с таймкодами";
+"Get transcript for %@" = "Получить транскрипцию для %@";

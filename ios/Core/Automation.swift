@@ -98,6 +98,22 @@ struct AutomationRequest: Equatable {
         guard Set(names).count==names.count, reserved.isDisjoint(with:names) else { throw TranscriptError.invalid }
         return url
     }
+    func url() -> URL? {
+        guard Video.parse(video)==video else { return nil }
+        var c=URLComponents(); c.scheme="youtubetranscript"; c.host="transcript"
+        var items=[URLQueryItem(name:"url",value:Video.url(video))]
+        func add(_ name: String,_ value: String?) { if let value { items.append(URLQueryItem(name:name,value:value)) } }
+        add("auto",auto.map{$0 ? "1" : "0"}); add("copy",copy.map{$0 ? "1" : "0"})
+        if format != .text { add("format",format.rawValue) }
+        add("provider",provider); add("profile",profile); add("timeout",timeout.map{String($0)})
+        add("save_history",saveHistory.map{$0 ? "1" : "0"}); add("request_id",requestID)
+        add("return_focus",returnFocus.map{$0 ? "1" : "0"})
+        add("x-success",success?.absoluteString); add("x-error",error?.absoluteString); add("x-cancel",cancel?.absoluteString)
+        c.queryItems=items
+        c.percentEncodedQuery=c.percentEncodedQuery?.replacingOccurrences(of:"+",with:"%2B")
+        guard let link=c.url,Self.parse(link)==self else { return nil }
+        return link
+    }
     static func parse(_ url: URL) -> Self? {
         do { return try checked(url) } catch { return nil }
     }

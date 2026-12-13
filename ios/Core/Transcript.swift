@@ -155,10 +155,7 @@ enum LaunchLink {
         if url.scheme?.lowercased() == "https" || url.scheme?.lowercased() == "http" { return Video.parse(url.absoluteString) }
         return AutomationRequest.parse(url)?.video
     }
-    static func guestURL(id: String) -> URL? {
-        guard Video.parse(id) == id else { return nil }
-        var c=URLComponents(); c.scheme=scheme; c.host="transcript"; c.queryItems=[URLQueryItem(name:"url",value:Video.url(id))]; return c.url
-    }
+    static func guestURL(id: String) -> URL? { AutomationRequest(video:id).url() }
     static func container(_ input: String, videoID: String? = nil) -> URL? {
         if let id=videoID {
             guard let guest=guestURL(id:id) else { return nil }
@@ -173,6 +170,9 @@ enum LaunchLink {
               var items=c.queryItems, items.filter({$0.name=="bundle-name"}).count==1,
               let bundle=items.first(where:{$0.name=="bundle-name"})?.value, !bundle.isEmpty, bundle != "ui" else { return nil }
         items.removeAll { $0.name == "open-url" }
+        guard Set(items.map(\.name)).count==items.count,
+              items.allSatisfy({ $0.value != nil && $0.name.utf16.count<=80 && ($0.value?.utf16.count ?? 0)<=2048 }),
+              input.utf16.count<=32768 else { return nil }
         if let guest {
             guard AutomationRequest.parse(guest) != nil else { return nil }
             items.append(URLQueryItem(name:"open-url",value:Data(guest.absoluteString.utf8).base64EncodedString()))

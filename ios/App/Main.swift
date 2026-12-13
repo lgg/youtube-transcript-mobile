@@ -55,8 +55,8 @@ struct TextDocument: FileDocument {
     @Published var activeProfile: UUID?
     @Published var autoPaste = true
     @Published var autoFetch = false
-    @Published var automationLinks = false
-    @Published var automationShares = false
+    @Published var automationLinks = false { didSet { if !automationLinks { cancelChannel(fromShare:false) } } }
+    @Published var automationShares = false { didSet { if !automationShares { cancelChannel(fromShare:true) } } }
     @Published var automationCopy = false
     @Published var automationCallbacks = false
     @Published var automationIntents = false
@@ -66,6 +66,10 @@ struct TextDocument: FileDocument {
     @Published private(set) var completion: AutomationCompletion?
     private var pendingAutomation: AutomationRequest?
     private var activeAutomation: AutomationRequest?
+    private var pendingFromShare=false
+    private func cancelChannel(fromShare: Bool) {
+        if pendingFromShare==fromShare && (pendingAutomation != nil || activeAutomation != nil) { cancel() }
+    }
     private var intentBusy=false
     @Published var trashRetention = TrashRetention.thirty
     private var switchingProfile = false
@@ -146,6 +150,7 @@ struct TextDocument: FileDocument {
         }
         var safe=request
         safe.copy=automationCopy && (request.copy ?? true)
+        pendingFromShare=fromShare
         pendingAutomation=safe
         if safe.auto != false { run() }
         return true
@@ -338,7 +343,7 @@ struct TextDocument: FileDocument {
     }
 
     func run() {
-        guard !intentBusy else { status=translate("Another transcript request is in progress."); return }
+        guard !intentBusy,completion==nil else { status=translate("Another transcript request is in progress."); return }
         let request=pendingAutomation
         cancel()
         guard let id=Video.parse(input) else { status=translate("Invalid YouTube link or video ID."); return }
@@ -380,8 +385,10 @@ struct TextDocument: FileDocument {
         let item=try await fetchTranscript(id:request.video,selection:plan,custom:customProviders,
             totalTimeout:request.timeout,key:Keys.read,onAttempt:{ _ in })
         try Task.checkCancellation()
+        guard automationIntents else { throw AutomationExecutionError.disabled }
+        let output=try request.render(item)
         if request.saveHistory != false { archive.insert(item); persist() }
-        return try request.render(item)
+        return output
     }
 }
 struct Home: View {
@@ -911,6 +918,10 @@ struct GuideView: View {
     @AppStorage("guideMethod") private var method="direct"
     @AppStorage("containerLaunchURL") private var launch=""
     @State private var example=""
+    @State private var testAuto=false
+    @State private var testCopy=false
+    @State private var testCallback=""
+    @State private var testReturn=false
     @Environment(\.openURL) private var openURL
     @State private var copied=false
     @State private var signing=false
@@ -923,7 +934,11 @@ struct GuideView: View {
     private var launchURL: URL? { LaunchLink.container(launch) }
     private var testURL: URL? {
         guard let id=Video.parse(example) else { return nil }
-        return method=="container" ? LaunchLink.container(launch,videoID:id) : LaunchLink.guestURL(id:id)
+        let callback=testCallback.trimmingCharacters(in:.whitespacesAndNewlines)
+        guard callback.isEmpty || URL(string:callback) != nil else { return nil }
+        let request=AutomationRequest(video:id,auto:testAuto,copy:testCopy,returnFocus:testReturn,success:callback.isEmpty ? nil : URL(string:callback))
+        guard let guest=request.url() else { return nil }
+        return method=="container" ? LaunchLink.container(launch,guest:guest) : guest
     }
     private var sharePrefix: String? {
         guard let url=launchURL else { return nil }
@@ -943,12 +958,13 @@ struct GuideView: View {
         let container=method=="container" ? launch : nil
         let share=shareShortcut
         let embed=includeIcon
+        let automate=autoProcess
         signing=true; signedURL=nil
         Task {
             defer { signing=false }
             do {
                 let png: Data? = embed ? Self.embeddedIcon() : nil
-                let raw=try ShortcutBuilder.build(container:container,share:share,iconPNG:png,automate:autoProcess)
+                let raw=try ShortcutBuilder.build(container:container,share:share,iconPNG:png,automate:automate)
                 signedURL=try await ShortcutSigner.sign(raw,share:share)
             } catch { signingError=true }
         }
@@ -983,6 +999,7 @@ struct GuideView: View {
                         if let prefix=sharePrefix { Button { copy(prefix) } label: { Label("Copy launch prefix",systemImage:"doc.on.doc") } }
                         Text("Fallback: copy Shortcut Input to the clipboard, then open the saved launch URL. A new YouTube link replaces the current one when automatic paste is enabled. Allow paste if prompted.")
                     } else {
+                        Text("When retained during signing, the native share extension appears in Share. It uses public providers and can copy the full transcript. Use a Shortcut with Get YouTube Transcript to use your saved profile.")
                         Text("Create a shortcut, enable Show in Share Sheet and accept URLs or Text. URL Encode Shortcut Input, append to the guest URL prefix, then use Open URLs.")
                     }
                     Button { copy("youtubetranscript://transcript?url=") } label: { Label("Copy guest URL prefix",systemImage:"doc.on.doc") }
@@ -1016,6 +1033,10 @@ struct GuideView: View {
                 }
                 Section("Test link forwarding") {
                     TextField("YouTube link or video ID",text:$example).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    Toggle("Automatically process test link",isOn:$testAuto)
+                    Toggle("Copy test result",isOn:$testCopy)
+                    Toggle("Return to completion shortcut",isOn:$testReturn)
+                    TextField("Success callback URL (optional)",text:$testCallback).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                     if let url=testURL {
                         Button { copy(url.absoluteString) } label: { Label("Copy test URL",systemImage:"doc.on.doc") }
                         Button { openURL(url) } label: { Label("Test launch",systemImage:"play.circle") }

@@ -6,3 +6,6 @@
 "Get YouTube Transcript" = "Получить транскрипцию YouTube";
 "Invalid or ambiguous YouTube link." = "Некорректная или неоднозначная ссылка YouTube.";
 "Close" = "Закрыть";
+
+"Allow retrieval in share extension" = "Разрешить получение в расширении";
+"Automatically retrieve on share" = "Автоматически получать при отправке";

@@ -61,6 +61,9 @@ private struct ShareTranscriptView: View {
     @State private var status=""
     @State private var busy=false
     @State private var timed=false
+    @AppStorage("shareAutoFetch") private var autoFetch=false
+    @AppStorage("shareEnabled") private var enabled=true
+    @State private var autoStarted=false
 
     private var text: String { timed ? result?.timed ?? "" : result?.plain ?? "" }
     var body: some View {
@@ -70,6 +73,8 @@ private struct ShareTranscriptView: View {
                     if let video {
                         Text(Video.url(video)).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                         Text("Share extension uses public, keyless providers. For your saved provider profile and history, use the app or its Shortcuts action.").font(.caption)
+                        Toggle("Allow retrieval in share extension",isOn:$enabled)
+                        Toggle("Automatically retrieve on share",isOn:$autoFetch).disabled(!enabled)
                         if busy { ProgressView(); Text(status).font(.caption) }
                         else if let result {
                             if result.timed != nil { Toggle("Include timestamps",isOn:$timed) }
@@ -78,7 +83,7 @@ private struct ShareTranscriptView: View {
                             Button("Copy full transcript") { UIPasteboard.general.string=text; finish(text) }.buttonStyle(.borderedProminent)
                             Button("Return text") { finish(text) }
                         } else {
-                            Button("Get YouTube Transcript") { fetch(video) }.buttonStyle(.borderedProminent)
+                            Button("Get YouTube Transcript") { fetch(video) }.buttonStyle(.borderedProminent).disabled(!enabled)
                             if !status.isEmpty { Text(status).foregroundStyle(.secondary) }
                         }
                     } else { Text("Invalid or ambiguous YouTube link.") }
@@ -86,11 +91,14 @@ private struct ShareTranscriptView: View {
             }
             .navigationTitle("YT Transcript")
             .toolbar { ToolbarItem(placement:.cancellationAction) { Button("Close") { task?.cancel(); finish(nil) } } }
-        }.onDisappear { task?.cancel() }
+        }.onAppear {
+            if !autoStarted, enabled, autoFetch, let video { autoStarted=true; fetch(video) }
+        }.onChange(of:enabled) { value in if !value { task?.cancel(); result=nil } }
+         .onDisappear { task?.cancel() }
     }
 
     private func fetch(_ video: String) {
-        guard !busy else { return }
+        guard enabled,!busy else { return }
         busy=true; status=""
         task=Task { @MainActor in
             defer { busy=false; task=nil }

@@ -41,6 +41,18 @@ final class AutomationTests: XCTestCase {
         let r=AutomationRequest(video:self.id,success:URL(string:"app://done"))
         XCTAssertEqual(r.callbackURL(.success,clipboard:true)?.absoluteString,"app://done?status=success&transport=clipboard")
     }
+    func testNestedContainerPreservesFullRequest() throws {
+        let r=AutomationRequest(video:id,auto:true,copy:false,format:.json,profile:"My + profile",timeout:45,
+            saveHistory:false,requestID:"nested-1",returnFocus:true,success:URL(string:"app://done?token=a%2Bb"))
+        let guest=try XCTUnwrap(r.url())
+        XCTAssertEqual(AutomationRequest.parse(guest),r)
+        let outer=try XCTUnwrap(LaunchLink.container("livecontainer2://livecontainer-launch?bundle-name=YT.app&container-folder-name=ABC",guest:guest))
+        let items=try XCTUnwrap(URLComponents(url:outer,resolvingAgainstBaseURL:false)?.queryItems)
+        let data=try XCTUnwrap(Data(base64Encoded:try XCTUnwrap(items.first{$0.name=="open-url"}?.value)))
+        XCTAssertEqual(String(decoding:data,as:UTF8.self),guest.absoluteString)
+        XCTAssertEqual(items.first{$0.name=="container-folder-name"}?.value,"ABC")
+        XCTAssertNil(LaunchLink.container("livecontainer://livecontainer-launch?bundle-name=YT.app&container-folder-name=A&container-folder-name=B",guest:guest))
+    }
     func testCallbacksEncodeWithoutTruncationOrInjection() throws {
         let r=AutomationRequest(video:id,requestID:"request-1",success:URL(string:"shortcuts://callback?token=abc"),error:URL(string:"app://error"),cancel:URL(string:"app://cancel"))
         let url=try XCTUnwrap(r.callbackURL(.success,payload:"a+b&c\n"))
