@@ -68,6 +68,15 @@ struct TextDocument: FileDocument {
         guard let i=profiles.firstIndex(where:{$0.id==activeProfile}), !title.isEmpty, !profiles.contains(where:{$0.id != activeProfile && $0.name.caseInsensitiveCompare(title) == .orderedSame}) else { return false }
         profiles[i].name=title; preferences(); return true
     }
+    func useRecommendedProfile() {
+        if let p=profiles.first(where:{$0.order==Provider.recommended}) { selectProfile(p.id); return }
+        guard profiles.count<20 else { return }
+        let base=translate("Recommended profile")
+        var name=base, suffix=2
+        while profiles.contains(where:{$0.name.caseInsensitiveCompare(name) == .orderedSame}) { name=base+" (\(suffix))"; suffix += 1 }
+        let p=FallbackProfile(name:name,order:Provider.recommended)
+        profiles.append(p); selectProfile(p.id)
+    }
     func removeProfile() {
         guard profiles.count>1 else { return }
         profiles.removeAll {$0.id==activeProfile}
@@ -352,7 +361,7 @@ struct SettingsView: View {
                     Button("New profile") { profileName=""; renamingProfile=false; editingProfile=true }.disabled(model.profiles.count>=20)
                     Button("Rename profile") { profileName=model.profiles.first{$0.id==model.activeProfile}?.name ?? ""; renamingProfile=true; editingProfile=true }
                     Button("Delete profile",role:.destructive) { confirmProfileDelete=true }.disabled(model.profiles.count<=1)
-                    Button { model.order=Provider.recommended } label: { Label("Apply recommended chain",systemImage:"arrow.counterclockwise") }
+                    Button { model.useRecommendedProfile() } label: { Label("Apply recommended chain",systemImage:"arrow.counterclockwise") }.disabled(model.profiles.count>=20 && !model.profiles.contains{$0.order==Provider.recommended})
                 }
                 Section {
                     ForEach(Array(model.order.enumerated()),id:\.element.id) { index,p in
@@ -395,7 +404,7 @@ struct SettingsView: View {
                             HStack { VStack(alignment:.leading) { Text(p.name); Text(p.endpoint).font(.caption).foregroundStyle(.secondary).lineLimit(1) }; Spacer(); Image(systemName:"chevron.right").foregroundStyle(.secondary) }
                         }
                     }
-                    Button { customEditor=CustomProvider() } label: { Label("Add custom provider",systemImage:"plus.circle") }
+                    Button { customEditor=CustomProvider() } label: { Label("Add custom provider",systemImage:"plus.circle") }.disabled(model.customProviders.count>=30)
                 }
                 Section("About") {
                     HStack { Text("Version"); Spacer(); Text((Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—") + " (" + (Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "—") + ")").foregroundStyle(.secondary) }
