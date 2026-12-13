@@ -25,6 +25,8 @@ class MainActivity: AppCompatActivity() {
     private var lastClipboardId: String? = null
     private var previousClipboardTimestamp: Long? = null
     private var explicitQuickEntry = false
+    private var mainVisible = true
+    private var suppressResumePaste = false
     private var preparingShare = false
     private val saveTranscript = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         model.finishExport(uri)
@@ -32,18 +34,25 @@ class MainActivity: AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         suggestClipboard = savedInstanceState == null
+        lastClipboardId = savedInstanceState?.getString("clipId")
+        previousClipboardTimestamp = savedInstanceState?.getLong("clipTimestamp")?.takeIf { it>0 }
         enableEdgeToEdge()
         if(savedInstanceState == null) handle(intent)
-        setContent { TranscriptApp(model,::paste,::copy,::export,::share,::suggestOnMain,::clearInput) }
+        setContent { TranscriptApp(model,::paste,::copy,::export,::share,::mainVisibilityChanged,::clearInput) }
         lifecycleScope.launch(Dispatchers.IO) { pruneSharedFiles() }
     }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); handle(intent) }
     private fun handle(intent: Intent) {
-        if(intent.action == Intent.ACTION_SEND) {
+        if(intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_VIEW) {
+            suppressResumePaste = true
             suggestClipboard = false
             explicitQuickEntry = false
             model.newEntry()
-            val shared = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty()
+            val shared = if(intent.action == Intent.ACTION_VIEW) {
+                val raw=intent.dataString.orEmpty()
+                if(raw=="youtubetranscript://launch") { model.newEntry(); suggestClipboard=model.input.isBlank(); return }
+                Video.launchLink(raw)?.let(Video::url).orEmpty()
+            } else intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty()
             model.acceptShared(shared)
         } else {
             explicitQuickEntry = intent.action == ACTION_OPEN_TRANSCRIPT
@@ -54,11 +63,18 @@ class MainActivity: AppCompatActivity() {
     }
     override fun onResume() {
         super.onResume()
-        suggestClipboard = model.input.isBlank() && !explicitQuickEntry
+        if(!suppressResumePaste && mainVisible) suggestClipboard = explicitQuickEntry || model.input.isBlank()
+        suppressResumePaste=false
         if(hasWindowFocus()) suggest()
     }
-    private fun suggestOnMain() {
-        if(model.input.isBlank()) { suggestClipboard = true; if(hasWindowFocus()) suggest() }
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("clipId",lastClipboardId)
+        previousClipboardTimestamp?.let { outState.putLong("clipTimestamp",it) }
+    }
+    private fun mainVisibilityChanged(visible: Boolean) {
+        mainVisible=visible
+        if(visible && model.input.isBlank() && model.failure==null) { suggestClipboard = true; if(hasWindowFocus()) suggest() }
     }
     private fun clearInput() {
         // Remember the current clip even when manually clearing a pasted URL.
@@ -67,12 +83,12 @@ class MainActivity: AppCompatActivity() {
     }
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if(hasFocus) suggest() }
     private fun suggest() {
-        if(!suggestClipboard) return
+        if(!suggestClipboard || (!mainVisible && !explicitQuickEntry)) return
         suggestClipboard = false
         val accept = explicitQuickEntry || model.input.isBlank()
         val quick = explicitQuickEntry
         explicitQuickEntry = false
-        if(model.autoPaste && !model.busy && accept) {
+        if(model.autoPaste && !model.busy && accept && (quick || model.failure==null)) {
             val priorId = lastClipboardId
             val priorTime = previousClipboardTimestamp
             readClipboard()?.let { id ->
