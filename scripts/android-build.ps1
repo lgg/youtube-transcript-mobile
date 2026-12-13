@@ -15,6 +15,9 @@ try {
 if (-not $Preflight -and -not $DebugOnly) {
     $apk = 'android/app/build/outputs/apk/release/app-release-unsigned.apk'
     if (-not (Test-Path $apk)) { throw 'Unsigned release APK missing' }
+    $aapt = Join-Path $env:ANDROID_HOME 'build-tools/36.0.0/aapt.exe'
+    python scripts/verify-mobile-metadata.py android $apk --aapt $aapt
+    if ($LASTEXITCODE) { throw 'Compiled APK metadata verification failed' }
     $hash = (Get-FileHash $apk -Algorithm SHA256).Hash.ToLowerInvariant()
     "$hash  app-release-unsigned.apk" | Set-Content -Encoding ascii "$apk.sha256"
 }

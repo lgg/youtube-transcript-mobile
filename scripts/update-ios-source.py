@@ -193,6 +193,7 @@ def main():
     records = sorted((release_entry(r, cache, next_cache) for r in releases), key=lambda x: version_key(x[0]), reverse=True)
     versions = [x[0] for x in records]
     require(len({v["version"] for v in versions}) == len(versions), "Every release must bump CFBundleShortVersionString for cross-store updates")
+    require(all(version_key(a)[1] > version_key(b)[1] for a, b in zip(versions, versions[1:])), "iOS build versions must increase")
     # Permissions are app-wide. Retain all permissions used by any listed version.
     all_permissions = set()
     all_privacy = {}
@@ -200,12 +201,26 @@ def main():
         all_permissions |= ent
         all_privacy.update(privacy)
     current = versions[0]
+    description = ("Retrieve existing YouTube captions using configurable provider fallback, read plain or "
+                   "timestamped text, copy the full transcript, export TXT, and revisit local history. "
+                   "English and Russian; light and dark appearance. Provider availability varies. "
+                   "The iOS build is a preview; installation and integration acceptance are separate.")
+    if version_key(current)[0] >= (1, 6, 0):
+        description += (" Includes opt-in deep-link automation, native Shortcuts actions and a Share Extension "
+                        "for compatible direct signing, with LiveContainer forwarding and completion shortcut options. "
+                        "See the automation guide for device and installer limitations.")
+    description += " Support and instructions: https://lgg.github.io/youtube-transcript-mobile/"
+    legacy_permissions = []
+    if "NSLocalNetworkUsageDescription" in all_privacy:
+        legacy_permissions.append({"type": "network", "usageDescription": all_privacy["NSLocalNetworkUsageDescription"]})
     app = {
         "name": "YouTube Transcript Mobile",
         "bundleIdentifier": BUNDLE,
         "developerName": "lgg",
         "subtitle": "Turn YouTube captions into text",
-        "localizedDescription": "Turn YouTube captions into text in a few taps with YouTube Transcript Mobile, a native app for iPhone and iPad. Paste a YouTube video URL or ID, retrieve existing captions using configurable provider fallback, and read the transcript as plain text or with timestamps when available. Copy the full text, export it as a TXT file, or revisit results in local history. Choose light, dark or system appearance. Provider availability and language coverage depend on the video and third-party services. The iOS version is currently a preview.",
+        "localizedDescription": description,
+        "description": description,
+        "permissions": legacy_permissions,
         "iconURL": f"{RAW}/{ICON}",
         "tintColor": "#242424",
         "category": "utilities",

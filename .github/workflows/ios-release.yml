@@ -9,6 +9,8 @@ on:
       - 'ios/Tests/**'
       - 'ios/Package.swift'
       - 'ios/Package.resolved'
+      - 'scripts/ios-ci.sh'
+      - 'scripts/verify-mobile-metadata.py'
   workflow_dispatch:
     inputs:
       operation:

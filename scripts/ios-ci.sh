@@ -32,4 +32,5 @@ zip -qry "$name" Payload
 unzip -t "$name"
 unzip -Z1 "$name" | grep -Fx 'Payload/YouTubeTranscript.app/YouTubeTranscript'
 unzip -Z1 "$name" | grep -Fx 'Payload/YouTubeTranscript.app/PlugIns/TranscriptShare.appex/TranscriptShare'
+python3 ../scripts/verify-mobile-metadata.py ios "$name"
 shasum -a 256 "$name" > "$name.sha256"

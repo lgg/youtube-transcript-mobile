@@ -6,8 +6,8 @@ import sys
 
 # Bump the relevant recipe ID if the hosted toolchain policy changes.
 RECIPES = {
-    "ios": ("macos-15/xcode-app-intents-ios16-arm64/v2", ["ios/App", "ios/Core", "ios/Tests", "ios/Package.swift", "ios/Package.resolved", "scripts/ios-ci.sh"]),
-    "android": ("windows-latest/temurin21/sdk36/build-tools36.0.0/v1", ["android", "scripts/android-build.ps1"]),
+    "ios": ("macos-15/xcode-app-intents-ios16-arm64/v2", ["ios/App", "ios/Core", "ios/Tests", "ios/Package.swift", "ios/Package.resolved", "scripts/ios-ci.sh", "scripts/verify-mobile-metadata.py"]),
+    "android": ("windows-latest/temurin21/sdk36/build-tools36.0.0/v1", ["android", "scripts/android-build.ps1", "scripts/verify-mobile-metadata.py"]),
 }
 
 def fingerprint(platform, ref):
