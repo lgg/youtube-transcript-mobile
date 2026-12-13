@@ -1,6 +1,6 @@
-# iOS preview
+# iOS
 
-Native SwiftUI app for iOS 16+ on arm64 devices. Foundation-based provider contracts, local history, Keychain credentials, configurable fallback, text and timed results, TXT export, system/light/dark appearance and initial English/Russian localization.
+Native SwiftUI app for iOS 16+ on arm64 devices. Foundation-based provider contracts, local history, Keychain credentials, configurable fallback, text and timed results, TXT export, system/light/dark appearance and English/Russian localization. The 1.0.1 update adds an explicit provider catalog, custom endpoints, clipboard link detection, keyboard dismissal, an app URL scheme and a setup guide.
 
 Build and test on a standard GitHub-hosted macOS runner. Locally with Xcode: `bash scripts/ios-ci.sh` from the repository root. The generated IPA is ad-hoc signed only, with no Apple distribution certificate, provisioning profile or privileged entitlements. AltStore Classic / SideStore must re-sign it using your own Apple account.
 
@@ -25,4 +25,48 @@ Feather and other compatible AltSource readers accept the same HTTPS JSON URL; F
 
 Manual fallback: download the IPA from the iOS **pre-release** in GitHub Releases, save it in Files, open AltStore Classic > My Apps > +, choose the IPA and follow the signing prompts. Enable Developer Mode if required. Refresh through your sideloading tool before the personal provisioning profile expires. AltStore PAL is not the arbitrary-IPA installer. Do not remove the previous installation when updating if you wish to preserve its local data.
 
-Preview limitations: physical iPhone installation, live provider behavior, full localization and feature parity have not been accepted yet. This initial build does not include an iOS Share Extension, named fallback profiles, widgets, provider-specific cooldowns or streaming response bounds. Use copy/paste from YouTube instead of direct share. Provider endpoints are the same as the Android implementation; availability is not guaranteed. Issue #21 remains open. Android releases remain stable and retain their existing signature.
+Physical device acceptance for this update is tracked by #23 and #21. The original 1.0.0 build was installed and exercised on an iPhone by the owner; this does not verify 1.0.1. Named fallback profiles, widgets, native guest Share Extension, provider-specific cooldowns and streaming response bounds remain unavailable. Android releases retain their existing signing identity. Third-party provider availability is not guaranteed.
+
+## Provider settings
+
+All 18 built-in provider adapters are present; the recommended chain contains 10. The other six keyless adapters and two personal-key adapters remain visible in Available providers even when the chain is full. Remove one active entry to make room. Use the Edit button or up/down controls to change priority. In fallback mode, the timeout applies independently to each attempted provider (10–90 seconds); single-provider mode retains the existing fixed 90-second limit. Disabling or removing an API-key provider from the chain does not erase its Keychain entry. Tap the API/key control to manage it explicitly.
+
+### Custom / self-hosted API
+
+Create a profile under Settings → Custom providers. Use a URL endpoint that responds synchronously to a GET query parameter or POST JSON field containing either the video ID or the full canonical YouTube URL. Configure the parameter name and output format:
+
+- JSON string at a dot-separated field path (e.g. data.transcript), or a root string using an empty path.
+- JSON array of segment objects, with configurable text and start-time fields (seconds). Missing or invalid timing produces plain text only.
+- Plain text with Content-Type: text/plain.
+
+For an authenticated API, configure a header name and optionally a Bearer prefix. Enter the key in the secure field; it is stored in Keychain, not in the endpoint or preferences. Do not put credentials in the endpoint URL. HTTPS is required for credentials and external hosts. Local unqualified names, .local names and private IP addresses may use HTTP without credentials, subject to iOS local-network permission and ATS. Self-signed HTTPS certificates must be trusted by iOS; this app does not bypass TLS validation. No redirects are followed. Test connection with a YouTube link before adding to the active chain.
+
+A specific third-party API is compatible only if its request and response match this contract; asynchronous transcription jobs, multipart uploads and proprietary streaming protocols are not supported by this generic adapter. No specific Vice/Vibe integration has been verified.
+
+## Guide: Home Screen and sharing
+
+Open the Guide tab and select direct installation or LiveContainer. TestFlight/App Store distribution is not currently offered.
+
+### Direct installation
+
+For a separate Home Screen icon, create an Apple Shortcut with Open App → YouTube Transcript, then Add to Home Screen; export the bundled icon from the Guide if desired.
+
+For sharing a video: create a shortcut, enable Show in Share Sheet, receive URLs or Text. Use URL Encode on Shortcut Input; append the encoded input to `youtubetranscript://transcript?url=` and use Open URLs. The app validates the URL and prefills the input. Tap Get transcript. No automatic network request is triggered by an incoming link.
+
+### LiveContainer
+
+Follow [LiveContainer’s official Home Screen guide](https://livecontainer.github.io/docs/guides/add-to-home-screen). Hold the guest app and copy its launch URL for the intended container; paste it in the Guide. Use LiveContainer's Launch App action if installed, or Open URLs, then Add to Home Screen with the saved app icon. The guide preserves the actual launch parameters rather than guessing container identifiers.
+
+If the host's Share Extension is installed, share a YouTube URL to LiveContainer and select the guest. Alternatively, create a Share Sheet shortcut with the following actions:
+
+1. Receive URLs or Text. URL Encode the Shortcut Input.
+2. Build the guest link using the prefix above and the encoded input.
+3. Base64 Encode the entire guest link without line breaks; URL Encode the Base64 result.
+4. Append to the launch prefix copied from the Guide (ending in open-url=) and Open URLs.
+5. Test using the Guide's test-link builder. If your LiveContainer version does not forward guest URLs, use Copy to Clipboard then Open URLs with your original launch link, and paste in the guest if iOS asks.
+
+The native host extension and cold/warm launch forwarding require real-device verification on the installed LiveContainer version. Guest extensions generally cannot register separately inside LiveContainer. This release intentionally does not ship a new native Share Extension or an unsigned .shortcut file pretending to be importable; signed shortcuts or iCloud links are required for supported file import. The in-app guide supplies exact copyable parameters, test links, the exported 1024px PNG icon and manual setup without a paid developer account. See [Apple Shortcuts input types](https://support.apple.com/guide/shortcuts/input-types-apd7644168e1/ios) and [Apple shortcut signing](https://support.apple.com/guide/shortcuts-mac/apd455c82f02/mac).
+
+### Optional ready-made shortcuts
+
+The Guide can generate a Home Screen or Share Sheet workflow for the selected installation method and request a signed .shortcut file from [Shortcuty](https://sign.shortcuty.app/). The explicit confirmation discloses that the generated workflow contains the configured LiveContainer launch URL and container identifier, if any; it does not send keys, history, transcripts or video links. The app checks returned format, signing mode, byte length and SHA-256 digests before making the file available to export. Save it to Files, open it in Shortcuts and add it. The icon is available separately in the Guide. No Apple account is needed for this optional service; manual setup remains available if signing is unavailable. Actual import and share forwarding on a physical iPhone still need acceptance testing.

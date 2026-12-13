@@ -3,12 +3,211 @@ import Foundation
 import FoundationNetworking
 #endif
 
-enum Provider: String, CaseIterable, Codable, Identifiable {
-    case free = "FreeTranscriptAPI", clean = "CleanTranscript", tube = "TubeTranscript.com", co = "YouTubeTranscript.co", note = "TranscriptNote", youtu = "YouTuTranscript", transcribe = "TranscribeYouTube", transcription = "YouTubeToTranscription", scribe = "ScribeCue", tools = "YTTools.pro", web = "TranscriptYouTube", sub = "TubeScribeAI", chat = "Chatzam", archive = "CopyYouTubeTranscript", data = "DataToll", dig = "YouTube2Text", ai = "YouTube Transcript AI", yt = "YTTranscript.ai"
-    var id: String { rawValue }
-    var needsKey: Bool { self == .ai || self == .yt }
+struct Provider: RawRepresentable, CaseIterable, Codable, Hashable, Identifiable {
+    let rawValue: String
+    private init(builtin: String) { rawValue = builtin }
+    static let free = Provider(builtin: "FreeTranscriptAPI")
+    static let clean = Provider(builtin: "CleanTranscript")
+    static let tube = Provider(builtin: "TubeTranscript.com")
+    static let co = Provider(builtin: "YouTubeTranscript.co")
+    static let note = Provider(builtin: "TranscriptNote")
+    static let youtu = Provider(builtin: "YouTuTranscript")
+    static let transcribe = Provider(builtin: "TranscribeYouTube")
+    static let transcription = Provider(builtin: "YouTubeToTranscription")
+    static let scribe = Provider(builtin: "ScribeCue")
+    static let tools = Provider(builtin: "YTTools.pro")
+    static let web = Provider(builtin: "TranscriptYouTube")
+    static let sub = Provider(builtin: "TubeScribeAI")
+    static let chat = Provider(builtin: "Chatzam")
+    static let archive = Provider(builtin: "CopyYouTubeTranscript")
+    static let data = Provider(builtin: "DataToll")
+    static let dig = Provider(builtin: "YouTube2Text")
+    static let ai = Provider(builtin: "YouTube Transcript AI")
+    static let yt = Provider(builtin: "YTTranscript.ai")
+    static let allCases: [Provider] = [.free, .clean, .tube, .co, .note, .youtu, .transcribe, .transcription, .scribe, .tools, .web, .sub, .chat, .archive, .data, .dig, .ai, .yt]
     static let recommended = Array(allCases.prefix(10))
+    init?(rawValue: String) {
+        guard Self.allCases.contains(where: { $0.rawValue == rawValue }) ||
+            (rawValue.hasPrefix("custom:") && UUID(uuidString: String(rawValue.dropFirst(7))) != nil) else { return nil }
+        self.rawValue = rawValue
+    }
+    static func custom(_ id: UUID) -> Provider { Provider(rawValue: "custom:" + id.uuidString)! }
+    var id: String { rawValue }
+    var isCustom: Bool { rawValue.hasPrefix("custom:") }
+    var needsKey: Bool { self == .ai || self == .yt }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.singleValueContainer()
+        let value = try c.decode(String.self)
+        guard let provider = Provider(rawValue: value) else { throw DecodingError.dataCorruptedError(in: c, debugDescription: "Unknown provider") }
+        self = provider
+    }
+    func encode(to encoder: Encoder) throws { var c = encoder.singleValueContainer(); try c.encode(rawValue) }
 }
+struct CustomProvider: Codable, Equatable, Identifiable {
+    var id = UUID()
+    var name = ""
+    var endpoint = ""
+    var method = "GET"
+    var parameter = "url"
+    var sendID = false
+    var format = "json"
+    var responsePath = "transcript"
+    var textField = "text"
+    var startField = "start"
+    var authHeader = ""
+    var bearer = true
+    var provider: Provider { .custom(id) }
+    var requiresKey: Bool { !authHeader.isEmpty }
+    func request(id: String, key: String) throws -> URLRequest {
+        guard Video.parse(id) == id, !name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty,
+              var u = URLComponents(string:endpoint), let host = u.host?.lowercased(), !host.isEmpty,
+              u.user == nil, u.password == nil, u.fragment == nil,
+              ["GET","POST"].contains(method), ["json","text"].contains(format),
+              parameter.range(of:#"^[A-Za-z0-9_.-]{1,80}$"#,options:.regularExpression) != nil else { throw TranscriptError.invalid }
+        let parts=host.split(separator:".",omittingEmptySubsequences:false).compactMap{ UInt8($0) }
+        let privateIPv4=parts.count==4 && (parts[0]==10 || parts[0]==127 || (parts[0]==192 && parts[1]==168) || (parts[0]==172 && (16...31).contains(parts[1])) || (parts[0]==169 && parts[1]==254))
+        let ipv6=host.trimmingCharacters(in:CharacterSet(charactersIn:"[]"))
+        let privateIPv6=ipv6=="::1" || (ipv6.contains(":") && (ipv6.hasPrefix("fc") || ipv6.hasPrefix("fd") || ipv6.hasPrefix("fe80:")))
+        let local = host.hasSuffix(".local") || (!host.contains(".") && !host.contains(":")) || privateIPv4 || privateIPv6
+        guard u.scheme?.lowercased() == "https" || (u.scheme?.lowercased() == "http" && local && !requiresKey) else { throw TranscriptError.invalid }
+        let value = sendID ? id : Video.url(id)
+        if method == "GET" {
+            var items = u.queryItems ?? []
+            items.removeAll { $0.name == parameter }
+            items.append(URLQueryItem(name:parameter,value:value)); u.queryItems=items
+        }
+        guard let url = u.url else { throw TranscriptError.invalid }
+        var req = URLRequest(url:url)
+        req.httpMethod=method
+        req.setValue(format == "json" ? "application/json" : "text/plain",forHTTPHeaderField:"Accept")
+        if method == "POST" {
+            req.httpBody=try JSONSerialization.data(withJSONObject:[parameter:value])
+            req.setValue("application/json",forHTTPHeaderField:"Content-Type")
+        }
+        if requiresKey {
+            guard authHeader.range(of:#"^[A-Za-z0-9-]{1,80}$"#,options:.regularExpression) != nil,
+                  !["host","content-length","content-type","accept","connection","transfer-encoding","cookie"].contains(authHeader.lowercased()),
+                  !key.isEmpty, key.utf8.count <= 4096, key.utf8.allSatisfy({ (33...126).contains($0) }) else { throw TranscriptError.missingKey }
+            req.setValue(bearer ? "Bearer " + key : key,forHTTPHeaderField:authHeader)
+        }
+        return req
+    }
+    func parse(id: String, body: Data, mimeType: String?) throws -> Transcript {
+        guard body.count <= 8*1024*1024 else { throw TranscriptError.tooLarge }
+        var title = id, language: String?, plain: String, timed: String?
+        if format == "text" {
+            guard mimeType?.lowercased() == "text/plain", let raw=String(data:body,encoding:.utf8) else { throw TranscriptError.malformed }
+            plain=try Contracts.text(raw)
+        } else {
+            var value = try JSONSerialization.jsonObject(with:body,options:[.fragmentsAllowed])
+            if let root=value as? [String:Any] {
+                try Contracts.check(root,id:id)
+                if let t=root["title"] as? String { title=String(t.unicodeScalars.filter{!CharacterSet.controlCharacters.contains($0)}.prefix(500)) }
+                language=Contracts.language(root["language"] ?? root["lang"])
+            }
+            if !responsePath.isEmpty {
+                for part in responsePath.split(separator:".") {
+                    guard let next=(value as? [String:Any])?[String(part)] else { throw TranscriptError.malformed }; value=next
+                }
+            }
+            if let t=value as? String { plain=try Contracts.text(t) }
+            else if let rows=value as? [[String:Any]], !rows.isEmpty {
+                var lines=[String](), stamps=[String](), count=0, timedCount=0, previous = -1.0, complete=true
+                for row in rows {
+                    try Task.checkCancellation()
+                    guard let raw=row[textField] as? String else { throw TranscriptError.malformed }
+                    let t=try Contracts.text(raw); count += t.utf16.count+1
+                    guard count<=1_000_001 else { throw TranscriptError.tooLarge }; lines.append(t)
+                    if complete, let start=Contracts.time(row[startField]), start>=previous {
+                        previous=start; let line=Contracts.stamp(start)+" "+t; timedCount += line.utf16.count+1
+                        if timedCount<=1_000_001 { stamps.append(line) } else { complete=false }
+                    } else { complete=false }
+                }
+                plain=try Contracts.text(lines.joined(separator:"\n"))
+                if complete { timed=try Contracts.text(stamps.joined(separator:"\n")) }
+            } else { throw TranscriptError.malformed }
+        }
+        return Transcript(video:id,provider:provider,title:title.isEmpty ? id : title,plain:plain,timed:timed,language:language,date:Date(),providerName:name)
+    }
+}
+enum LaunchLink {
+    static let scheme = "youtubetranscript"
+    static func video(_ url: URL) -> String? {
+        if url.scheme?.lowercased() == "https" || url.scheme?.lowercased() == "http" { return Video.parse(url.absoluteString) }
+        guard let c=URLComponents(url:url,resolvingAgainstBaseURL:false), c.scheme?.lowercased() == scheme,
+              c.host == "transcript", c.path.isEmpty, c.user == nil, c.password == nil, c.port == nil,
+              let items=c.queryItems, items.count==1, items[0].name=="url", let input=items[0].value else { return nil }
+        return Video.parse(input)
+    }
+    static func guestURL(id: String) -> URL? {
+        guard Video.parse(id) == id else { return nil }
+        var c=URLComponents(); c.scheme=scheme; c.host="transcript"; c.queryItems=[URLQueryItem(name:"url",value:Video.url(id))]; return c.url
+    }
+    static func container(_ input: String, videoID: String? = nil) -> URL? {
+        guard var c=URLComponents(string:input.trimmingCharacters(in:.whitespacesAndNewlines)),
+              let scheme=c.scheme?.lowercased(), ["livecontainer","livecontainer2","livecontainer3"].contains(scheme),
+              c.host == "livecontainer-launch", c.user == nil, c.password == nil, c.port == nil, c.fragment == nil,
+              var items=c.queryItems, items.filter({$0.name=="bundle-name"}).count==1,
+              let bundle=items.first(where:{$0.name=="bundle-name"})?.value, !bundle.isEmpty, bundle != "ui" else { return nil }
+        items.removeAll { $0.name == "open-url" }
+        if let id=videoID {
+            guard let guest=guestURL(id:id) else { return nil }
+            items.append(URLQueryItem(name:"open-url",value:Data(guest.absoluteString.utf8).base64EncodedString()))
+        }
+        c.queryItems=items
+        c.percentEncodedQuery=c.percentEncodedQuery?.replacingOccurrences(of:"+",with:"%2B")
+        return c.url
+    }
+}
+
+enum ShortcutBuilder {
+    static func build(container: String?, share: Bool) throws -> Data {
+        let launch: URL?
+        if let container=container {
+            guard let url=LaunchLink.container(container) else { throw TranscriptError.invalid }
+            launch=url
+        } else { launch=nil }
+        var actions=[[String:Any]]()
+        func action(_ name: String,_ parameters: [String:Any]) -> String {
+            let id=UUID().uuidString
+            var p=parameters; p["UUID"]=id
+            actions.append(["WFWorkflowActionIdentifier":"is.workflow.actions."+name,"WFWorkflowActionParameters":p])
+            return id
+        }
+        func output(_ id: String,_ name: String) -> [String:Any] {
+            ["Type":"ActionOutput","OutputUUID":id,"OutputName":name]
+        }
+        func token(_ prefix: String,_ ref: [String:Any]) -> [String:Any] {
+            ["WFSerializationType":"WFTextTokenString","Value":["string":prefix+"\u{FFFC}","attachmentsByRange":["{\(prefix.utf16.count), 1}":ref]]]
+        }
+        if share {
+            let encoded=action("urlencode",["WFEncodeMode":"Encode","WFInput":token("",["Type":"ExtensionInput"])])
+            let guest=action("gettext",["WFTextActionText":token("youtubetranscript://transcript?url=",output(encoded,"URL Encoded Text"))])
+            var target=output(guest,"Text")
+            if let launch=launch {
+                let b64=action("base64encode",["WFEncodeMode":"Encode","WFBase64LineBreakMode":"None","WFInput":["WFSerializationType":"WFTextTokenAttachment","Value":target]])
+                let encoded64=action("urlencode",["WFEncodeMode":"Encode","WFInput":token("",output(b64,"Base64 Encoded"))])
+                let link=action("gettext",["WFTextActionText":token(launch.absoluteString+"&open-url=",output(encoded64,"URL Encoded Text"))])
+                target=output(link,"Text")
+            }
+            _=action("openurl",["WFInput":token("",target)])
+        } else {
+            _=action("openurl",["WFInput":launch?.absoluteString ?? "youtubetranscript://launch"])
+        }
+        let workflow: [String:Any]=[
+            "WFWorkflowMinimumClientVersionString":"900","WFWorkflowMinimumClientVersion":900,
+            "WFWorkflowClientVersion":"3612.0.1.3",
+            "WFWorkflowIcon":["WFWorkflowIconStartColor":4282601983 as Int,"WFWorkflowIconGlyphNumber":61440],
+            "WFWorkflowActions":actions,"WFWorkflowHasOutputFallback":false,
+            "WFWorkflowOutputContentItemClasses":[String](),
+            "WFWorkflowInputContentItemClasses":share ? ["WFURLContentItem","WFStringContentItem"] : [],
+            "WFWorkflowImportQuestions":[String](),"WFWorkflowTypes":share ? ["ActionExtension"] : [],
+            "WFQuickActionSurfaces":[String](),"WFWorkflowHasShortcutInputVariables":share
+        ]
+        return try PropertyListSerialization.data(fromPropertyList:workflow,format:.binary,options:0)
+    }
+}
+
 enum TranscriptError: LocalizedError {
     case invalid, malformed, missingKey, http(Int), tooLarge, exhausted
     var errorDescription: String? {
@@ -30,10 +229,13 @@ struct Transcript: Codable, Identifiable, Equatable {
     let timed: String?
     let language: String?
     let date: Date
+    var providerName: String? = nil
     var id: String { video + "|" + provider.rawValue }
 }
 enum Video {
-    static func parse(_ input: String) -> String? {
+    static func parse(_ input: String) -> String? { parse(input,depth:0) }
+    private static func parse(_ input: String, depth: Int) -> String? {
+        guard depth<=2 else { return nil }
         let s = input.trimmingCharacters(in: .whitespacesAndNewlines)
         func valid(_ x: String) -> Bool { x.range(of: #"^[A-Za-z0-9_-]{11}$"#, options: .regularExpression) != nil }
         if valid(s) { return s }
@@ -51,7 +253,15 @@ enum Video {
                 if p == ["watch"] { candidate = u.queryItems?.first(where: { $0.name == "v" })?.value }
                 if p.count == 2, ["shorts", "live", "embed", "v"].contains(p[0]) { candidate = p[1] }
             }
+            if ["youtube-nocookie.com","www.youtube-nocookie.com"].contains(host), p.count==2, p[0]=="embed" { candidate=p[1] }
             if let candidate = candidate, valid(candidate) { return candidate }
+            let youtubeRedirect = ["youtube.com","www.youtube.com","m.youtube.com"].contains(host) && p==["redirect"]
+            let googleRedirect = ["google.com","www.google.com"].contains(host) && p==["url"]
+            if youtubeRedirect || googleRedirect {
+                if let target=u.queryItems?.first(where:{["q","url"].contains($0.name)})?.value,
+                   let targetURL=URLComponents(string:target), ["http","https"].contains(targetURL.scheme?.lowercased() ?? ""),
+                   let id=parse(target,depth:depth+1) { return id }
+            }
         }
         return nil
     }
@@ -86,6 +296,7 @@ enum Contracts {
         case .dig: endpoint = "https://youtube2text.diguardia.org/api/transcript"; payload = ["url":video,"lang":"en"]
         case .ai: endpoint = "https://youtube-transcript.ai/transcript/\(id).txt"; accept = "text/plain"
         case .yt: endpoint = "https://yttranscript.ai/api/v1/transcripts"; payload = ["ids":[id]]
+        default: throw TranscriptError.invalid
         }
         guard var u = URLComponents(string: endpoint) else { throw TranscriptError.invalid }
         if !query.isEmpty { u.queryItems = query }
@@ -314,7 +525,7 @@ final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
 }
 struct Client {
-    static func fetch(_ p: Provider, id: String, key: String, timeout: Double) async throws -> Transcript {
+    static func fetch(_ p: Provider, id: String, key: String, timeout: Double, custom: CustomProvider? = nil) async throws -> Transcript {
         let config = URLSessionConfiguration.ephemeral
         config.httpShouldSetCookies = false
         config.httpCookieStorage = nil
@@ -323,11 +534,12 @@ struct Client {
         config.timeoutIntervalForResource = timeout
         let session = URLSession(configuration:config,delegate:NoRedirect(),delegateQueue:nil)
         defer { session.invalidateAndCancel() }
-        var req = try Contracts.request(p,id:id,key:key); req.timeoutInterval = timeout
+        var req = try custom.map { try $0.request(id:id,key:key) } ?? Contracts.request(p,id:id,key:key); req.timeoutInterval = timeout
         let (body,response) = try await session.data(for:req)
         guard let status = (response as? HTTPURLResponse)?.statusCode else { throw TranscriptError.malformed }
         guard (200...299).contains(status) else { throw TranscriptError.http(status) }
         try Task.checkCancellation()
+        if let custom=custom { return try custom.parse(id:id,body:body,mimeType:response.mimeType) }
         return try Contracts.parse(p,id:id,body:body)
     }
 }

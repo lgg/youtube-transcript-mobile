@@ -1,6 +1,6 @@
 import AppKit
 let folder = CommandLine.arguments[1]
-for (name, pixels) in [("AppIcon60x60@2x.png",120),("AppIcon60x60@3x.png",180),("AppIcon76x76@2x.png",152),("AppIcon83.5x83.5@2x.png",167)] {
+for (name, pixels) in [("AppIcon60x60@2x.png",120),("AppIcon60x60@3x.png",180),("AppIcon76x76@2x.png",152),("AppIcon83.5x83.5@2x.png",167),("ShortcutIcon.png",1024)] {
     let image = NSImage(size:NSSize(width:pixels,height:pixels),flipped:false) { rect in
         let u = CGFloat(pixels)/100
         NSColor(calibratedWhite:0.11,alpha:1).setFill(); rect.fill()
