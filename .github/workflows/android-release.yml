@@ -4,6 +4,8 @@ on:
     branches: [master]
     paths:
       - 'android/**'
+      - '!android/**/*.md'
+      - 'scripts/build-inputs.py'
       - 'scripts/android-ci.ps1'
       - '.github/workflows/android-release.yml'
   workflow_dispatch:
@@ -56,6 +58,9 @@ jobs:
         run: ./scripts/android-ci.ps1 -Operation sdk
 
   verify:
+    permissions:
+      contents: read
+      actions: read
     name: Verify
     if: >-
       github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.operation == 'verify' && inputs.confirm && github.actor == github.repository_owner && github.ref_type == 'branch')
@@ -69,11 +74,25 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - name: Find existing verified APK
+        id: reuse
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $key = python scripts/build-inputs.py android HEAD
+          "key=$key" >> $env:GITHUB_OUTPUT
+          $runs = gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts?name=android-apk-$key&per_page=100" --jq '.artifacts[] | select(.expired == false) | .workflow_run.id'
+          foreach ($id in $runs) {
+            $ok = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$id" --jq 'select(.conclusion=="success" and .path==".github/workflows/android-release.yml" and .head_repository.full_name==.repository.full_name) | .id'
+            if ($ok) { "found=true" >> $env:GITHUB_OUTPUT; break }
+          }
       - uses: actions/setup-java@v4
+        if: steps.reuse.outputs.found != 'true'
         with:
           distribution: temurin
           java-version: '21'
       - name: Prepare hosted SDK and Gradle wrapper
+        if: steps.reuse.outputs.found != 'true'
         shell: pwsh
         run: |
           $sdkmanager = Join-Path $env:ANDROID_HOME 'cmdline-tools/latest/bin/sdkmanager.bat'
@@ -82,18 +101,21 @@ jobs:
           Push-Location android
           try { & .\gradlew.bat --version; if ($LASTEXITCODE) { throw 'Gradle setup failed' } } finally { Pop-Location }
       - name: Validate release script syntax
+        if: steps.reuse.outputs.found != 'true'
         run: |
           $tokens = $null; $parseErrors = $null
           [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'scripts/android-ci.ps1').Path,[ref]$tokens,[ref]$parseErrors) | Out-Null
           if ($parseErrors.Count) { $parseErrors | ForEach-Object { Write-Host $_.Message }; throw 'Invalid release script syntax' }
       - name: Check existing Android build environment
+        if: steps.reuse.outputs.found != 'true'
         run: ./scripts/android-ci.ps1 -Operation sdk
       - name: Unit tests, lint and APK assembly
+        if: steps.reuse.outputs.found != 'true'
         env:
           ANDROID_DEPENDENCY_DOWNLOADS_ALLOWED: 'true'
         run: ./scripts/android-ci.ps1 -Operation verify
       - name: Debug APK for device acceptance (manual opt-in only)
-        if: github.event_name == 'workflow_dispatch' && inputs.upload_artifact == true
+        if: steps.reuse.outputs.found != 'true' && github.event_name == 'workflow_dispatch' && inputs.upload_artifact == true
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
@@ -101,6 +123,13 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 1
+      - uses: actions/upload-artifact@v4
+        if: steps.reuse.outputs.found != 'true'
+        with:
+          name: android-apk-${{ steps.reuse.outputs.key }}
+          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 90
 
   release:
     name: Release
@@ -125,16 +154,26 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Prepare hosted SDK and Gradle wrapper
-        shell: pwsh
+      - name: Recover verified unsigned APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $key = python scripts/build-inputs.py android HEAD
+          $runs = gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts?name=android-apk-$key&per_page=100" --jq '.artifacts[] | select(.expired == false) | .workflow_run.id'
+          $found = $false
+          foreach ($id in $runs) {
+            $ok = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$id" --jq 'select(.conclusion=="success" and .path==".github/workflows/android-release.yml" and .head_repository.full_name==.repository.full_name) | .id'
+            if ($ok) {
+              gh run download $id --name "android-apk-$key" --dir android/app/build/outputs/apk/release
+              if ($LASTEXITCODE -eq 0) { $found=$true; break }
+            }
+          }
+          if (-not $found) { throw 'No verified APK for these build inputs. Run verify once.' }
+      - name: Prepare signing tools only
         run: |
           $sdkmanager = Join-Path $env:ANDROID_HOME 'cmdline-tools/latest/bin/sdkmanager.bat'
           & $sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
           if ($LASTEXITCODE) { throw 'SDK setup failed' }
-          Push-Location android
-          try { & .\gradlew.bat --version; if ($LASTEXITCODE) { throw 'Gradle setup failed' } } finally { Pop-Location }
-      - name: Check existing Android build environment
-        run: ./scripts/android-ci.ps1 -Operation sdk
       - name: Preflight release and prepare signing
         env:
           GH_TOKEN: ${{ github.token }}
@@ -143,7 +182,7 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: ./scripts/android-ci.ps1 -Operation prepare
-      - name: Build signed APK (reuse successful verification of identical source)
+      - name: Sign existing verified APK
         env:
           ANDROID_DEPENDENCY_DOWNLOADS_ALLOWED: 'true'
           GH_TOKEN: ${{ github.token }}
