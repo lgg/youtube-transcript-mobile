@@ -16,3 +16,5 @@ If a provider does not return a usable video title, the app requests public meta
 Unreadable local history is not overwritten by ordinary operations; retry reading or explicitly confirm clearing it. Existing known video titles are reused across providers for the same video ID before contacting YouTube.
 
 Additional providers receive only the public video ID or canonical URL. Some use a shared public cache or archive (notably TubeScribeAI and CopyYouTubeTranscript); do not submit private or sensitive content. No browser session, cookie, or personal key is sent to these new providers. Use only material you are authorized to retrieve.
+
+Custom provider settings store endpoint and response mapping locally; optional API keys remain encrypted separately. Do not put credentials in the endpoint URL or query. Custom Android endpoints require trusted HTTPS, including LAN servers. Testing a connection explicitly sends the selected video ID or public URL to that endpoint without saving the returned transcript. The Guide uses a public test video URL for local forwarding/share testing, without automatically starting a transcript request.

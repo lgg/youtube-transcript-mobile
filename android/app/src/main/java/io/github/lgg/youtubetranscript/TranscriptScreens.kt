@@ -12,6 +12,8 @@ import androidx.core.os.LocaleListCompat
 import androidx.core.view.WindowCompat
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.graphics.asImageBitmap
@@ -74,10 +76,12 @@ private fun Failure.resource() = when(this) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Unit,export: (Transcript, Boolean) -> Unit,share: (Transcript, Boolean) -> Unit) {
+fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Unit,export: (Transcript, Boolean) -> Unit,share: (Transcript, Boolean) -> Unit, onMain: (Boolean) -> Unit, clearInput: () -> Unit) {
     val useDark = when(model.theme) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
+    val mainFocus = LocalFocusManager.current
+    val mainKeyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     LaunchedEffect(model.exportStatus) {
         val message = when (model.exportStatus) {
             ExportStatus.SAVED -> R.string.export_saved
@@ -101,6 +105,7 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Uni
         var screen by rememberSaveable { mutableStateOf("main") }
         var seenEntry by rememberSaveable { mutableIntStateOf(model.entryVersion) }
         LaunchedEffect(model.entryVersion) { if(seenEntry != model.entryVersion) { screen = "main"; seenEntry = model.entryVersion } }
+        LaunchedEffect(screen) { onMain(screen == "main") }
         var providerReturn by rememberSaveable { mutableStateOf("settings") }
         var permissionsReturn by rememberSaveable { mutableStateOf("settings") }
         val back = {
@@ -122,16 +127,20 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Uni
             }
         }
         Scaffold(containerColor=MaterialTheme.colorScheme.background,snackbarHost={SnackbarHost(snackbar)}, topBar = {
-            TopAppBar(colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.background), title = { Text(if(screen=="main") model.displayTitle else if(screen.startsWith("provider/")) Provider.entries.firstOrNull { it.name == screen.substringAfter("/") }?.label ?: stringResource(R.string.providers) else stringResource(when(screen) {"settings" -> R.string.settings; "history" -> R.string.history; "appearance" -> R.string.appearance; "name" -> R.string.display_title; "icon" -> R.string.app_icon; "permissions" -> R.string.permissions; "quick" -> R.string.quick_access; "providers" -> R.string.providers; "about" -> R.string.about; else -> R.string.app_name}),style=MaterialTheme.typography.titleLarge,maxLines=1,overflow=TextOverflow.Ellipsis) },
+            TopAppBar(colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.background), title = { Text(if(screen=="main") model.displayTitle else if(screen.startsWith("provider/")) model.catalog.firstOrNull { it.name == screen.substringAfter("/") }?.label ?: stringResource(R.string.providers) else stringResource(when(screen) {"settings" -> R.string.settings; "history" -> R.string.history; "appearance" -> R.string.appearance; "name" -> R.string.display_title; "icon" -> R.string.app_icon; "permissions" -> R.string.permissions; "quick" -> R.string.quick_access; "guide" -> R.string.setup_guide; "providers" -> R.string.providers; "about" -> R.string.about; else -> R.string.app_name}),style=MaterialTheme.typography.titleLarge,maxLines=1,overflow=TextOverflow.Ellipsis) },
                 navigationIcon = { if(screen != "main") IconButton(onClick=back) { Icon(painterResource(R.drawable.ic_back),stringResource(R.string.back)) } },
                 actions = { if(screen=="main") {
+                    TextButton(onClick={screen="guide"}) { Text(stringResource(R.string.setup_guide)) }
                     IconButton(onClick={screen="history"}) { Icon(painterResource(R.drawable.ic_history),stringResource(R.string.history)) }
                     IconButton(onClick={screen="settings"}) { Icon(painterResource(R.drawable.ic_settings),stringResource(R.string.settings)) }
                 } })
         }) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(),contentAlignment=Alignment.TopCenter) {
+            Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding().then(
+                if(screen=="main" && model.result==null) Modifier.pointerInput(Unit) { detectTapGestures { mainFocus.clearFocus(); mainKeyboard?.hide() } } else Modifier
+            ),contentAlignment=if(screen=="main" && model.result==null && !model.busy && model.failure==null) Alignment.Center else Alignment.TopCenter) {
                 val scroll = key(screen, model.entryVersion) { rememberScrollState() }
-                Column(Modifier.widthIn(max=680.dp).fillMaxWidth().verticalScroll(scroll).padding(horizontal=20.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+                LaunchedEffect(scroll.isScrollInProgress) { if(screen=="main" && scroll.isScrollInProgress) { mainFocus.clearFocus(); mainKeyboard?.hide() } }
+                Column(Modifier.widthIn(max=if(screen=="main" && model.result==null) 540.dp else 680.dp).fillMaxWidth().verticalScroll(scroll).padding(horizontal=20.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
                     when(screen) {
                         "settings" -> SettingsMenu { providerReturn="settings"; permissionsReturn="settings"; screen=it }
                         "appearance" -> AppearanceSettings(model) { screen=it }
@@ -139,12 +148,13 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Uni
                         "icon" -> IconSettings(model)
                         "permissions" -> PermissionsScreen(model)
                         "quick" -> QuickSettings(model) { permissionsReturn="quick"; screen="permissions" }
+                        "guide" -> SetupGuide(model) { permissionsReturn="guide"; screen="permissions" }
                         "providers" -> ProviderSettings(model) { screen="provider/" + it.name }
                         "about" -> AboutSettings()
                         "history" -> History(model) { model.open(it); screen="main" }
                         else -> if(screen.startsWith("provider/")) {
                             Provider.entries.firstOrNull { it.name == screen.substringAfter("/") }?.let { ProviderDetail(model,it) }
-                        } else MainScreen(model,paste,copy,export,share,scroll) { providerReturn="main"; screen="providers" }
+                        } else MainScreen(model,paste,copy,export,share,scroll,clearInput) { providerReturn="main"; screen="providers" }
                     }
                 }
             }
@@ -177,19 +187,22 @@ private fun MainScreen(
     export: (Transcript, Boolean) -> Unit,
     share: (Transcript, Boolean) -> Unit,
     scroll: ScrollState,
+    clearInput: () -> Unit,
     settings: () -> Unit
 ) {
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    LaunchedEffect(model.result) { if(model.result != null) { focus.clearFocus(); keyboard?.hide() } }
     val videoId = remember(model.input) { Video.parse(model.input) }
     val savingKey = !model.chainEnabled && model.keyStatuses[model.provider] == KeyStatus.SAVING
     val canGet = model.ready && !model.busy && !savingKey && model.input.isNotBlank()
     val result = model.result
     var editSource by rememberSaveable(result?.id,result?.provider?.name,model.entryVersion) { mutableStateOf(result == null) }
     if (result == null || editSource) {
-        if (result == null) Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
-            Text(stringResource(R.string.subtitle),modifier=Modifier.semantics { heading() },style=MaterialTheme.typography.headlineMedium.copy(fontWeight=FontWeight.SemiBold))
-            SupportingText(stringResource(R.string.input_help))
+        if (result == null) Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)) {
+            Text(stringResource(R.string.subtitle),modifier=Modifier.semantics { heading() },style=MaterialTheme.typography.headlineMedium.copy(fontWeight=FontWeight.SemiBold),textAlign=TextAlign.Center)
+            Text(stringResource(R.string.input_help),style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,textAlign=TextAlign.Center)
         }
         Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             OutlinedTextField(
@@ -197,9 +210,12 @@ private fun MainScreen(
                 isError=model.failure==Failure.INVALID,
                 supportingText=if(model.failure==Failure.INVALID) ({ Text(stringResource(R.string.invalid)) }) else null,
                 singleLine=true,modifier=Modifier.fillMaxWidth(),
-                trailingIcon={TextButton(onClick=paste) { Text(stringResource(R.string.paste)) }},
+                trailingIcon={Row(verticalAlignment=Alignment.CenterVertically) {
+                    if(model.input.isNotEmpty()) IconButton(onClick={clearInput(); focus.clearFocus(); keyboard?.hide()}) { Icon(painterResource(R.drawable.ic_clear),stringResource(R.string.clear_input)) }
+                    TextButton(onClick={paste(); focus.clearFocus(); keyboard?.hide()}) { Text(stringResource(R.string.paste)) }
+                }},
                 keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Uri,imeAction=ImeAction.Go),
-                keyboardActions=KeyboardActions(onGo={ if(canGet) { focus.clearFocus(); model.get() } })
+                keyboardActions=KeyboardActions(onGo={ if(canGet) { focus.clearFocus(); keyboard?.hide(); model.get() } })
             )
             if (model.chainEnabled) {
                 OutlinedButton(onClick=settings,modifier=Modifier.fillMaxWidth()) {
@@ -220,13 +236,13 @@ private fun MainScreen(
                     Text(stringResource(R.string.choose_provider),style=MaterialTheme.typography.labelMedium)
                 }
                 DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
-                    providerPriorityGroups.forEachIndexed { groupIndex, group ->
-                        ProviderGroupLabel(groupIndex)
+                    model.providerGroups.forEachIndexed { groupIndex, group ->
+                        if(group.isNotEmpty()) ProviderGroupLabel(groupIndex)
                         group.forEach { provider ->
                         DropdownMenuItem(
                             text={Column(verticalArrangement=Arrangement.spacedBy(2.dp)) {
                                 Text(provider.label)
-                                Text(stringResource(if(provider.requiresKey) R.string.api_key else if(provider.probeFailed) R.string.experimental_unavailable else if(provider==Provider.COPYARCHIVE) R.string.archive_only_short else R.string.experimental),style=MaterialTheme.typography.bodySmall)
+                                Text(stringResource(if(provider.requiresKey) R.string.api_key else if(provider.isCustom) R.string.custom_providers else if(provider.probeFailed) R.string.experimental_unavailable else if(provider==Provider.COPYARCHIVE) R.string.archive_only_short else R.string.experimental),style=MaterialTheme.typography.bodySmall)
                             }},
                             onClick={model.selectProvider(provider);expanded=false}
                         )
@@ -234,7 +250,7 @@ private fun MainScreen(
                     }
                 }
             }
-            SupportingText(stringResource(if(model.provider.probeFailed) R.string.experimental_unavailable else if(model.provider==Provider.COPYARCHIVE) R.string.archive_only else if(!model.provider.requiresKey) R.string.experimental else R.string.provider_hint))
+            SupportingText(stringResource(if(model.provider.isCustom) R.string.custom_providers else if(model.provider.probeFailed) R.string.experimental_unavailable else if(model.provider==Provider.COPYARCHIVE) R.string.archive_only else if(!model.provider.requiresKey) R.string.experimental else R.string.provider_hint))
             if (model.ready && model.provider.requiresKey && model.storedKeys[model.provider] != true && model.result == null) {
                 TextButton(onClick=settings) { Text(stringResource(R.string.missing_key)) }
             }
@@ -245,8 +261,8 @@ private fun MainScreen(
                 OutlinedButton(onClick=model::cancel,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) { Text(stringResource(R.string.cancel)) }
             } else if (model.result == null) {
                 Button(
-                    onClick={focus.clearFocus(); model.get()},
-                    modifier=Modifier.fillMaxWidth().heightIn(min=52.dp),enabled=canGet
+                    onClick={focus.clearFocus(); keyboard?.hide(); model.get()},
+                    modifier=Modifier.align(Alignment.CenterHorizontally).heightIn(min=52.dp),enabled=canGet
                 ) { Text(stringResource(R.string.get)) }
             } else if (videoId != null) {
                 TextButton(onClick={editSource=false;focus.clearFocus()},modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.done_editing)) }
@@ -306,17 +322,15 @@ private fun MainScreen(
                     FilterChip(selected=timed,onClick={showTimed=true},label={Text(stringResource(R.string.format_timed))})
                 }
             } else SupportingText(stringResource(R.string.no_timing))
-            Button(onClick={copy(preview)},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) {
-                Text(stringResource(if(timed) R.string.timed else R.string.plain))
-            }
-            FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                OutlinedButton(onClick={share(result,timed)},modifier=Modifier.heightIn(min=48.dp)) {
-                    Text(stringResource(R.string.share))
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                Button(onClick={copy(preview)},modifier=Modifier.weight(1f).heightIn(min=48.dp)) {
+                    Text(stringResource(if(timed) R.string.timed else R.string.plain),textAlign=TextAlign.Center)
                 }
-                OutlinedButton(onClick={export(result,timed)},modifier=Modifier.heightIn(min=48.dp),enabled=model.exportStatus != ExportStatus.SAVING) {
-                    Text(stringResource(R.string.export))
+                OutlinedButton(onClick={export(result,timed)},modifier=Modifier.weight(1f).heightIn(min=48.dp),enabled=model.exportStatus != ExportStatus.SAVING) {
+                    Text(stringResource(R.string.export),textAlign=TextAlign.Center)
                 }
             }
+            TextButton(onClick={share(result,timed)},modifier=Modifier.align(Alignment.CenterHorizontally)) { Text(stringResource(R.string.share)) }
         }
         if (pages.size > 1) {
             TranscriptPager(index,pages.size,selectPage,Modifier.onGloballyPositioned {
@@ -380,6 +394,7 @@ private fun SettingsMenu(open: (String) -> Unit) {
     val rows = listOf(
         Triple("appearance",R.string.appearance,R.string.appearance_hint),
         Triple("quick",R.string.quick_access,R.string.quick_hint),
+        Triple("guide",R.string.setup_guide,R.string.guide_quick_steps),
         Triple("providers",R.string.providers,R.string.providers_hint),
         Triple("permissions",R.string.permissions,R.string.permissions_hint),
         Triple("about",R.string.about,R.string.about_hint)
@@ -529,9 +544,39 @@ private fun QuickSettings(model: TranscriptModel, openPermissions: () -> Unit) {
             if(!requestTranscriptWidget(context)) Toast.makeText(context,R.string.widget_not_added,Toast.LENGTH_SHORT).show()
         },modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.add_widget),textAlign=TextAlign.Center) }
         if (!widgets.isRequestPinAppWidgetSupported) SupportingText(stringResource(R.string.widget_manual))
-        OutlinedButton(onClick=model::pinPersonalShortcut,modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.pin_shortcut)) }
+        OutlinedButton(onClick=model::pinPersonalShortcut,modifier=Modifier.fillMaxWidth(),enabled=accessSnapshot(context).shortcuts==true) { Text(stringResource(R.string.pin_shortcut)) }
     }
     SettingsRow(stringResource(R.string.permissions),stringResource(R.string.permissions_hint),openPermissions)
+}
+
+@Composable
+private fun SetupGuide(model: TranscriptModel, openPermissions: () -> Unit) {
+    val context = LocalContext.current
+    SectionCard {
+        Text(stringResource(R.string.guide_install_title),style=MaterialTheme.typography.titleMedium)
+        SupportingText(stringResource(R.string.guide_install_steps))
+        OutlinedButton(onClick={
+            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://lgg.github.io/youtube-transcript-mobile/#android"))) }
+                .onFailure { Toast.makeText(context,R.string.settings_open_error,Toast.LENGTH_SHORT).show() }
+        },modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.guide_install_title)) }
+    }
+    SectionCard {
+        Text(stringResource(R.string.guide_share_title),style=MaterialTheme.typography.titleMedium)
+        SupportingText(stringResource(R.string.guide_share_steps))
+        OutlinedButton(onClick={
+            val intent=Intent(Intent.ACTION_SEND).apply { type="text/plain"; putExtra(Intent.EXTRA_TEXT,Video.url("dQw4w9WgXcQ")) }
+            context.startActivity(Intent.createChooser(intent,context.getString(R.string.share)))
+        },modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.guide_test_share)) }
+        OutlinedButton(onClick={
+            val uri=Uri.Builder().scheme("youtubetranscript").authority("transcript").appendQueryParameter("url",Video.url("dQw4w9WgXcQ")).build()
+            context.startActivity(Intent(Intent.ACTION_VIEW,uri,context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
+        },modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.guide_test_link)) }
+    }
+    SectionCard {
+        Text(stringResource(R.string.guide_quick_title),style=MaterialTheme.typography.titleMedium)
+        SupportingText(stringResource(R.string.guide_quick_steps))
+    }
+    QuickSettings(model,openPermissions)
 }
 
 @Composable
@@ -546,6 +591,8 @@ private fun ProviderSettings(model: TranscriptModel,open: (Provider) -> Unit) {
     var nameInput by rememberSaveable { mutableStateOf("") }
     var nameError by rememberSaveable { mutableStateOf(false) }
     var confirmRemove by rememberSaveable { mutableStateOf(false) }
+    var customEditor by remember { mutableStateOf<CustomProvider?>(null) }
+    customEditor?.let { profile -> CustomProviderDialog(model,profile) { customEditor=null } }
     val editable = model.ready && !model.busy
     val profile = model.activeChain
     if(nameDialog.isNotEmpty()) AlertDialog(
@@ -572,7 +619,7 @@ private fun ProviderSettings(model: TranscriptModel,open: (Provider) -> Unit) {
         Row(verticalAlignment=Alignment.CenterVertically) {
             Text(stringResource(R.string.chain_enable),modifier=Modifier.weight(1f))
             val toggleLabel=stringResource(R.string.chain_enable)
-            Switch(checked=model.chainEnabled,onCheckedChange=model::selectChainMode,enabled=model.ready && !model.busy,modifier=Modifier.semantics { contentDescription=toggleLabel })
+            Switch(checked=model.chainEnabled,onCheckedChange=model::selectChainMode,colors=SwitchDefaults.colors(checkedTrackColor=androidx.compose.ui.graphics.Color(0xFF21874A),checkedThumbColor=androidx.compose.ui.graphics.Color.White),enabled=model.ready && !model.busy,modifier=Modifier.semantics { contentDescription=toggleLabel })
         }
         SupportingText(stringResource(R.string.chain_privacy))
         val recommendedLabel=stringResource(R.string.recommended_chain)
@@ -638,11 +685,11 @@ private fun ProviderSettings(model: TranscriptModel,open: (Provider) -> Unit) {
             }
         }
         var expanded by remember { mutableStateOf(false) }
-        val choices = orderedProviders.filter { it !in profile.providers && model.chainAvailable(it) }
+        val choices = model.catalog.filter { it !in profile.providers && model.chainAvailable(it) }
         Box {
             OutlinedButton(enabled=editable && profile.entries.size<MAX_CHAIN_ENTRIES && choices.isNotEmpty(),onClick={expanded=true},modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.add_chain_provider)) }
             DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
-                providerPriorityGroups.forEachIndexed { groupIndex, group ->
+                model.providerGroups.forEachIndexed { groupIndex, group ->
                     val available=group.filter { it in choices }
                     if(available.isNotEmpty()) ProviderGroupLabel(groupIndex)
                     available.forEach { source ->
@@ -653,14 +700,15 @@ private fun ProviderSettings(model: TranscriptModel,open: (Provider) -> Unit) {
         }
     }
     Column(Modifier.fillMaxWidth()) {
-        providerPriorityGroups.forEachIndexed { groupIndex, group ->
-            ProviderGroupLabel(groupIndex)
+        model.providerGroups.forEachIndexed { groupIndex, group ->
+            if(group.isNotEmpty()) ProviderGroupLabel(groupIndex)
             group.forEachIndexed { index, provider ->
-                val detail = if(provider.probeFailed) R.string.experimental_unavailable else if(provider==Provider.COPYARCHIVE) R.string.archive_only_short else if(!provider.requiresKey) R.string.experimental else if(model.storedKeys[provider] == true) R.string.key_stored else R.string.key_not_stored
-                SettingsRow(provider.label,stringResource(detail)) { open(provider) }
+                val detail = if(provider.probeFailed) R.string.experimental_unavailable else if(provider==Provider.COPYARCHIVE) R.string.archive_only_short else if(provider.isCustom && !provider.requiresKey) R.string.custom_providers else if(!provider.requiresKey) R.string.experimental else if(model.storedKeys[provider] == true) R.string.key_stored else R.string.key_not_stored
+                SettingsRow(provider.label,stringResource(detail)) { if(provider.isCustom) customEditor=model.customConfig(provider) else open(provider) }
                 if(index < group.lastIndex) HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
             }
         }
+        OutlinedButton(enabled=editable && model.customProviders.size<30,onClick={customEditor=CustomProvider()},modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.add_custom_provider)) }
     }
 }
 
@@ -669,7 +717,8 @@ private fun ProviderGroupLabel(index: Int) {
     Text(stringResource(when(index) {
         0 -> R.string.recommended_keyless
         1 -> R.string.additional_keyless
-        else -> R.string.personal_key_providers
+        2 -> R.string.personal_key_providers
+        else -> R.string.custom_providers
     }),style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant,
         modifier=Modifier.padding(horizontal=16.dp,vertical=10.dp).semantics { heading() })
 }

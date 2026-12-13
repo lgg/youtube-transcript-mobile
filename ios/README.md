@@ -1,6 +1,6 @@
 # iOS
 
-Native SwiftUI app for iOS 16+ on arm64 devices. Foundation-based provider contracts, local history, Keychain credentials, configurable fallback, text and timed results, TXT export, system/light/dark appearance and English/Russian localization. The 1.0.1 update adds an explicit provider catalog, custom endpoints, clipboard link detection, keyboard dismissal, an app URL scheme and a setup guide.
+Native SwiftUI app for iOS 16+ on arm64 devices. Foundation-based provider contracts, local history, Keychain credentials, configurable fallback, text and timed results, TXT export, system/light/dark appearance and English/Russian localization. The 1.0.2 update adds named fallback profiles, a clipboard opt-out, stale-request cancellation, bounded network responses, stronger provider validation, shortcut export state fixes and history recovery. The explicit provider catalog, custom endpoints and setup guide remain available.
 
 Build and test on a standard GitHub-hosted macOS runner. Locally with Xcode: `bash scripts/ios-ci.sh` from the repository root. The generated IPA is ad-hoc signed only, with no Apple distribution certificate, provisioning profile or privileged entitlements. AltStore Classic / SideStore must re-sign it using your own Apple account.
 
@@ -25,11 +25,11 @@ Feather and other compatible AltSource readers accept the same HTTPS JSON URL; F
 
 Manual fallback: download the IPA from the iOS **pre-release** in GitHub Releases, save it in Files, open AltStore Classic > My Apps > +, choose the IPA and follow the signing prompts. Enable Developer Mode if required. Refresh through your sideloading tool before the personal provisioning profile expires. AltStore PAL is not the arbitrary-IPA installer. Do not remove the previous installation when updating if you wish to preserve its local data.
 
-Physical device acceptance for this update is tracked by #23 and #21. The original 1.0.0 build was installed and exercised on an iPhone by the owner; this does not verify 1.0.1. Named fallback profiles, widgets, native guest Share Extension, provider-specific cooldowns and streaming response bounds remain unavailable. Android releases retain their existing signing identity. Third-party provider availability is not guaranteed.
+Physical device acceptance for this update is tracked by #23 and #21. The original 1.0.0 build was installed and exercised on an iPhone by the owner; this does not verify 1.0.2. Widgets, a native guest Share Extension and provider-specific cooldowns remain unavailable. Android releases retain their existing signing identity. Third-party provider availability is not guaranteed.
 
 ## Provider settings
 
-All 18 built-in provider adapters are present; the recommended chain contains 10. The other six keyless adapters and two personal-key adapters remain visible in Available providers even when the chain is full. Remove one active entry to make room. Use the Edit button or up/down controls to change priority. In fallback mode, the timeout applies independently to each attempted provider (10–90 seconds); single-provider mode retains the existing fixed 90-second limit. Disabling or removing an API-key provider from the chain does not erase its Keychain entry. Tap the API/key control to manage it explicitly.
+All 18 built-in provider adapters are present; the recommended chain contains 10. The other six keyless adapters and two personal-key adapters remain visible in Available providers even when the chain is full. Remove one active entry to make room. Use the Edit button or up/down controls to change priority. Save, rename, select or remove up to 20 named fallback profiles; existing settings migrate to a default profile. In fallback mode, the timeout applies independently to each attempted provider (10–90 seconds); single-provider mode retains the existing fixed 90-second limit. Disabling or removing an API-key provider from the chain does not erase its Keychain entry. Tap the API/key control to manage it explicitly.
 
 ### Custom / self-hosted API
 
@@ -65,7 +65,7 @@ If the host's Share Extension is installed, share a YouTube URL to LiveContainer
 4. Append to the launch prefix copied from the Guide (ending in open-url=) and Open URLs.
 5. Test using the Guide's test-link builder. If your LiveContainer version does not forward guest URLs, use Copy to Clipboard then Open URLs with your original launch link, and paste in the guest if iOS asks.
 
-The native host extension and cold/warm launch forwarding require real-device verification on the installed LiveContainer version. Guest extensions generally cannot register separately inside LiveContainer. This release intentionally does not ship a new native Share Extension or an unsigned .shortcut file pretending to be importable; signed shortcuts or iCloud links are required for supported file import. The in-app guide supplies exact copyable parameters, test links, the exported 1024px PNG icon and manual setup without a paid developer account. See [Apple Shortcuts input types](https://support.apple.com/guide/shortcuts/input-types-apd7644168e1/ios) and [Apple shortcut signing](https://support.apple.com/guide/shortcuts-mac/apd455c82f02/mac).
+The native host extension and cold/warm launch forwarding require real-device verification on the installed LiveContainer version. Guest extensions generally cannot register separately inside LiveContainer. This release intentionally does not ship a new native Share Extension. Signed Shortcuts are generated through optional Shortcuty signing below; unsigned file import is not promised. The in-app guide supplies exact copyable parameters, test links, the exported 1024px PNG icon and manual setup without a paid developer account. See [Apple Shortcuts input types](https://support.apple.com/guide/shortcuts/input-types-apd7644168e1/ios) and [Apple shortcut signing](https://support.apple.com/guide/shortcuts-mac/apd455c82f02/mac).
 
 ### Optional ready-made shortcuts
 

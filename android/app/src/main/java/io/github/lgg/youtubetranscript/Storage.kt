@@ -16,8 +16,17 @@ import javax.crypto.spec.GCMParameterSpec
 class Storage(context: Context) {
     private val prefs = context.getSharedPreferences("settings",Context.MODE_PRIVATE)
     private val records = context.getSharedPreferences("history",Context.MODE_PRIVATE)
+    var customProviders: List<CustomProvider>
+        get() = runCatching {
+            val raw=JSONArray(prefs.getString("customProvidersV1","[]"))
+            (0 until raw.length()).mapNotNull { i -> runCatching { CustomProvider.decode(raw.getJSONObject(i)) }.getOrNull() }
+                .distinctBy { it.id }.take(30)
+        }.getOrDefault(emptyList())
+        set(value) { prefs.edit { putString("customProvidersV1",JSONArray().apply { value.forEach { put(it.encode()) } }.toString()) } }
+    fun resolveProvider(name: String): Provider? = Provider.entries.firstOrNull { it.name == name }
+        ?: customProviders.firstOrNull { it.provider.name == name }?.provider
     var provider: Provider
-        get() = runCatching { Provider.valueOf(prefs.getString("provider","TUBE")!!) }.getOrDefault(Provider.TUBE)
+        get() = resolveProvider(prefs.getString("provider","TUBE").orEmpty()) ?: Provider.TUBE
         set(value) { prefs.edit { putString("provider",value.name) } }
     val chainEnabled: Boolean
         get() = prefs.getBoolean("chainEnabled",false)
@@ -29,7 +38,7 @@ class Storage(context: Context) {
     }
     var chainProfiles: ChainProfiles
         get() {
-            prefs.getString("chainProfilesV1",null)?.let { decodeChainProfiles(it)?.let { config -> return config } }
+            prefs.getString("chainProfilesV1",null)?.let { decodeChainProfiles(it,::resolveProvider)?.let { config -> return config } }
             val legacy=prefs.getString("providerChain",defaultChainProviders.joinToString(",") { it.name }).orEmpty().split(',')
                 .mapNotNull { name -> Provider.entries.firstOrNull { it.name==name } }
             val migrated=defaultChainProfiles(legacy,prefs.getInt("chainTimeoutSeconds",30))
@@ -85,7 +94,7 @@ class Storage(context: Context) {
     fun history(): Result<List<Transcript>> = runCatching {
         val array = JSONArray(records.getString("items","[]"))
         (0 until array.length()).map { array.getJSONObject(it) }.map {
-            Transcript(it.getString("id"),Provider.valueOf(it.getString("provider")),it.getString("title"),it.getString("plain"),if(it.isNull("timed")) null else it.getString("timed"),it.getLong("created"),captionLanguage(it.opt("language"))).also { item ->
+            Transcript(it.getString("id"),resolveProvider(it.getString("provider")) ?: Provider.historical(it.getString("provider"),it.optString("providerLabel","Custom provider")),it.getString("title"),it.getString("plain"),if(it.isNull("timed")) null else it.getString("timed"),it.getLong("created"),captionLanguage(it.opt("language"))).also { item ->
                 require(Video.parse(item.id) == item.id && item.plain.isNotBlank() && item.plain.length <= 1_000_000 && (item.timed?.length ?: 0) <= 1_000_000)
             }
         }
@@ -93,7 +102,7 @@ class Storage(context: Context) {
     fun saveHistory(items: List<Transcript>): Boolean = runCatching {
         val array = JSONArray()
         for(item in boundedHistory(items)) {
-            array.put(JSONObject().put("id",item.id).put("provider",item.provider.name).put("title",item.title).put("plain",item.plain).put("timed",item.timed ?: JSONObject.NULL).put("created",item.created).put("language",item.language ?: JSONObject.NULL))
+            array.put(JSONObject().put("id",item.id).put("provider",item.provider.name).put("providerLabel",item.provider.label).put("title",item.title).put("plain",item.plain).put("timed",item.timed ?: JSONObject.NULL).put("created",item.created).put("language",item.language ?: JSONObject.NULL))
         }
         val editor = records.edit()
         editor.putString("items",array.toString())

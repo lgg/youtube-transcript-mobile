@@ -37,9 +37,9 @@ Native clients for Android 10+ (stable) and iOS 16+ (Preview), with the same cor
 - **Personalization** — light, dark and system themes; English and Russian.
 - **Privacy** — history is stored locally; credentials use Android Keystore or iOS Keychain. Each selected third-party provider receives the video ID or public URL and only its own API key if required. The app retrieves existing captions rather than downloading audio or running speech recognition. [Android privacy details](docs/privacy.md) · [iOS details](ios/README.md).
 
-**Android:** also includes the YouTube share menu, home screen widget, Quick Settings tile, launcher shortcuts, named fallback profiles, custom app name and launcher icons.
+**Android:** 1.5.0 adds the in-app Guide, foreground clipboard suggestions with clear suppression, centered entry and balanced reader actions, deep-link forwarding and custom HTTPS providers. Native share target, home screen widget, Quick Settings tile, personalized shortcuts and launcher branding remain available.
 
-**iOS:** the 1.0.1 update adds custom/self-hosted APIs, an explicit provider catalog, clipboard URL detection, keyboard and reader improvements, an in-app setup guide, and URL-based sharing through Apple Shortcuts or LiveContainer. A native guest Share Extension, widgets, named fallback profiles and full Android feature parity are not available yet. See the [iOS documentation](ios/README.md) and [issue #21](https://github.com/lgg/youtube-transcript-mobile/issues/21).
+**iOS:** 1.0.2 adds named fallback profiles, stronger provider validation, bounded responses, history recovery and input/shortcut fixes. Both platforms support custom endpoints, named chains, an in-app setup guide and clipboard opt-out. Apple Shortcuts/LiveContainer provide share and Home Screen integration; native guest extensions and widgets remain unavailable. See the [iOS documentation](ios/README.md) and [device acceptance #21](https://github.com/lgg/youtube-transcript-mobile/issues/21).
 
 ### Usage
 

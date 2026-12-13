@@ -1,4 +1,5 @@
 import Foundation
+import CoreFoundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
@@ -35,6 +36,8 @@ struct Provider: RawRepresentable, CaseIterable, Codable, Hashable, Identifiable
     var id: String { rawValue }
     var isCustom: Bool { rawValue.hasPrefix("custom:") }
     var needsKey: Bool { self == .ai || self == .yt }
+    var probeFailed: Bool { self == .data || self == .dig }
+    var archiveOnly: Bool { self == .archive }
     init(from decoder: Decoder) throws {
         let c = try decoder.singleValueContainer()
         let value = try c.decode(String.self)
@@ -42,6 +45,20 @@ struct Provider: RawRepresentable, CaseIterable, Codable, Hashable, Identifiable
         self = provider
     }
     func encode(to encoder: Encoder) throws { var c = encoder.singleValueContainer(); try c.encode(rawValue) }
+}
+struct FallbackProfile: Codable, Equatable, Identifiable {
+    var id = UUID()
+    var name: String
+    var order: [Provider]
+    var timeout: Double = 30
+    func normalized(catalog: [Provider]) -> FallbackProfile {
+        var copy=self
+        var seen=Set<Provider>()
+        copy.order=Array(order.filter { catalog.contains($0) && seen.insert($0).inserted }.prefix(10))
+        if copy.order.isEmpty { copy.order=Provider.recommended }
+        copy.timeout=timeout.isFinite ? min(90,max(10,timeout)) : 30
+        return copy
+    }
 }
 struct CustomProvider: Codable, Equatable, Identifiable {
     var id = UUID()
@@ -59,13 +76,15 @@ struct CustomProvider: Codable, Equatable, Identifiable {
     var provider: Provider { .custom(id) }
     var requiresKey: Bool { !authHeader.isEmpty }
     func request(id: String, key: String) throws -> URLRequest {
-        guard Video.parse(id) == id, !name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty,
+        guard Video.parse(id) == id, !name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty, name.count <= 80, endpoint.count <= 2048,
+              [responsePath,textField,startField].allSatisfy({$0.count<=160}),
               var u = URLComponents(string:endpoint), let host = u.host?.lowercased(), !host.isEmpty,
               u.user == nil, u.password == nil, u.fragment == nil,
               ["GET","POST"].contains(method), ["json","text"].contains(format),
               parameter.range(of:#"^[A-Za-z0-9_.-]{1,80}$"#,options:.regularExpression) != nil else { throw TranscriptError.invalid }
-        let parts=host.split(separator:".",omittingEmptySubsequences:false).compactMap{ UInt8($0) }
-        let privateIPv4=parts.count==4 && (parts[0]==10 || parts[0]==127 || (parts[0]==192 && parts[1]==168) || (parts[0]==172 && (16...31).contains(parts[1])) || (parts[0]==169 && parts[1]==254))
+        let octets=host.split(separator:".",omittingEmptySubsequences:false)
+        let parts=octets.compactMap{ UInt8($0) }
+        let privateIPv4=octets.count==4 && parts.count==4 && (parts[0]==10 || parts[0]==127 || (parts[0]==192 && parts[1]==168) || (parts[0]==172 && (16...31).contains(parts[1])) || (parts[0]==169 && parts[1]==254))
         let ipv6=host.trimmingCharacters(in:CharacterSet(charactersIn:"[]"))
         let privateIPv6=ipv6=="::1" || (ipv6.contains(":") && (ipv6.hasPrefix("fc") || ipv6.hasPrefix("fd") || ipv6.hasPrefix("fe80:")))
         let local = host.hasSuffix(".local") || (!host.contains(".") && !host.contains(":")) || privateIPv4 || privateIPv6
@@ -135,7 +154,7 @@ enum LaunchLink {
     static func video(_ url: URL) -> String? {
         if url.scheme?.lowercased() == "https" || url.scheme?.lowercased() == "http" { return Video.parse(url.absoluteString) }
         guard let c=URLComponents(url:url,resolvingAgainstBaseURL:false), c.scheme?.lowercased() == scheme,
-              c.host == "transcript", c.path.isEmpty, c.user == nil, c.password == nil, c.port == nil,
+              c.host == "transcript", c.path.isEmpty, c.user == nil, c.password == nil, c.port == nil, c.fragment == nil,
               let items=c.queryItems, items.count==1, items[0].name=="url", let input=items[0].value else { return nil }
         return Video.parse(input)
     }
@@ -146,7 +165,7 @@ enum LaunchLink {
     static func container(_ input: String, videoID: String? = nil) -> URL? {
         guard var c=URLComponents(string:input.trimmingCharacters(in:.whitespacesAndNewlines)),
               let scheme=c.scheme?.lowercased(), ["livecontainer","livecontainer2","livecontainer3"].contains(scheme),
-              c.host == "livecontainer-launch", c.user == nil, c.password == nil, c.port == nil, c.fragment == nil,
+              c.host == "livecontainer-launch", c.path.isEmpty, c.user == nil, c.password == nil, c.port == nil, c.fragment == nil,
               var items=c.queryItems, items.filter({$0.name=="bundle-name"}).count==1,
               let bundle=items.first(where:{$0.name=="bundle-name"})?.value, !bundle.isEmpty, bundle != "ui" else { return nil }
         items.removeAll { $0.name == "open-url" }
@@ -323,7 +342,7 @@ enum Contracts {
         return a
     }
     static func check(_ o: Object, id: String, identity: String? = nil, preview: Bool = false) throws {
-        if o["partial"] as? Bool == true || o["truncated"] as? Bool == true || (!preview && o["preview"] as? Bool == true) { throw TranscriptError.malformed }
+        if o["partial"] as? Bool == true || o["incomplete"] as? Bool == true || o["truncated"] as? Bool == true || (!preview && o["preview"] as? Bool == true) { throw TranscriptError.malformed }
         for f in ["success","ok"] where o[f] != nil { if o[f] as? Bool != true { throw TranscriptError.malformed } }
         if let e = o["error"], !(e is NSNull), e as? Bool != false, e as? String != "" { throw TranscriptError.malformed }
         for f in ["videoId","video_id"] where o[f] != nil { if o[f] as? String != id { throw TranscriptError.malformed } }
@@ -332,7 +351,7 @@ enum Contracts {
     static func validTime(_ x: Double) -> Bool { x.isFinite && x >= 0 && x <= 315360000 }
     static func time(_ x: Any?, divisor: Double = 1, allowString: Bool = false) -> Double? {
         let n: Double?
-        if let x = x as? NSNumber { n = x.doubleValue }
+        if let x = x as? NSNumber, CFGetTypeID(x) != CFBooleanGetTypeID() { n = x.doubleValue }
         else if allowString, let s = x as? String { n = Double(s) }
         else { n = nil }
         guard let v = n.map({ $0 / divisor }), validTime(v) else { return nil }; return v
@@ -374,8 +393,9 @@ enum Contracts {
             }
         }
         func seconds(_ s: String) -> Double? {
-            let pieces = s.split(separator:":").compactMap { Double($0.replacingOccurrences(of:",",with:".")) }
-            guard (2...3).contains(pieces.count), pieces.allSatisfy({$0 >= 0}), pieces.last! < 60, pieces.count != 3 || pieces[1] < 60 else { return nil }
+            let parts = s.split(separator:":",omittingEmptySubsequences:false)
+            let pieces = parts.compactMap { Double($0.replacingOccurrences(of:",",with:".")) }
+            guard pieces.count == parts.count, (2...3).contains(pieces.count), pieces.allSatisfy({$0 >= 0}), pieces.last! < 60, pieces.count != 3 || pieces[1] < 60 else { return nil }
             let total = pieces.reduce(0) { $0 * 60 + $1 }
             return validTime(total) ? total : nil
         }
@@ -391,11 +411,11 @@ enum Contracts {
         }
         var aggregate: String?
         func requireAggregate(_ x: Any?) throws { guard let a = x as? String else { throw TranscriptError.malformed }; aggregate = a }
-        func requireCount(_ x: Any?, _ size: Int) throws { guard let n = x as? NSNumber, n.doubleValue == Double(size) else { throw TranscriptError.malformed } }
+        func requireCount(_ x: Any?, _ size: Int) throws { guard let n = x as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID(), n.doubleValue == Double(size) else { throw TranscriptError.malformed } }
         let lines = s.replacingOccurrences(of:"\r\n",with:"\n").components(separatedBy:"\n")
         if p == .clean || p == .ai {
             let prefix = p == .clean ? "# URL: " : "Source video: "
-            guard lines.prefix(12).contains(prefix + Video.url(id)), let first = lines.first else { throw TranscriptError.malformed }
+            guard lines.prefix(12).contains(prefix + Video.url(id)), let first = lines.first, p != .ai || first.hasPrefix("# Transcript:") else { throw TranscriptError.malformed }
             title = first.replacingOccurrences(of:"# Transcript:",with:"").trimmingCharacters(in:CharacterSet(charactersIn:"# "))
             let rx = try NSRegularExpression(pattern: #"^\[(\d+:\d{2}(?::\d{2})?)\]\s+(.+)$"#)
             var started = false
@@ -493,7 +513,12 @@ enum Contracts {
                 let d = try object(root["data"]); try check(d,id:id,identity:"videoId"); title = d["title"] as? String ?? ""; lang = language(d["language"])
                 try requireAggregate(d["fullText"]); try segments(list(d["segments"]),start:"offset",duration:"duration")
             case .sub: try check(root,id:id,identity:"videoId"); try segments(list(root["cues"]),start:"startMs",end:"endMs",scale:1000)
-            case .chat: try requireAggregate(root["text"]); try segments(list(root["segments"]),start:"start",duration:"dur")
+            case .chat:
+                if let thumbnail=root["thumbnail"] as? String, let u=URLComponents(string:thumbnail), ["i.ytimg.com","img.youtube.com"].contains(u.host ?? "") {
+                    let parts=u.path.split(separator:"/")
+                    if parts.count>=2, ["vi","vi_webp"].contains(parts[0]), parts[1] != id { throw TranscriptError.malformed }
+                }
+                try requireAggregate(root["text"]); try segments(list(root["segments"]),start:"start",duration:"dur")
             case .dig:
                 try check(root,id:id,identity:"video_id"); let a = try list(root["segments"]); try requireCount(root["segment_count"],a.count); try requireAggregate(root["text"])
                 try segments(a,start:"start",duration:"duration",strict:false)
@@ -525,6 +550,22 @@ final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
 }
 struct Client {
+    static func boundedData(_ session: URLSession, request: URLRequest, limit: Int) async throws -> (Data, URLResponse) {
+        #if canImport(FoundationNetworking)
+        let (data,response)=try await session.data(for:request)
+        guard data.count<=limit else { throw TranscriptError.tooLarge }
+        return (data,response)
+        #else
+        let (bytes,response)=try await session.bytes(for:request)
+        guard response.expectedContentLength<=Int64(limit) else { throw TranscriptError.tooLarge }
+        var data=Data()
+        for try await byte in bytes {
+            if data.count>=limit { throw TranscriptError.tooLarge }
+            data.append(byte)
+        }
+        return (data,response)
+        #endif
+    }
     static func fetch(_ p: Provider, id: String, key: String, timeout: Double, custom: CustomProvider? = nil) async throws -> Transcript {
         let config = URLSessionConfiguration.ephemeral
         config.httpShouldSetCookies = false
@@ -535,9 +576,9 @@ struct Client {
         let session = URLSession(configuration:config,delegate:NoRedirect(),delegateQueue:nil)
         defer { session.invalidateAndCancel() }
         var req = try custom.map { try $0.request(id:id,key:key) } ?? Contracts.request(p,id:id,key:key); req.timeoutInterval = timeout
-        let (body,response) = try await session.data(for:req)
+        let (body,response) = try await boundedData(session,request:req,limit:8*1024*1024)
         guard let status = (response as? HTTPURLResponse)?.statusCode else { throw TranscriptError.malformed }
-        guard (200...299).contains(status) else { throw TranscriptError.http(status) }
+        guard status == 200 else { throw TranscriptError.http(status) }
         try Task.checkCancellation()
         if let custom=custom { return try custom.parse(id:id,body:body,mimeType:response.mimeType) }
         return try Contracts.parse(p,id:id,body:body)

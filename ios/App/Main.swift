@@ -33,14 +33,55 @@ struct TextDocument: FileDocument {
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents:Data(text.utf8)) }
 }
 @MainActor final class Model: ObservableObject {
-    @Published var input = ""
+    @Published var input = "" {
+        didSet {
+            if oldValue != input { cancel(); result = nil; clipboardInspection = UUID() }
+        }
+    }
     @Published var result: Transcript?
     @Published var history: [Transcript] = []
+    @Published var historyReadFailed = false
+    @Published var historyWriteFailed = false
     @Published var status = ""
     @Published var busy = false
     @Published var selected: Provider = .free
     @Published var chain = true
     @Published var order = Provider.recommended
+    @Published var profiles: [FallbackProfile] = []
+    @Published var activeProfile: UUID?
+    @Published var autoPaste = true
+    private var switchingProfile = false
+    func selectProfile(_ id: UUID) {
+        guard let p=profiles.first(where:{$0.id==id}) else { return }
+        switchingProfile=true
+        activeProfile=id; order=p.order; timeout=p.timeout
+        switchingProfile=false; cancel(); result=nil; preferences()
+    }
+    func saveProfile(_ name: String) -> Bool {
+        let title=String(name.trimmingCharacters(in:.whitespacesAndNewlines).prefix(60))
+        guard !title.isEmpty, profiles.count<20, !profiles.contains(where:{$0.name.caseInsensitiveCompare(title) == .orderedSame}) else { return false }
+        let p=FallbackProfile(name:title,order:order,timeout:timeout)
+        profiles.append(p); selectProfile(p.id); return true
+    }
+    func renameProfile(_ name: String) -> Bool {
+        let title=String(name.trimmingCharacters(in:.whitespacesAndNewlines).prefix(60))
+        guard let i=profiles.firstIndex(where:{$0.id==activeProfile}), !title.isEmpty, !profiles.contains(where:{$0.id != activeProfile && $0.name.caseInsensitiveCompare(title) == .orderedSame}) else { return false }
+        profiles[i].name=title; preferences(); return true
+    }
+    func useRecommendedProfile() {
+        if let p=profiles.first(where:{$0.order==Provider.recommended}) { selectProfile(p.id); return }
+        guard profiles.count<20 else { return }
+        let base=translate("Recommended profile")
+        var name=base, suffix=2
+        while profiles.contains(where:{$0.name.caseInsensitiveCompare(name) == .orderedSame}) { name=base+" (\(suffix))"; suffix += 1 }
+        let p=FallbackProfile(name:name,order:Provider.recommended)
+        profiles.append(p); selectProfile(p.id)
+    }
+    func removeProfile() {
+        guard profiles.count>1 else { return }
+        profiles.removeAll {$0.id==activeProfile}
+        if let next=profiles.first { selectProfile(next.id) }
+    }
     @Published var customProviders: [CustomProvider] = []
     @Published var keyRevision=0
     var catalog: [Provider] { Provider.allCases + customProviders.map(\.provider) }
@@ -59,12 +100,13 @@ struct TextDocument: FileDocument {
     func saveCustom(_ p: CustomProvider) {
         if let index=customProviders.firstIndex(where:{$0.id==p.id}) { customProviders[index]=p }
         else { customProviders.append(p) }
-        preferences()
+        cancel(); result=nil; preferences()
     }
     func deleteCustom(_ p: CustomProvider) {
         customProviders.removeAll {$0.id==p.id}
         order.removeAll {$0==p.provider}
         if order.isEmpty { order=Provider.recommended }
+        profiles=profiles.map { $0.normalized(catalog:catalog) }
         if selected == p.provider { selected = .free }
         // Disabling or removing from the active chain never deletes credentials.
         preferences()
@@ -83,20 +125,20 @@ struct TextDocument: FileDocument {
     func inspectClipboard() {
         let board = UIPasteboard.general
         let change = board.changeCount
-        guard input.isEmpty, clipboardChange != change else { return }
+        guard autoPaste, input.isEmpty, !busy, clipboardChange != change else { return }
         clipboardChange = change
         clipboardInspection=UUID()
         let inspection=clipboardInspection
         board.detectPatterns(for: [.probableWebURL]) { result in
             Task { @MainActor in
                 guard self.clipboardInspection == inspection, case .success(let patterns) = result, patterns.contains(.probableWebURL),
-                      self.input.isEmpty, board.changeCount == change,
+                      self.autoPaste, self.input.isEmpty, board.changeCount == change,
                       let text = board.string, let id = Video.parse(text) else { return }
                 self.input = Video.url(id)
             }
         }
     }
-    func manualPaste() { clipboardInspection=UUID(); clipboardChange=UIPasteboard.general.changeCount; if let value=UIPasteboard.general.string { input=value } }
+    func manualPaste() { clipboardInspection=UUID(); clipboardChange=UIPasteboard.general.changeCount; if let value=UIPasteboard.general.string, let id=Video.parse(value) { input=Video.url(id) } }
     func clearInput() {
         clipboardInspection=UUID()
         clipboardChange = UIPasteboard.general.changeCount
@@ -107,23 +149,50 @@ struct TextDocument: FileDocument {
     private let store = UserDefaults.standard
     private let path = FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0].appendingPathComponent("history.json")
     init() {
-        if let d = try? Data(contentsOf:path), let a = try? JSONDecoder().decode([Transcript].self,from:d) { history = a }
+        if FileManager.default.fileExists(atPath:path.path) {
+            do { history = try JSONDecoder().decode([Transcript].self,from:Data(contentsOf:path)) }
+            catch { historyReadFailed=true }
+        }
         if let d=store.data(forKey:"customProviders"),let saved=try? JSONDecoder().decode([CustomProvider].self,from:d) { customProviders=saved }
         if let p = store.string(forKey:"provider").flatMap(Provider.init(rawValue:)), catalog.contains(p) { selected = p }
         if store.object(forKey:"chain") != nil { chain = store.bool(forKey:"chain") }
         if let a = store.stringArray(forKey:"order") { let p = a.compactMap(Provider.init(rawValue:)).filter { catalog.contains($0) }; if !p.isEmpty { order = Array(p.prefix(10)) } }
         if store.double(forKey:"timeout") >= 10 { timeout = min(90,store.double(forKey:"timeout")) }
         theme = store.string(forKey:"theme") ?? "system"; locale = store.string(forKey:"locale") ?? "system"
+        autoPaste=store.object(forKey:"autoPaste")==nil || store.bool(forKey:"autoPaste")
+        if let raw=store.data(forKey:"fallbackProfiles"), let values=try? JSONDecoder().decode([FallbackProfile].self,from:raw) { profiles=Array(values.prefix(20)).map {$0.normalized(catalog:catalog)} }
+        if profiles.isEmpty { profiles=[FallbackProfile(name:"",order:order,timeout:timeout).normalized(catalog:catalog)] }
+        let chosen=store.string(forKey:"activeProfile").flatMap(UUID.init(uuidString:))
+        let p=profiles.first(where:{$0.id==chosen}) ?? profiles[0]
+        activeProfile=p.id; order=p.order; timeout=p.timeout
     }
     func preferences() {
+        guard !switchingProfile else { return }
+        if let index=profiles.firstIndex(where:{$0.id==activeProfile}) { profiles[index].order=order; profiles[index].timeout=timeout }
+        if let data=try? JSONEncoder().encode(profiles) { store.set(data,forKey:"fallbackProfiles") }
+        store.set(activeProfile?.uuidString,forKey:"activeProfile"); store.set(autoPaste,forKey:"autoPaste")
         if let data=try? JSONEncoder().encode(customProviders) { store.set(data,forKey:"customProviders") }
         store.set(selected.rawValue,forKey:"provider"); store.set(chain,forKey:"chain"); store.set(order.map(\.rawValue),forKey:"order"); store.set(timeout,forKey:"timeout"); store.set(theme,forKey:"theme"); store.set(locale,forKey:"locale")
     }
+    func retryHistory() {
+        guard historyReadFailed else { persist(); return }
+        do {
+            let saved=try JSONDecoder().decode([Transcript].self,from:Data(contentsOf:path))
+            var seen=Set<String>()
+            history=(history+saved).sorted{$0.date>$1.date}.filter{seen.insert($0.id).inserted}
+            historyReadFailed=false; persist()
+        } catch { historyReadFailed=true }
+    }
+    func clearHistory() {
+        cancel(); result=nil; history=[]; historyReadFailed=false; persist()
+    }
     func persist() {
+        guard !historyReadFailed else { return }
         do {
             try FileManager.default.createDirectory(at:path.deletingLastPathComponent(),withIntermediateDirectories:true)
             try JSONEncoder().encode(history).write(to:path,options:[.atomic,.completeFileProtectionUntilFirstUserAuthentication])
-        } catch { status = translate("Could not save history.") }
+            historyWriteFailed=false
+        } catch { historyWriteFailed=true }
     }
     func cancel() { generation = UUID(); task?.cancel(); task = nil; busy = false; status = "" }
     func run() {
@@ -182,7 +251,7 @@ struct Home: View {
                         }
                         Button { model.manualPaste(); inputFocused=false } label: { Image(systemName:"clipboard") }.accessibilityLabel("Paste")
                     }.padding(12).background(Color(uiColor:.secondarySystemBackground),in:RoundedRectangle(cornerRadius:14))
-                    if !model.chain { Picker("Provider",selection:$model.selected) { ForEach(model.catalog) { Text(model.name($0)).tag($0) } }.onChange(of:model.selected) { _ in model.preferences() } }
+                    if !model.chain { Picker("Provider",selection:$model.selected) { ForEach(model.catalog) { Text(model.name($0)).tag($0) } }.onChange(of:model.selected) { _ in model.cancel(); model.result=nil; model.preferences() } }
                     else { Text("Fallback · \(model.order.count) providers").font(.footnote).foregroundStyle(.secondary).frame(maxWidth:.infinity) }
                     if model.busy { HStack { ProgressView(); Text(model.status); Spacer(); Button("Cancel") { model.cancel() } } }
                     else { Button { inputFocused=false; model.run(); page=0; timed=false } label: {
@@ -220,15 +289,24 @@ struct HistoryView: View {
     @ObservedObject var model: Model
     var open: () -> Void
     @State private var search = ""
+    @State private var confirmClear = false
     var body: some View {
         NavigationStack {
             List {
+                if model.historyReadFailed || model.historyWriteFailed {
+                    Section {
+                        Text(model.historyReadFailed ? LocalizedStringKey("History could not be read. The saved file has not been overwritten.") : LocalizedStringKey("Could not save history."))
+                        Button("Retry") { model.retryHistory() }
+                    }
+                }
                 ForEach(model.history.filter { search.isEmpty || ($0.title + " " + $0.video + " " + ($0.providerName ?? model.name($0.provider)) + " " + $0.plain).localizedCaseInsensitiveContains(search) }) { t in
-                    Button { model.cancel(); model.result=t; model.input=Video.url(t.video); open() } label: {
+                    Button { model.cancel(); model.input=Video.url(t.video); model.result=t; open() } label: {
                         VStack(alignment:.leading) { Text(t.title).font(.headline); Text((t.providerName ?? model.name(t.provider))+" · "+t.date.formatted(date:.abbreviated,time:.omitted)).font(.caption).foregroundStyle(.secondary) }
                     }.swipeActions { Button(role:.destructive) { model.history.removeAll{$0.id==t.id}; model.persist() } label: { Label("Delete",systemImage:"trash") } }
                 }
             }.searchable(text:$search,prompt:Text("Search history")).navigationTitle("History")
+            .toolbar { Button("Clear history",role:.destructive) { confirmClear=true }.disabled(model.history.isEmpty && !model.historyReadFailed) }
+            .confirmationDialog("Clear history?",isPresented:$confirmClear) { Button("Clear history",role:.destructive) {model.clearHistory()} }
         }
     }
 }
@@ -252,12 +330,20 @@ struct SettingsView: View {
     @State private var addAfterKey=false
     @State private var editMode: EditMode = .inactive
     @State private var customEditor: CustomProvider?
+    @State private var profileName = ""
+    @State private var editingProfile = false
+    @State private var renamingProfile = false
+    @State private var profileError = false
+    @State private var confirmProfileDelete = false
     var body: some View {
         NavigationStack {
             Form {
                 Section("Appearance") {
                     Picker("Theme",selection:$model.theme) { Text("System").tag("system"); Text("Light").tag("light"); Text("Dark").tag("dark") }
                     Picker("Language",selection:$model.locale) { Text("System").tag("system"); Text("English").tag("en"); Text("Русский").tag("ru") }
+                }
+                Section("Quick access") {
+                    Toggle("Automatically paste YouTube links",isOn:$model.autoPaste).tint(.green)
                 }
                 Section("Providers") {
                     Toggle("Sequential fallback",isOn:$model.chain).tint(.green)
@@ -269,7 +355,13 @@ struct SettingsView: View {
                     }
                 }
                 Section("Preset") {
-                    Button { model.order=Provider.recommended } label: { Label("Apply recommended chain",systemImage:"arrow.counterclockwise") }
+                    Picker("Fallback profile",selection:Binding(get:{model.activeProfile},set:{if let id=$0 {model.selectProfile(id)}})) {
+                        ForEach(model.profiles) { p in Text(p.name.isEmpty ? model.translate("Default profile") : p.name).tag(Optional(p.id)) }
+                    }
+                    Button("New profile") { profileName=""; renamingProfile=false; editingProfile=true }.disabled(model.profiles.count>=20)
+                    Button("Rename profile") { profileName=model.profiles.first{$0.id==model.activeProfile}?.name ?? ""; renamingProfile=true; editingProfile=true }
+                    Button("Delete profile",role:.destructive) { confirmProfileDelete=true }.disabled(model.profiles.count<=1)
+                    Button { model.useRecommendedProfile() } label: { Label("Apply recommended chain",systemImage:"arrow.counterclockwise") }.disabled(model.profiles.count>=20 && !model.profiles.contains{$0.order==Provider.recommended})
                 }
                 Section {
                     ForEach(Array(model.order.enumerated()),id:\.element.id) { index,p in
@@ -293,6 +385,8 @@ struct SettingsView: View {
                                 Text(model.name(p))
                                 if model.requiresKey(p) { Text(Keys.read(p).isEmpty ? LocalizedStringKey("API key required") : LocalizedStringKey("API key saved")).font(.caption).foregroundStyle(.secondary) }
                                 else if p.isCustom { Text("Self-hosted").font(.caption).foregroundStyle(.secondary) }
+                                else if p.probeFailed { Text("Previous probes failed").font(.caption).foregroundStyle(.secondary) }
+                                else if p.archiveOnly { Text("Archive only").font(.caption).foregroundStyle(.secondary) }
                                 else if !Provider.recommended.contains(p) { Text("Experimental").font(.caption).foregroundStyle(.secondary) }
                             }
                             Spacer()
@@ -310,19 +404,27 @@ struct SettingsView: View {
                             HStack { VStack(alignment:.leading) { Text(p.name); Text(p.endpoint).font(.caption).foregroundStyle(.secondary).lineLimit(1) }; Spacer(); Image(systemName:"chevron.right").foregroundStyle(.secondary) }
                         }
                     }
-                    Button { customEditor=CustomProvider() } label: { Label("Add custom provider",systemImage:"plus.circle") }
+                    Button { customEditor=CustomProvider() } label: { Label("Add custom provider",systemImage:"plus.circle") }.disabled(model.customProviders.count>=30)
                 }
                 Section("About") {
-                    HStack { Text("Version"); Spacer(); Text(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—").foregroundStyle(.secondary) }
+                    HStack { Text("Version"); Spacer(); Text((Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—") + " (" + (Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "—") + ")").foregroundStyle(.secondary) }
                     Link(destination:URL(string:"https://github.com/lgg/youtube-transcript-mobile")!) { Label("GitHub",systemImage:"arrow.up.right.square") }
                 }
             }.navigationTitle("Settings").toolbar { Button { withAnimation { editMode = editMode == .active ? .inactive : .active } } label: { Text(editMode == .active ? LocalizedStringKey("Done") : LocalizedStringKey("Edit")) } }.environment(\.editMode,$editMode)
             .sheet(item:$keyProvider) { p in NavigationStack { Form { Section { KeyEditor(provider:p,onSave:{ model.keyRevision += 1; if addAfterKey && model.order.count<10 && !model.order.contains(p) { model.order.append(p); keyProvider=nil } },onDelete:{ model.keyRevision += 1 }) } }.navigationTitle(model.name(p)).toolbar { ToolbarItem(placement:.cancellationAction) { Button("Cancel") { keyProvider=nil } } } } }
             .sheet(item:$customEditor) { p in CustomProviderEditor(profile:p,model:model) }
+            .alert(renamingProfile ? LocalizedStringKey("Rename profile") : LocalizedStringKey("New profile"),isPresented:$editingProfile) {
+                TextField("Profile name",text:$profileName)
+                Button("Save") { profileError = !(renamingProfile ? model.renameProfile(profileName) : model.saveProfile(profileName)) }
+                Button("Cancel",role:.cancel) {}
+            }
+            .alert("Invalid or duplicate profile name",isPresented:$profileError) { Button("OK",role:.cancel) {} }
+            .confirmationDialog("Delete profile",isPresented:$confirmProfileDelete) { Button("Delete",role:.destructive) {model.removeProfile()} }
+            .onChange(of:model.autoPaste) { _ in model.preferences() }
             .onChange(of:model.theme) { _ in model.preferences() }
             .onChange(of:model.locale) { _ in model.preferences() }
-            .onChange(of:model.chain) { _ in model.preferences() }
-            .onChange(of:model.order) { _ in model.preferences() }
+            .onChange(of:model.chain) { _ in model.cancel(); model.result=nil; model.preferences() }
+            .onChange(of:model.order) { _ in model.cancel(); model.result=nil; model.preferences() }
             .onChange(of:model.timeout) { _ in model.preferences() }
         }
     }
@@ -433,7 +535,7 @@ enum ShortcutSigner {
         config.httpShouldSetCookies=false; config.urlCache=nil
         let session=URLSession(configuration:config,delegate:NoRedirect(),delegateQueue:nil)
         defer { session.finishTasksAndInvalidate() }
-        let (data,response)=try await session.data(for:req)
+        let (data,response)=try await Client.boundedData(session,request:req,limit:8*1024*1024)
         guard let http=response as? HTTPURLResponse,(200...299).contains(http.statusCode),data.count<=8*1024*1024 else { throw TranscriptError.malformed }
         let decoded=try JSONDecoder().decode(Response.self,from:data)
         guard decoded.success,let file=decoded.file,file.format=="AEA1",file.signing_mode=="anyone",
@@ -485,15 +587,15 @@ struct GuideView: View {
         NavigationStack {
             Form {
                 Section("Installation method") {
-                    Picker("Installation method",selection:$method) { Text("Direct / AltStore / SideStore / Feather").tag("direct"); Text("LiveContainer").tag("container") }
+                    Picker("Installation method",selection:$method) { Text("Direct / AltStore / SideStore / Feather").tag("direct"); Text("LiveContainer").tag("container") }.disabled(signing)
                     Link(destination:URL(string:"https://lgg.github.io/youtube-transcript-mobile/#ios")!) { Label("Installation and updates",systemImage:"arrow.up.right.square") }
                     Text("TestFlight and App Store distribution are not currently available.").font(.caption).foregroundStyle(.secondary)
                 }
                 if method=="container" {
                     Section("Home screen icon") {
                         Text("In LiveContainer, hold the app, choose Add to Home Screen, then Copy Launch URL and Save App Icon.")
-                        TextField("LiveContainer launch URL",text:$launch).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                        Button { launch=UIPasteboard.general.string ?? "" } label: { Label("Paste",systemImage:"clipboard") }
+                        TextField("LiveContainer launch URL",text:$launch).disabled(signing).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        Button { launch=UIPasteboard.general.string ?? "" } label: { Label("Paste",systemImage:"clipboard") }.disabled(signing)
                         if let url=launchURL {
                             Button { copy(url.absoluteString) } label: { Label("Copy launch URL",systemImage:"doc.on.doc") }
                             Button { openURL(url) } label: { Label("Test launch",systemImage:"play.circle") }
@@ -546,6 +648,8 @@ struct GuideView: View {
                     } else { Text("For LiveContainer, use Save App Icon in its app menu.") }
                 }
             }.navigationTitle("Guide")
+            .onChange(of:method) { _ in signedURL=nil }
+            .onChange(of:launch) { _ in signedURL=nil }
             .alert("Copied",isPresented:$copied) { Button("OK",role:.cancel) {} }
             .confirmationDialog("Sign via Shortcuty?",isPresented:$confirmSigning,titleVisibility:.visible) {
                 Button("Send and sign") { signShortcut() }
