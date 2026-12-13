@@ -2,8 +2,8 @@
   "name": "YouTube Transcript Mobile",
   "identifier": "io.github.lgg.youtubetranscript.source",
   "subtitle": "Turn YouTube captions into text",
-  "description": "Turn YouTube captions into text in a few taps with YouTube Transcript Mobile, a native app for iPhone and iPad. Paste a YouTube video URL or ID, retrieve existing captions using configurable provider fallback, and read the transcript as plain text or with timestamps when available. Copy the full text, export it as a TXT file, or revisit results in local history. Choose light, dark or system appearance. Provider availability and language coverage depend on the video and third-party services. The iOS version is currently a preview. This official source tracks only YouTube Transcript Mobile and its iOS releases from GitHub, so you can install the app and discover updates in AltStore Classic, SideStore and other compatible clients.",
-  "localizedDescription": "Turn YouTube captions into text in a few taps with YouTube Transcript Mobile, a native app for iPhone and iPad. Paste a YouTube video URL or ID, retrieve existing captions using configurable provider fallback, and read the transcript as plain text or with timestamps when available. Copy the full text, export it as a TXT file, or revisit results in local history. Choose light, dark or system appearance. Provider availability and language coverage depend on the video and third-party services. The iOS version is currently a preview. This official source tracks only YouTube Transcript Mobile and its iOS releases from GitHub, so you can install the app and discover updates in AltStore Classic, SideStore and other compatible clients.",
+  "description": "Turn YouTube captions into text in a few taps with YouTube Transcript Mobile, a native app for iPhone and iPad. Paste a YouTube video URL or ID, retrieve existing captions using configurable provider fallback, and read the transcript as plain text or with timestamps when available. Copy the full text, export it as a TXT file, or revisit results in local history. Choose light, dark or system appearance. Provider availability and language coverage depend on the video and third-party services. This official source tracks only YouTube Transcript Mobile and its iOS releases from GitHub, so you can install the app and discover updates in AltStore Classic, SideStore and other compatible clients.",
+  "localizedDescription": "Turn YouTube captions into text in a few taps with YouTube Transcript Mobile, a native app for iPhone and iPad. Paste a YouTube video URL or ID, retrieve existing captions using configurable provider fallback, and read the transcript as plain text or with timestamps when available. Copy the full text, export it as a TXT file, or revisit results in local history. Choose light, dark or system appearance. Provider availability and language coverage depend on the video and third-party services. This official source tracks only YouTube Transcript Mobile and its iOS releases from GitHub, so you can install the app and discover updates in AltStore Classic, SideStore and other compatible clients.",
   "sourceURL": "https://raw.githubusercontent.com/lgg/youtube-transcript-mobile/master/altstore.json",
   "website": "https://lgg.github.io/youtube-transcript-mobile/",
   "nsfw": false,
@@ -18,8 +18,8 @@
       "bundleIdentifier": "io.github.lgg.youtubetranscript.ios",
       "developerName": "lgg",
       "subtitle": "Turn YouTube captions into text",
-      "localizedDescription": "Retrieve existing YouTube captions using configurable provider fallback, read plain or timestamped text, copy the full transcript, export TXT, and revisit local history. English and Russian; light and dark appearance. Provider availability varies. The iOS build is a preview; installation and integration acceptance are separate. Includes opt-in deep-link automation, native Shortcuts actions and a Share Extension for compatible direct signing, with LiveContainer forwarding and completion shortcut options. See the automation guide for device and installer limitations. Support and instructions: https://lgg.github.io/youtube-transcript-mobile/",
-      "description": "Retrieve existing YouTube captions using configurable provider fallback, read plain or timestamped text, copy the full transcript, export TXT, and revisit local history. English and Russian; light and dark appearance. Provider availability varies. The iOS build is a preview; installation and integration acceptance are separate. Includes opt-in deep-link automation, native Shortcuts actions and a Share Extension for compatible direct signing, with LiveContainer forwarding and completion shortcut options. See the automation guide for device and installer limitations. Support and instructions: https://lgg.github.io/youtube-transcript-mobile/",
+      "localizedDescription": "Retrieve existing YouTube captions using configurable provider fallback, read plain or timestamped text, copy the full transcript, export TXT, and revisit local history. English and Russian; light and dark appearance. Provider availability varies. Stable iOS releases are distributed for personal signing. Includes opt-in deep-link automation, native Shortcuts actions and a Share Extension for compatible direct signing, with LiveContainer forwarding and completion shortcut options. See the automation guide for device and installer limitations. Support and instructions: https://lgg.github.io/youtube-transcript-mobile/",
+      "description": "Retrieve existing YouTube captions using configurable provider fallback, read plain or timestamped text, copy the full transcript, export TXT, and revisit local history. English and Russian; light and dark appearance. Provider availability varies. Stable iOS releases are distributed for personal signing. Includes opt-in deep-link automation, native Shortcuts actions and a Share Extension for compatible direct signing, with LiveContainer forwarding and completion shortcut options. See the automation guide for device and installer limitations. Support and instructions: https://lgg.github.io/youtube-transcript-mobile/",
       "permissions": [
         {
           "type": "network",
@@ -33,59 +33,14 @@
       "screenshotURLs": [],
       "versions": [
         {
-          "version": "1.6.0",
-          "buildVersion": "5",
+          "version": "1.7.0",
+          "buildVersion": "6",
           "date": "2026-12-13",
-          "localizedDescription": "Device IPA for personal re-signing or LiveContainer. iOS 16+. Physical-device acceptance remains separate from build verification. See CHANGELOG.md. Verified build: 49086314928.",
-          "downloadURL": "https://github.com/lgg/youtube-transcript-mobile/releases/download/ios-v1.6.0-preview.1/YouTubeTranscript-iOS-1.6.0.ipa",
-          "size": 820735,
-          "sha256": "14f4c3270752237a466d9c0282a573d232feb05f34d2cf44511c142580717877",
-          "minOSVersion": "16.0",
-          "marketingVersion": "1.6.0 Preview 1"
-        },
-        {
-          "version": "1.5.1",
-          "buildVersion": "4",
-          "date": "2026-12-13",
-          "localizedDescription": "Device IPA for personal re-signing or LiveContainer. iOS 16+. Physical-device acceptance remains separate from build verification. See CHANGELOG.md. Verified build: 49072552848.",
-          "downloadURL": "https://github.com/lgg/youtube-transcript-mobile/releases/download/ios-v1.5.1-preview.1/YouTubeTranscript-iOS-1.5.1.ipa",
-          "size": 548210,
-          "sha256": "8e276908ce78f2854c01ba49b1390fd32da3c82db2e71f7f95e87a8fdea3a89e",
-          "minOSVersion": "16.0",
-          "marketingVersion": "1.5.1 Preview 1"
-        },
-        {
-          "version": "1.0.2",
-          "buildVersion": "3",
-          "date": "2026-12-13",
-          "localizedDescription": "Device IPA for personal re-signing or LiveContainer. iOS 16+. Physical-device acceptance remains separate from build verification. See CHANGELOG.md. Verified build: 49068103715.",
-          "downloadURL": "https://github.com/lgg/youtube-transcript-mobile/releases/download/ios-v1.0.2-preview.1/YouTubeTranscript-iOS-1.0.2.ipa",
-          "size": 462262,
-          "sha256": "2dba1e7234fe422b62bde9c902192113a1983e628d05a5bcc732333560126c48",
-          "minOSVersion": "16.0",
-          "marketingVersion": "1.0.2 Preview 1"
-        },
-        {
-          "version": "1.0.1",
-          "buildVersion": "2",
-          "date": "2026-12-13",
-          "localizedDescription": "iOS device IPA for personal re-signing or LiveContainer. Requires iOS 16 or newer. No Apple developer account secrets used by CI. Includes the 1.0.1 device-feedback improvements: provider catalog and custom endpoints, polished settings/transcript UI, clipboard and keyboard handling, URL forwarding and setup guide. Physical-device acceptance of this update remains pending; see issues #21 and #23. Add the official source https://raw.githubusercontent.com/lgg/youtube-transcript-mobile/master/altstore.json to AltStore Classic or SideStore; direct IPA download remains available. Android stable releases remain unchanged.",
-          "downloadURL": "https://github.com/lgg/youtube-transcript-mobile/releases/download/ios-v1.0.1-preview.1/YouTubeTranscript-iOS-1.0.1.ipa",
-          "size": 407198,
-          "sha256": "5956004cf125c603caaf6093083d63cfc7bdce6fad89f4f5e65866d50603659b",
-          "minOSVersion": "16.0",
-          "marketingVersion": "1.0.1 Preview 1"
-        },
-        {
-          "version": "1.0.0",
-          "buildVersion": "1",
-          "date": "2026-12-11",
-          "localizedDescription": "First native iOS preview. Device IPA for AltStore Classic / SideStore re-signing. Requires iOS 16 or newer. No Apple developer account secrets used by CI. Physical iPhone installation and live provider acceptance remain pending; see issue #21. Download the IPA, open AltStore Classic > My Apps > + and select the file. Android stable releases remain unchanged.",
-          "downloadURL": "https://github.com/lgg/youtube-transcript-mobile/releases/download/ios-v1.0.0-preview.1/YouTubeTranscript-iOS-1.0.0.ipa",
-          "size": 190975,
-          "sha256": "68803d27574bb65ae8faad16967ce3ff1f14270bedad3e7b471d40394332417a",
-          "minOSVersion": "16.0",
-          "marketingVersion": "1.0.0 Preview 1"
+          "localizedDescription": "Device IPA for personal re-signing or LiveContainer. iOS 16+. Stable release. Additional device and integration acceptance is tracked in #32. See CHANGELOG.md. Verified build: 49088260568.",
+          "downloadURL": "https://github.com/lgg/youtube-transcript-mobile/releases/download/ios-v1.7.0/YouTubeTranscript-iOS-1.7.0.ipa",
+          "size": 820737,
+          "sha256": "868a3e5b14de98dd91cc58a6feb10d8efa0bbd4df8f7c58e5936dae0b84c3b73",
+          "minOSVersion": "16.0"
         }
       ],
       "appPermissions": {
@@ -94,11 +49,11 @@
           "NSLocalNetworkUsageDescription": "Connect to a transcript provider you configure on your local network."
         }
       },
-      "version": "1.6.0",
+      "version": "1.7.0",
       "versionDate": "2026-12-13",
-      "versionDescription": "Device IPA for personal re-signing or LiveContainer. iOS 16+. Physical-device acceptance remains separate from build verification. See CHANGELOG.md. Verified build: 49086314928.",
-      "downloadURL": "https://github.com/lgg/youtube-transcript-mobile/releases/download/ios-v1.6.0-preview.1/YouTubeTranscript-iOS-1.6.0.ipa",
-      "size": 820735
+      "versionDescription": "Device IPA for personal re-signing or LiveContainer. iOS 16+. Stable release. Additional device and integration acceptance is tracked in #32. See CHANGELOG.md. Verified build: 49088260568.",
+      "downloadURL": "https://github.com/lgg/youtube-transcript-mobile/releases/download/ios-v1.7.0/YouTubeTranscript-iOS-1.7.0.ipa",
+      "size": 820737
     }
   ],
   "news": []
