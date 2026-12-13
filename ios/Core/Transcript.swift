@@ -159,6 +159,55 @@ enum LaunchLink {
         return c.url
     }
 }
+
+enum ShortcutBuilder {
+    static func build(container: String?, share: Bool) throws -> Data {
+        let launch: URL?
+        if let container=container {
+            guard let url=LaunchLink.container(container) else { throw TranscriptError.invalid }
+            launch=url
+        } else { launch=nil }
+        var actions=[[String:Any]]()
+        func action(_ name: String,_ parameters: [String:Any]) -> String {
+            let id=UUID().uuidString
+            var p=parameters; p["UUID"]=id
+            actions.append(["WFWorkflowActionIdentifier":"is.workflow.actions."+name,"WFWorkflowActionParameters":p])
+            return id
+        }
+        func output(_ id: String,_ name: String) -> [String:Any] {
+            ["Type":"ActionOutput","OutputUUID":id,"OutputName":name]
+        }
+        func token(_ prefix: String,_ ref: [String:Any]) -> [String:Any] {
+            ["WFSerializationType":"WFTextTokenString","Value":["string":prefix+"\u{FFFC}","attachmentsByRange":["{\(prefix.utf16.count), 1}":ref]]]
+        }
+        if share {
+            let encoded=action("urlencode",["WFEncodeMode":"Encode","WFInput":token("",["Type":"ExtensionInput"])])
+            let guest=action("gettext",["WFTextActionText":token("youtubetranscript://transcript?url=",output(encoded,"URL Encoded Text"))])
+            var target=output(guest,"Text")
+            if let launch=launch {
+                let b64=action("base64encode",["WFEncodeMode":"Encode","WFBase64LineBreakMode":"None","WFInput":["WFSerializationType":"WFTextTokenAttachment","Value":target]])
+                let encoded64=action("urlencode",["WFEncodeMode":"Encode","WFInput":token("",output(b64,"Base64 Encoded"))])
+                let link=action("gettext",["WFTextActionText":token(launch.absoluteString+"&open-url=",output(encoded64,"URL Encoded Text"))])
+                target=output(link,"Text")
+            }
+            _=action("openurl",["WFInput":token("",target)])
+        } else {
+            _=action("openurl",["WFInput":launch?.absoluteString ?? "youtubetranscript://launch"])
+        }
+        let workflow: [String:Any]=[
+            "WFWorkflowMinimumClientVersionString":"900","WFWorkflowMinimumClientVersion":900,
+            "WFWorkflowClientVersion":"3612.0.1.3",
+            "WFWorkflowIcon":["WFWorkflowIconStartColor":4282601983 as Int,"WFWorkflowIconGlyphNumber":61440],
+            "WFWorkflowActions":actions,"WFWorkflowHasOutputFallback":false,
+            "WFWorkflowOutputContentItemClasses":[String](),
+            "WFWorkflowInputContentItemClasses":share ? ["WFURLContentItem","WFStringContentItem"] : [],
+            "WFWorkflowImportQuestions":[String](),"WFWorkflowTypes":share ? ["ActionExtension"] : [],
+            "WFQuickActionSurfaces":[String](),"WFWorkflowHasShortcutInputVariables":share
+        ]
+        return try PropertyListSerialization.data(fromPropertyList:workflow,format:.binary,options:0)
+    }
+}
+
 enum TranscriptError: LocalizedError {
     case invalid, malformed, missingKey, http(Int), tooLarge, exhausted
     var errorDescription: String? {
