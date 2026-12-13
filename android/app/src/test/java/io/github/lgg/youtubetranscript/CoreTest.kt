@@ -57,10 +57,14 @@ class CoreTest {
         Formats.parse(Provider.YT,id,"""{"success":true,"data":[{"videoId":"$id"},{"videoId":"$id"}]}""")
     }
     @Test(expected=IllegalArgumentException::class) fun invalidCanonicalId() { Video.url("bad") }
-    @Test fun historyLimitMatchesStorage() {
-        val item = Transcript(id,Provider.TUBE,"", "x".repeat(900_000),null)
-        assertEquals(4,boundedHistory(List(7) { item }).size)
-        assertEquals(50,boundedHistory(List(100) { item.copy(plain="x") }).size)
+    @Test fun historyArchivePreservesRecordsBeyondPreviousLimits() {
+        val records = List(100) { i -> Transcript(i.toString().padStart(11,'0'),Provider.TUBE,"Title $i","x".repeat(50_000),null,i.toLong()) }
+        val merged=mergeHistory(emptyList(),records)
+        assertEquals(100,merged.size)
+        assertEquals(5_000_000,merged.sumOf { it.plain.length })
+        val archive=HistoryArchive(merged).moveToTrash(null,1000L)
+        assertEquals(100,archive.trash.size)
+        assertEquals(5_000_000,archive.trash.sumOf { it.transcript.plain.length })
     }
 
     @Test fun oversizedTimedTextDoesNotDiscardPlainText() {

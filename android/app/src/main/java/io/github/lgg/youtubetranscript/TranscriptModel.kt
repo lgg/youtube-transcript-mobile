@@ -82,7 +82,10 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     fun chainAvailable(value: Provider) = !value.requiresKey || (storedKeys[value] == true && keyStatuses[value] != KeyStatus.SAVING)
     var theme by mutableStateOf(storage.theme); private set
     var autoPaste by mutableStateOf(storage.autoPaste); private set
+    var autoFetch by mutableStateOf(storage.autoFetch); private set
+    var trashRetention by mutableIntStateOf(storage.trashRetention); private set
     var history by mutableStateOf<List<Transcript>>(emptyList()); private set
+    var trash by mutableStateOf<List<DeletedTranscript>>(emptyList()); private set
     var result by mutableStateOf<Transcript?>(null); private set
     var failure by mutableStateOf<Failure?>(null); private set
     var historyError by mutableStateOf(false); private set
@@ -107,8 +110,9 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
                 brandIcon = BrandIcon.DARK
                 storage.brandIcon = BrandIcon.DARK
             }
-            val loaded = withContext(Dispatchers.IO) { storage.history() }
-            history = mergeHistory(emptyList(),loaded.getOrDefault(emptyList()))
+            val loaded = withContext(Dispatchers.IO) { storage.archive() }
+            history = mergeHistory(emptyList(),loaded.getOrDefault(HistoryArchive()).history)
+            trash = loaded.getOrDefault(HistoryArchive()).trash
             historyReadFailed = loaded.isFailure
             historyError = loaded.isFailure
             storedKeys = catalog.associateWith(storage::hasKey)
@@ -119,6 +123,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
                     it.provider.name == restoredProvider && (it.provider == provider || (chainEnabled && it.provider in chain))
             }
             ready = true
+            expireTrash()
             result?.let(::enrichTitle)
         }
     }
@@ -136,8 +141,8 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
             withContext(NonCancellable) {
                 writes.withLock {
                     if (!historyReadFailed) {
-                        val snapshot = history
-                        historyError = !withContext(Dispatchers.IO) { storage.saveHistory(snapshot) }
+                        val snapshot = HistoryArchive(history,trash)
+                        historyError = !withContext(Dispatchers.IO) { storage.saveArchive(snapshot) }
                     }
                 }
             }
@@ -150,10 +155,13 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
         historyRetrying = true
         viewModelScope.launch {
             try {
-                val loaded = withContext(Dispatchers.IO) { storage.history() }
+                val loaded = withContext(Dispatchers.IO) { storage.archive() }
                 if (loaded.isSuccess) {
-                    history = mergeHistory(history,loaded.getOrThrow())
+                    val saved=loaded.getOrThrow()
+                    history=mergeHistory(history,saved.history)
+                    trash=(trash+saved.trash).distinctBy { it.id }
                     historyReadFailed = false
+                    expireTrash()
                     persistHistory()
                 }
             } finally { historyRetrying = false }
@@ -253,6 +261,28 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
         }
     }
     fun selectAutoPaste(value: Boolean) { autoPaste = value; storage.autoPaste = value }
+    fun selectAutoFetch(value: Boolean) { autoFetch=value; storage.autoFetch=value }
+    fun acceptClipboard(id: String) {
+        if (!ready || Video.parse(id)!=id || Video.parse(input)==id) return
+        setInputValue(Video.url(id))
+        if(autoPaste && autoFetch) get()
+    }
+    fun selectTrashRetention(value: Int) { if(value in trashRetentionChoices) { trashRetention=value; storage.trashRetention=value; expireTrash() } }
+    fun expireTrash() {
+        if(!ready || historyReadFailed) return
+        val next=HistoryArchive(history,trash).expire(trashRetention,System.currentTimeMillis()).trash
+        if(next!=trash) { trash=next; persistHistory() }
+    }
+    fun restoreTrash(id: String) {
+        if(!ready || historyReadFailed || historyRetrying) return
+        val next=HistoryArchive(history,trash).restore(id)
+        history=next.history; trash=next.trash; persistHistory()
+    }
+    fun removeTrash(id: String? = null) {
+        if(!ready || historyReadFailed || historyRetrying) return
+        trash=if(id==null) emptyList() else trash.filterNot { it.id==id }
+        persistHistory()
+    }
 
     fun cancel() {
         job?.cancel()
@@ -286,7 +316,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
                 updateTranscriptResult(current.copy(title=title))
             val updated = applyKnownTitle(history,item.id,title)
             if (updated != history) {
-                history = boundedHistory(updated)
+                history = updated
                 persistHistory()
             }
         }
@@ -333,9 +363,9 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
                 attemptFailures = emptyList()
                 val item = if (normalizedVideoTitle(fetched.title,id) == null) fetched.copy(title=knownVideoTitle(history,id).orEmpty()) else fetched
                 updateTranscriptResult(item)
-                history = boundedHistory(listOf(item) + history.filterNot {
+                history = listOf(item) + history.filterNot {
                     it.id == id && it.provider == item.provider
-                })
+                }
                 persistHistory()
                 enrichTitle(item)
             } catch (e: CancellationException) {
@@ -353,12 +383,10 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     }
 
     fun delete(item: Transcript? = null) {
-        if (!ready || historyRetrying || (historyReadFailed && item != null)) return
+        if (!ready || historyRetrying || historyReadFailed) return
         if (item == null || (busy && item.id == Video.parse(input) && (chainEnabled || item.provider == provider))) cancel()
-        if (item == null) historyReadFailed = false // Explicit, confirmed clear is allowed even after an unreadable history.
-        history = if (item == null) emptyList() else history.filterNot {
-            it.id == item.id && it.provider == item.provider
-        }
+        val next=HistoryArchive(history,trash).moveToTrash(item,System.currentTimeMillis())
+        history=next.history; trash=next.trash
         if (item == null || (result?.id == item.id && result?.provider == item.provider)) updateTranscriptResult(null)
         persistHistory()
     }

@@ -12,6 +12,8 @@ import androidx.core.os.LocaleListCompat
 import androidx.core.view.WindowCompat
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.Image
@@ -24,6 +26,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -76,7 +80,7 @@ private fun Failure.resource() = when(this) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Unit,export: (Transcript, Boolean) -> Unit,share: (Transcript, Boolean) -> Unit, onMain: (Boolean) -> Unit, clearInput: () -> Unit) {
+fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Boolean,export: (Transcript, Boolean) -> Unit,share: (Transcript, Boolean) -> Unit, onMain: (Boolean) -> Unit, clearInput: () -> Unit, suppressClipboard: () -> Unit) {
     val useDark = when(model.theme) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
@@ -105,15 +109,17 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Uni
         var screen by rememberSaveable { mutableStateOf("main") }
         var seenEntry by rememberSaveable { mutableIntStateOf(model.entryVersion) }
         LaunchedEffect(model.entryVersion) { if(seenEntry != model.entryVersion) { screen = "main"; seenEntry = model.entryVersion } }
-        LaunchedEffect(screen) { onMain(screen == "main") }
+        LaunchedEffect(screen,model.ready) { onMain(screen == "main") }
+        val roots=listOf("guide","main","history","settings")
         var providerReturn by rememberSaveable { mutableStateOf("settings") }
         var permissionsReturn by rememberSaveable { mutableStateOf("settings") }
         val back = {
             screen = when {
-                screen == "name" || screen == "icon" -> "appearance"
-                screen.startsWith("provider/") -> "providers"
+                screen == "name" || screen == "icon" -> "settings"
+                screen.startsWith("provider/") -> if(providerReturn=="settings") "settings" else "providers"
                 screen == "providers" -> providerReturn
                 screen == "permissions" -> permissionsReturn
+                screen == "trash" -> "history"
                 screen in listOf("appearance","quick","about") -> "settings"
                 else -> "main"
             }
@@ -126,23 +132,56 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Uni
                 model.clearBrandingMessage()
             }
         }
-        Scaffold(containerColor=MaterialTheme.colorScheme.background,snackbarHost={SnackbarHost(snackbar)}, topBar = {
-            TopAppBar(colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.background), title = { Text(if(screen=="main") model.displayTitle else if(screen.startsWith("provider/")) model.catalog.firstOrNull { it.name == screen.substringAfter("/") }?.label ?: stringResource(R.string.providers) else stringResource(when(screen) {"settings" -> R.string.settings; "history" -> R.string.history; "appearance" -> R.string.appearance; "name" -> R.string.display_title; "icon" -> R.string.app_icon; "permissions" -> R.string.permissions; "quick" -> R.string.quick_access; "guide" -> R.string.setup_guide; "providers" -> R.string.providers; "about" -> R.string.about; else -> R.string.app_name}),style=MaterialTheme.typography.titleLarge,maxLines=1,overflow=TextOverflow.Ellipsis) },
-                navigationIcon = { if(screen != "main") IconButton(onClick=back) { Icon(painterResource(R.drawable.ic_back),stringResource(R.string.back)) } },
-                actions = { if(screen=="main") {
-                    TextButton(onClick={screen="guide"}) { Text(stringResource(R.string.setup_guide)) }
-                    IconButton(onClick={screen="history"}) { Icon(painterResource(R.drawable.ic_history),stringResource(R.string.history)) }
-                    IconButton(onClick={screen="settings"}) { Icon(painterResource(R.drawable.ic_settings),stringResource(R.string.settings)) }
-                } })
+        val selectedTab=when {
+            screen in roots -> screen
+            screen=="trash" -> "history"
+            screen=="permissions" && permissionsReturn=="guide" -> "guide"
+            screen.startsWith("provider/") || screen=="providers" -> if(providerReturn=="main") "main" else "settings"
+            else -> "settings"
+        }
+        Scaffold(containerColor=MaterialTheme.colorScheme.background,snackbarHost={SnackbarHost(snackbar)}, bottomBar={
+            if(WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)==0) {
+                Surface(color=MaterialTheme.colorScheme.surface) {
+                    Column {
+                        HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
+                        NavigationBar(containerColor=MaterialTheme.colorScheme.surface,tonalElevation=0.dp,modifier=Modifier.heightIn(min=64.dp)) {
+                            listOf(
+                                Triple("guide",R.string.setup_guide,R.drawable.ic_guide),
+                                Triple("main",R.string.transcript_tab,R.drawable.ic_transcript),
+                                Triple("history",R.string.history,R.drawable.ic_history),
+                                Triple("settings",R.string.settings,R.drawable.ic_settings)
+                            ).forEach { (route,label,icon) ->
+                                NavigationBarItem(selected=selectedTab==route,onClick={
+                                    mainFocus.clearFocus();mainKeyboard?.hide()
+                                    if(route=="settings") providerReturn="settings"
+                                    screen=route
+                                },icon={Icon(painterResource(icon),null,modifier=Modifier.size(24.dp))},
+                                    label={Text(stringResource(label),maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.labelSmall)},
+                                    alwaysShowLabel=true,colors=NavigationBarItemDefaults.colors(indicatorColor=MaterialTheme.colorScheme.surfaceContainerHigh))
+                            }
+                        }
+                    }
+                }
+            }
+        }, topBar = {
+            CenterAlignedTopAppBar(colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.background), title = {
+                Text(if(screen=="main") stringResource(R.string.transcript_tab)
+                    else if(screen.startsWith("provider/")) model.catalog.firstOrNull { it.name == screen.substringAfter("/") }?.label ?: stringResource(R.string.providers)
+                    else stringResource(when(screen) {"settings" -> R.string.settings; "history" -> R.string.history; "trash" -> R.string.trash; "appearance" -> R.string.appearance; "name" -> R.string.display_title; "icon" -> R.string.app_icon; "permissions" -> R.string.permissions; "quick" -> R.string.quick_access; "guide" -> R.string.setup_guide; "providers" -> R.string.providers; "about" -> R.string.about; else -> R.string.app_name}),
+                    style=MaterialTheme.typography.titleLarge,maxLines=1,overflow=TextOverflow.Ellipsis)
+            },navigationIcon={if(screen !in roots) IconButton(onClick=back) {Icon(painterResource(R.drawable.ic_back),stringResource(R.string.back))}},
+            actions={if(screen=="history") IconButton(onClick={screen="trash"}) {Icon(painterResource(R.drawable.ic_trash),stringResource(R.string.trash))}})
         }) { padding ->
             Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding().then(
                 if(screen=="main" && model.result==null) Modifier.pointerInput(Unit) { detectTapGestures { mainFocus.clearFocus(); mainKeyboard?.hide() } } else Modifier
             ),contentAlignment=if(screen=="main" && model.result==null && !model.busy && model.failure==null) Alignment.Center else Alignment.TopCenter) {
                 val scroll = key(screen, model.entryVersion) { rememberScrollState() }
                 LaunchedEffect(scroll.isScrollInProgress) { if(screen=="main" && scroll.isScrollInProgress) { mainFocus.clearFocus(); mainKeyboard?.hide() } }
-                Column(Modifier.widthIn(max=if(screen=="main" && model.result==null) 540.dp else 680.dp).fillMaxWidth().verticalScroll(scroll).padding(horizontal=20.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+                if(screen=="history") History(model,copy) { suppressClipboard(); model.open(it); screen="main" }
+                else if(screen=="trash") TrashScreen(model)
+                else Column(Modifier.widthIn(max=if(screen=="main" && model.result==null) 540.dp else 680.dp).fillMaxWidth().verticalScroll(scroll).padding(horizontal=20.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
                     when(screen) {
-                        "settings" -> SettingsMenu { providerReturn="settings"; permissionsReturn="settings"; screen=it }
+                        "settings" -> SettingsOverview(model,open={providerReturn="settings"; permissionsReturn="settings"; screen=it},openProvider={providerReturn="settings"; screen="provider/"+it.name})
                         "appearance" -> AppearanceSettings(model) { screen=it }
                         "name" -> NameSettings(model)
                         "icon" -> IconSettings(model)
@@ -151,9 +190,8 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Uni
                         "guide" -> SetupGuide(model) { permissionsReturn="guide"; screen="permissions" }
                         "providers" -> ProviderSettings(model) { screen="provider/" + it.name }
                         "about" -> AboutSettings()
-                        "history" -> History(model) { model.open(it); screen="main" }
                         else -> if(screen.startsWith("provider/")) {
-                            Provider.entries.firstOrNull { it.name == screen.substringAfter("/") }?.let { ProviderDetail(model,it) }
+                            model.catalog.firstOrNull { it.name == screen.substringAfter("/") }?.let { ProviderDetail(model,it) }
                         } else MainScreen(model,paste,copy,export,share,scroll,clearInput) { providerReturn="main"; screen="providers" }
                     }
                 }
@@ -183,7 +221,7 @@ private fun SupportingText(value: String) {
 private fun MainScreen(
     model: TranscriptModel,
     paste: () -> Unit,
-    copy: (String) -> Unit,
+    copy: (String) -> Boolean,
     export: (Transcript, Boolean) -> Unit,
     share: (Transcript, Boolean) -> Unit,
     scroll: ScrollState,
@@ -193,15 +231,13 @@ private fun MainScreen(
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
-    LaunchedEffect(model.result) { if(model.result != null) { focus.clearFocus(); keyboard?.hide() } }
-    val videoId = remember(model.input) { Video.parse(model.input) }
+    LaunchedEffect(model.result,model.busy) { if(model.result != null || model.busy) { focus.clearFocus(); keyboard?.hide() } }
     val savingKey = !model.chainEnabled && model.keyStatuses[model.provider] == KeyStatus.SAVING
     val canGet = model.ready && !model.busy && !savingKey && model.input.isNotBlank()
     val result = model.result
-    var editSource by rememberSaveable(result?.id,result?.provider?.name,model.entryVersion) { mutableStateOf(result == null) }
-    if (result == null || editSource) {
+    run {
         if (result == null) Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)) {
-            Text(stringResource(R.string.subtitle),modifier=Modifier.semantics { heading() },style=MaterialTheme.typography.headlineMedium.copy(fontWeight=FontWeight.SemiBold),textAlign=TextAlign.Center)
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) { Icon(painterResource(R.drawable.ic_transcript),null,modifier=Modifier.size(26.dp)); Text(model.displayTitle,modifier=Modifier.semantics { heading() },style=MaterialTheme.typography.headlineSmall.copy(fontWeight=FontWeight.SemiBold),textAlign=TextAlign.Center) }
             Text(stringResource(R.string.input_help),style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,textAlign=TextAlign.Center)
         }
         Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -218,14 +254,9 @@ private fun MainScreen(
                 keyboardActions=KeyboardActions(onGo={ if(canGet) { focus.clearFocus(); keyboard?.hide(); model.get() } })
             )
             if (model.chainEnabled) {
-                OutlinedButton(onClick=settings,modifier=Modifier.fillMaxWidth()) {
-                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
-                        Text(chainProfileLabel(model.activeChain))
-                        Text(stringResource(R.string.chain_count,model.chain.size),style=MaterialTheme.typography.labelMedium)
-                    }
-                    Icon(painterResource(R.drawable.ic_chevron),contentDescription=null)
+                TextButton(onClick=settings,modifier=Modifier.align(Alignment.CenterHorizontally)) {
+                    Text(stringResource(R.string.chain_count,model.chain.size),style=MaterialTheme.typography.labelMedium)
                 }
-                SupportingText(model.chain.joinToString(" → ") { it.label })
             } else {
             Text(stringResource(R.string.provider),style=MaterialTheme.typography.labelLarge)
             var expanded by remember { mutableStateOf(false) }
@@ -264,17 +295,10 @@ private fun MainScreen(
                     onClick={focus.clearFocus(); keyboard?.hide(); model.get()},
                     modifier=Modifier.align(Alignment.CenterHorizontally).heightIn(min=52.dp),enabled=canGet
                 ) { Text(stringResource(R.string.get)) }
-            } else if (videoId != null) {
-                TextButton(onClick={editSource=false;focus.clearFocus()},modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.done_editing)) }
             }
         }
     }
-    if (model.busy && result != null && !editSource) {
-        LinearProgressIndicator(Modifier.fillMaxWidth())
-        AttemptProgress(model)
-        TextButton(onClick=model::cancel) { Text(stringResource(R.string.cancel)) }
-    }
-    model.failure?.takeUnless { it == Failure.INVALID && (result == null || editSource) }?.let { failure ->
+    model.failure?.takeUnless { it == Failure.INVALID }?.let { failure ->
         Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.errorContainer),modifier=Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(failure.resource()),color=MaterialTheme.colorScheme.onErrorContainer)
@@ -293,7 +317,7 @@ private fun MainScreen(
     if(result != null) {
         var showTimed by rememberSaveable(result.id,result.provider.name,result.created) { mutableStateOf(false) }
         val timed = showTimed && result.timed != null
-        val preview = if (timed) result.timed else result.plain
+        val preview = if (timed) result.timed ?: result.plain else result.plain
         val pages = remember(preview) { transcriptPages(preview) }
         var page by rememberSaveable(result.id, result.provider.name, result.created, timed) { mutableIntStateOf(0) }
         val index = page.coerceIn(pages.indices)
@@ -306,9 +330,6 @@ private fun MainScreen(
             Text(displayVideoTitle(result),modifier=Modifier.semantics { heading() },style=MaterialTheme.typography.headlineSmall.copy(fontWeight=FontWeight.SemiBold))
             SupportingText(result.provider.label + (result.language?.let { " · " + it } ?: ""))
             FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                if(!editSource) TextButton(onClick={editSource=true;scope.launch { scroll.scrollTo(0) }}) {
-                    Text(stringResource(R.string.change_source))
-                }
                 TextButton(onClick={model.get(true)},enabled=!model.busy && !savingKey) {
                     Text(stringResource(R.string.refresh))
                 }
@@ -390,30 +411,56 @@ private fun TranscriptPager(index: Int, count: Int, select: (Int) -> Unit, modif
 }
 
 @Composable
-private fun SettingsMenu(open: (String) -> Unit) {
-    val rows = listOf(
-        Triple("appearance",R.string.appearance,R.string.appearance_hint),
-        Triple("quick",R.string.quick_access,R.string.quick_hint),
-        Triple("guide",R.string.setup_guide,R.string.guide_quick_steps),
-        Triple("providers",R.string.providers,R.string.providers_hint),
-        Triple("permissions",R.string.permissions,R.string.permissions_hint),
-        Triple("about",R.string.about,R.string.about_hint)
-    )
-    Column(Modifier.fillMaxWidth()) {
-        rows.forEachIndexed { index, (route,title,hint) ->
-            Row(
-                Modifier.fillMaxWidth().heightIn(min=64.dp).clickable(role=Role.Button) { open(route) }.padding(vertical=14.dp),
-                horizontalArrangement=Arrangement.spacedBy(16.dp),verticalAlignment=Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                    Text(stringResource(title),style=MaterialTheme.typography.titleMedium)
-                    SupportingText(stringResource(hint))
-                }
-                Icon(painterResource(R.drawable.ic_chevron),null,tint=MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            if(index < rows.lastIndex) HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
-        }
+private fun SettingsOverview(model: TranscriptModel,open: (String) -> Unit,openProvider: (Provider) -> Unit) {
+    SettingsHeading(R.string.appearance)
+    AppearanceSettings(model,open)
+    SettingsHeading(R.string.quick_access)
+    SectionCard {
+        AutomationSettings(model)
+        HorizontalDivider()
+        SettingsRow(stringResource(R.string.permissions),stringResource(R.string.permissions_hint)) {open("permissions")}
     }
+    ProviderSettings(model,openProvider)
+    SettingsHeading(R.string.history)
+    SectionCard {
+        var expanded by remember { mutableStateOf(false) }
+        Box {
+            TextButton(onClick={expanded=true},modifier=Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.trash_retention),modifier=Modifier.weight(1f))
+                Text(retentionLabel(model.trashRetention))
+                Icon(painterResource(R.drawable.ic_chevron),null,modifier=Modifier.size(18.dp))
+            }
+            DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
+                trashRetentionChoices.forEach { days -> DropdownMenuItem(text={Text(retentionLabel(days))},onClick={model.selectTrashRetention(days);expanded=false}) }
+            }
+        }
+        SupportingText(stringResource(R.string.trash_retention_hint))
+    }
+    SettingsHeading(R.string.about)
+    SectionCard { AboutSettings() }
+}
+
+@Composable
+private fun SettingsHeading(title: Int) {
+    Text(stringResource(title),style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.padding(start=12.dp).semantics { heading() })
+}
+
+@Composable
+private fun retentionLabel(days: Int): String = if(days==0) stringResource(R.string.never) else stringResource(R.string.retention_days,days)
+
+@Composable
+private fun AutomationSettings(model: TranscriptModel) {
+    val green=SwitchDefaults.colors(checkedTrackColor=Color(0xFF21874A),checkedThumbColor=Color.White)
+    Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically) {
+        Text(stringResource(R.string.auto_paste),Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
+        Switch(checked=model.autoPaste,onCheckedChange=model::selectAutoPaste,colors=green)
+    }
+    HorizontalDivider()
+    Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically) {
+        Text(stringResource(R.string.auto_fetch),Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
+        Switch(checked=model.autoFetch,onCheckedChange=model::selectAutoFetch,enabled=model.autoPaste,colors=green)
+    }
+    SupportingText(stringResource(R.string.auto_fetch_hint))
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -521,19 +568,7 @@ private fun ChoiceRow(label: String,selected: Boolean,onClick: () -> Unit) {
 private fun QuickSettings(model: TranscriptModel, openPermissions: () -> Unit) {
     val context = LocalContext.current
     SectionCard {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min=48.dp).toggleable(
-                value=model.autoPaste,role=Role.Switch,onValueChange=model::selectAutoPaste
-            ),
-            verticalAlignment=Alignment.CenterVertically,
-            horizontalArrangement=Arrangement.spacedBy(12.dp)
-        ) {
-            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                Text(stringResource(R.string.auto_paste),style=MaterialTheme.typography.titleSmall)
-                SupportingText(stringResource(R.string.auto_paste_hint))
-            }
-            Switch(checked=model.autoPaste,onCheckedChange=null)
-        }
+        AutomationSettings(model)
         HorizontalDivider()
         SupportingText(stringResource(R.string.quick_actions_hint))
         OutlinedButton(onClick={
@@ -614,101 +649,126 @@ private fun ProviderSettings(model: TranscriptModel,open: (Provider) -> Unit) {
         confirmButton={TextButton(enabled=editable,onClick={model.removeChainProfile();confirmRemove=false}){Text(stringResource(R.string.delete))}},
         dismissButton={TextButton(onClick={confirmRemove=false}){Text(stringResource(R.string.cancel))}}
     )
+    SettingsHeading(R.string.providers)
     SectionCard {
-        Text(stringResource(R.string.chain_title),style=MaterialTheme.typography.titleMedium)
         Row(verticalAlignment=Alignment.CenterVertically) {
-            Text(stringResource(R.string.chain_enable),modifier=Modifier.weight(1f))
-            val toggleLabel=stringResource(R.string.chain_enable)
-            Switch(checked=model.chainEnabled,onCheckedChange=model::selectChainMode,colors=SwitchDefaults.colors(checkedTrackColor=androidx.compose.ui.graphics.Color(0xFF21874A),checkedThumbColor=androidx.compose.ui.graphics.Color.White),enabled=model.ready && !model.busy,modifier=Modifier.semantics { contentDescription=toggleLabel })
+            Text(stringResource(R.string.chain_enable),modifier=Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
+            Switch(checked=model.chainEnabled,onCheckedChange=model::selectChainMode,colors=SwitchDefaults.colors(checkedTrackColor=Color(0xFF21874A),checkedThumbColor=Color.White),enabled=editable)
         }
+        HorizontalDivider()
+        if(model.chainEnabled) {
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                Text(stringResource(R.string.chain_timeout_choice,model.chainTimeoutSeconds),Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
+            }
+            Slider(value=chainTimeoutChoices.indexOf(model.chainTimeoutSeconds).coerceAtLeast(0).toFloat(),onValueChange={model.selectChainTimeout(chainTimeoutChoices[it.roundToInt().coerceIn(chainTimeoutChoices.indices)])},
+                valueRange=0f..chainTimeoutChoices.lastIndex.toFloat(),steps=chainTimeoutChoices.size-2,enabled=editable)
+        } else Text(stringResource(R.string.single_timeout),style=MaterialTheme.typography.bodyMedium)
         SupportingText(stringResource(R.string.chain_privacy))
-        val recommendedLabel=stringResource(R.string.recommended_chain)
-        val matchingRecommended=model.chainProfiles.recommendedProfile()
-        OutlinedButton(
-            enabled=editable && matchingRecommended?.id!=profile.id &&
-                (matchingRecommended!=null || model.chainProfiles.items.size<MAX_CHAIN_PROFILES),
-            onClick={model.useRecommendedChain(recommendedLabel)},modifier=Modifier.fillMaxWidth()
-        ) { Text(stringResource(R.string.use_recommended_chain)) }
-        SupportingText(stringResource(if(matchingRecommended==null && model.chainProfiles.items.size>=MAX_CHAIN_PROFILES)
-            R.string.recommended_chain_limit else R.string.recommended_chain_hint))
+    }
+    SettingsHeading(R.string.preset_label)
+    SectionCard {
         Box {
-            OutlinedButton(enabled=editable,onClick={profileMenu=true},modifier=Modifier.fillMaxWidth()) {
-                Text(chainProfileLabel(profile),modifier=Modifier.weight(1f))
-                Icon(painterResource(R.drawable.ic_chevron),contentDescription=null)
+            TextButton(enabled=editable,onClick={profileMenu=true},modifier=Modifier.fillMaxWidth()) {
+                Text(chainProfileLabel(profile),modifier=Modifier.weight(1f),textAlign=TextAlign.Start)
+                Icon(painterResource(R.drawable.ic_chevron),null,modifier=Modifier.size(18.dp))
             }
             DropdownMenu(expanded=profileMenu,onDismissRequest={profileMenu=false}) {
                 model.chainProfiles.items.forEach { candidate ->
-                    DropdownMenuItem(text={Text(chainProfileLabel(candidate))},
-                        onClick={profileMenu=false;model.selectChainProfile(candidate.id)})
+                    DropdownMenuItem(text={Text(chainProfileLabel(candidate))},onClick={profileMenu=false;model.selectChainProfile(candidate.id)})
                 }
             }
         }
-        FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-            TextButton(enabled=editable && model.chainProfiles.items.size<MAX_CHAIN_PROFILES,onClick={nameInput="";nameError=false;nameDialog="new"}) {Text(stringResource(R.string.new_chain))}
-            TextButton(enabled=editable,onClick={nameInput=profile.name;nameError=false;nameDialog="rename"}) {Text(stringResource(R.string.rename_chain))}
-            TextButton(enabled=editable && model.chainProfiles.items.size>1,onClick={confirmRemove=true}) {Text(stringResource(R.string.delete_chain))}
+        HorizontalDivider()
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+            TextButton(modifier=Modifier.weight(1f),enabled=editable && model.chainProfiles.items.size<MAX_CHAIN_PROFILES,onClick={nameInput="";nameError=false;nameDialog="new"}) {Text(stringResource(R.string.new_chain),textAlign=TextAlign.Center,style=MaterialTheme.typography.labelMedium)}
+            TextButton(modifier=Modifier.weight(1f),enabled=editable,onClick={nameInput=profile.name;nameError=false;nameDialog="rename"}) {Text(stringResource(R.string.rename_chain),textAlign=TextAlign.Center,style=MaterialTheme.typography.labelMedium)}
+            TextButton(modifier=Modifier.weight(1f),enabled=editable && model.chainProfiles.items.size>1,onClick={confirmRemove=true}) {Text(stringResource(R.string.delete_chain),color=if(editable && model.chainProfiles.items.size>1) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,textAlign=TextAlign.Center,style=MaterialTheme.typography.labelMedium)}
         }
-        SupportingText(stringResource(R.string.chain_enabled_count,profile.enabledProviders.size,profile.entries.size))
-        var timeoutMenu by remember { mutableStateOf(false) }
-        Box {
-            OutlinedButton(enabled=model.ready && !model.busy,onClick={timeoutMenu=true},modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.chain_timeout_choice,model.chainTimeoutSeconds)) }
-            DropdownMenu(expanded=timeoutMenu,onDismissRequest={timeoutMenu=false}) {
-                chainTimeoutChoices.forEach { seconds -> DropdownMenuItem(text={Text(stringResource(R.string.chain_timeout_choice,seconds))},onClick={timeoutMenu=false;model.selectChainTimeout(seconds)}) }
-            }
-        }
-        profile.entries.forEachIndexed { index, entry ->
-            key(entry.provider) {
+        val recommendedLabel=stringResource(R.string.recommended_chain)
+        val matchingRecommended=model.chainProfiles.recommendedProfile()
+        TextButton(enabled=editable && matchingRecommended?.id!=profile.id && (matchingRecommended!=null || model.chainProfiles.items.size<MAX_CHAIN_PROFILES),
+            onClick={model.useRecommendedChain(recommendedLabel)},modifier=Modifier.fillMaxWidth()) {Text(stringResource(R.string.use_recommended_chain))}
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically) {
+        Text(stringResource(R.string.active_chain),style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.weight(1f))
+        Text("${profile.entries.size}/$MAX_CHAIN_ENTRIES",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    Surface(shape=MaterialTheme.shapes.large,color=MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column(Modifier.fillMaxWidth().padding(horizontal=8.dp)) {
+            profile.entries.forEachIndexed { index,entry -> key(entry.provider) {
                 val source=entry.provider
                 if(index>0) HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
-                Row(verticalAlignment=Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
-                        Text("${index+1}. ${source.label}",style=MaterialTheme.typography.titleSmall)
-                        if(source.probeFailed) SupportingText(stringResource(R.string.experimental_unavailable))
-                        if(source==Provider.COPYARCHIVE) SupportingText(stringResource(R.string.archive_only_short))
-                        if (!model.chainAvailable(source)) SupportingText(stringResource(R.string.missing_key))
+                Row(Modifier.fillMaxWidth().heightIn(min=56.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Text("${index+1}",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.width(20.dp))
+                    Column(Modifier.weight(1f).clickable { if(source.isCustom) customEditor=model.customConfig(source) else open(source) }.padding(vertical=8.dp)) {
+                        Text(source.label,style=MaterialTheme.typography.bodyMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
+                        if(source.requiresKey) Text(stringResource(if(model.chainAvailable(source)) R.string.key_stored else R.string.key_not_stored),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    val toggleLabel=stringResource(R.string.chain_toggle_source,source.label)
-                    Switch(checked=entry.enabled,enabled=editable && (!entry.enabled || profile.enabledProviders.size>1),
-                        modifier=Modifier.semantics { contentDescription=toggleLabel },
+                    val label=stringResource(R.string.chain_toggle_source,source.label)
+                    Checkbox(checked=entry.enabled,enabled=editable && (!entry.enabled || profile.enabledProviders.size>1),
+                        modifier=Modifier.size(40.dp).semantics { contentDescription=label },
                         onCheckedChange={enabled->model.setChainEntries(profile.entries.map { if(it.provider==source) it.copy(enabled=enabled) else it })})
-                }
-                FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                    TextButton(enabled=editable && index>0,onClick={
+                    CompactIcon(R.drawable.ic_up,R.string.move_up,editable && index>0) {
                         model.setChainEntries(profile.entries.toMutableList().apply { add(index-1,removeAt(index)) })
-                    }) { Text(stringResource(R.string.move_up)) }
-                    TextButton(enabled=editable && index<profile.entries.lastIndex,onClick={
+                    }
+                    CompactIcon(R.drawable.ic_down,R.string.move_down,editable && index<profile.entries.lastIndex) {
                         model.setChainEntries(profile.entries.toMutableList().apply { add(index+1,removeAt(index)) })
-                    }) { Text(stringResource(R.string.move_down)) }
-                    TextButton(enabled=editable && profile.entries.size>1 && (!entry.enabled || profile.enabledProviders.size>1),
-                        onClick={model.setChainEntries(profile.entries.filterNot { it.provider==source })}) { Text(stringResource(R.string.delete)) }
+                    }
+                    CompactIcon(R.drawable.ic_minus,R.string.delete,editable && profile.entries.size>1 && (!entry.enabled || profile.enabledProviders.size>1),MaterialTheme.colorScheme.error) {
+                        model.setChainEntries(profile.entries.filterNot { it.provider==source })
+                    }
                 }
-            }
+            }}
         }
-        var expanded by remember { mutableStateOf(false) }
-        val choices = model.catalog.filter { it !in profile.providers && model.chainAvailable(it) }
-        Box {
-            OutlinedButton(enabled=editable && profile.entries.size<MAX_CHAIN_ENTRIES && choices.isNotEmpty(),onClick={expanded=true},modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.add_chain_provider)) }
-            DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
-                model.providerGroups.forEachIndexed { groupIndex, group ->
-                    val available=group.filter { it in choices }
-                    if(available.isNotEmpty()) ProviderGroupLabel(groupIndex)
-                    available.forEach { source ->
-                        DropdownMenuItem(text={Column { Text(source.label); if(source.probeFailed) Text(stringResource(R.string.experimental_unavailable),style=MaterialTheme.typography.bodySmall) else if(source==Provider.COPYARCHIVE) Text(stringResource(R.string.archive_only_short),style=MaterialTheme.typography.bodySmall) }},onClick={expanded=false;model.setChainEntries(profile.entries+ChainEntry(source))})
+    }
+    SettingsHeading(R.string.available_providers)
+    Surface(shape=MaterialTheme.shapes.large,color=MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column(Modifier.fillMaxWidth().padding(horizontal=12.dp)) {
+            val available=model.catalog.filter { it !in profile.providers && !it.isCustom }
+            if(available.isEmpty()) SupportingText(stringResource(R.string.no_available_providers))
+            available.forEachIndexed { index,source ->
+                if(index>0) HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
+                Row(Modifier.fillMaxWidth().heightIn(min=52.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).clickable { open(source) }.padding(vertical=8.dp)) {
+                        Text(source.label,style=MaterialTheme.typography.bodyMedium)
+                        val detail=when {
+                            source.requiresKey -> if(model.chainAvailable(source)) R.string.key_stored else R.string.key_not_stored
+                            source.probeFailed -> R.string.experimental_unavailable
+                            source==Provider.COPYARCHIVE -> R.string.archive_only_short
+                            source !in defaultChainProviders -> R.string.experimental
+                            else -> R.string.recommended_keyless
+                        }
+                        Text(stringResource(detail),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    CompactIcon(R.drawable.ic_plus,R.string.add_chain_provider,editable && profile.entries.size<MAX_CHAIN_ENTRIES,Color(0xFF21874A)) {
+                        if(model.chainAvailable(source)) model.setChainEntries(profile.entries+ChainEntry(source)) else open(source)
                     }
                 }
             }
         }
     }
-    Column(Modifier.fillMaxWidth()) {
-        model.providerGroups.forEachIndexed { groupIndex, group ->
-            if(group.isNotEmpty()) ProviderGroupLabel(groupIndex)
-            group.forEachIndexed { index, provider ->
-                val detail = if(provider.probeFailed) R.string.experimental_unavailable else if(provider==Provider.COPYARCHIVE) R.string.archive_only_short else if(provider.isCustom && !provider.requiresKey) R.string.custom_providers else if(!provider.requiresKey) R.string.experimental else if(model.storedKeys[provider] == true) R.string.key_stored else R.string.key_not_stored
-                SettingsRow(provider.label,stringResource(detail)) { if(provider.isCustom) customEditor=model.customConfig(provider) else open(provider) }
-                if(index < group.lastIndex) HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
+    SettingsHeading(R.string.custom_providers)
+    SectionCard {
+        model.customProviders.forEach { custom ->
+            Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).clickable {customEditor=custom}) {
+                    Text(custom.name,style=MaterialTheme.typography.bodyMedium)
+                    Text(custom.endpoint,style=MaterialTheme.typography.labelSmall,maxLines=1,overflow=TextOverflow.Ellipsis,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if(custom.provider !in profile.providers) CompactIcon(R.drawable.ic_plus,R.string.add_chain_provider,editable && profile.entries.size<MAX_CHAIN_ENTRIES,Color(0xFF21874A)) {
+                    if(model.chainAvailable(custom.provider)) model.setChainEntries(profile.entries+ChainEntry(custom.provider)) else customEditor=custom
+                }
+                CompactIcon(R.drawable.ic_chevron,R.string.edit_provider,editable) {customEditor=custom}
             }
         }
-        OutlinedButton(enabled=editable && model.customProviders.size<30,onClick={customEditor=CustomProvider()},modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.add_custom_provider)) }
+        TextButton(enabled=editable && model.customProviders.size<30,onClick={customEditor=CustomProvider()},modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.add_custom_provider)) }
+    }
+}
+
+@Composable
+private fun CompactIcon(drawable: Int,label: Int,enabled: Boolean=true,tint: Color=Color.Unspecified,action: ()->Unit) {
+    IconButton(onClick=action,enabled=enabled,modifier=Modifier.size(40.dp)) {
+        Icon(painterResource(drawable),stringResource(label),modifier=Modifier.size(19.dp),tint=if(!enabled) MaterialTheme.colorScheme.onSurface.copy(alpha=0.25f) else if(tint==Color.Unspecified) MaterialTheme.colorScheme.onSurfaceVariant else tint)
     }
 }
 
@@ -812,8 +872,16 @@ private fun ProviderWebsite(provider: Provider) {
 
 @Composable
 private fun AboutSettings() {
-    Text(stringResource(R.string.app_name),style=MaterialTheme.typography.headlineSmall)
-    SupportingText(stringResource(R.string.app_version,BuildConfig.VERSION_NAME))
+    val context=LocalContext.current
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+        Text(stringResource(R.string.version_label),Modifier.weight(1f)); Text(BuildConfig.VERSION_NAME,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    HorizontalDivider()
+    Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clickable { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/lgg/youtube-transcript-mobile"))) }.onFailure { Toast.makeText(context,R.string.browser_error,Toast.LENGTH_SHORT).show() } },verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+        Icon(painterResource(R.drawable.ic_github),null,modifier=Modifier.size(24.dp))
+        Text(stringResource(R.string.star_github),modifier=Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
+        Icon(painterResource(R.drawable.ic_chevron),null,modifier=Modifier.size(18.dp))
+    }
     HorizontalDivider()
     Text(stringResource(R.string.privacy_title),style=MaterialTheme.typography.titleMedium)
     SupportingText(stringResource(R.string.privacy))
@@ -857,80 +925,113 @@ private fun ProviderKeyCard(model: TranscriptModel,provider: Provider) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun History(model: TranscriptModel,open: (Transcript) -> Unit) {
+private fun History(model: TranscriptModel,copy: (String)->Boolean,open: (Transcript) -> Unit) {
     var confirmClear by remember { mutableStateOf(false) }
-    var pendingDelete by remember { mutableStateOf<Transcript?>(null) }
     var search by rememberSaveable { mutableStateOf("") }
+    var copied by remember { mutableStateOf<String?>(null) }
     val locale = LocalConfiguration.current.locales[0]
     val dateFormat = remember(locale) { DateFormat.getDateInstance(DateFormat.MEDIUM,locale) }
+    LaunchedEffect(copied) { if(copied!=null) {delay(1400);copied=null} }
     if(confirmClear) AlertDialog(
-        onDismissRequest={confirmClear=false},title={Text(stringResource(R.string.confirm_clear))},
-        confirmButton={TextButton(onClick={model.delete();confirmClear=false;search=""},enabled=!model.historyRetrying) {Text(stringResource(R.string.delete))}},
+        onDismissRequest={confirmClear=false},title={Text(stringResource(R.string.move_all_trash))},
+        text={Text(stringResource(R.string.trash_restore_hint))},
+        confirmButton={TextButton(onClick={model.delete();confirmClear=false;search=""}) {Text(stringResource(R.string.move_to_trash))}},
         dismissButton={TextButton(onClick={confirmClear=false}) {Text(stringResource(R.string.cancel))}}
     )
-    pendingDelete?.let { item ->
-        AlertDialog(
-            onDismissRequest={pendingDelete=null},title={Text(stringResource(R.string.confirm_delete_item))},
-            text={Text(displayVideoTitle(item))},
-            confirmButton={TextButton(onClick={model.delete(item);pendingDelete=null},enabled=!model.historyReadFailed && !model.historyRetrying){Text(stringResource(R.string.delete))}},
-            dismissButton={TextButton(onClick={pendingDelete=null}){Text(stringResource(R.string.cancel))}}
-        )
+    val allItems=model.history
+    val filteredItems by key(allItems,search) {
+        produceState<List<Transcript>?>(initialValue=null) {
+            value=withContext(Dispatchers.Default){filterHistory(allItems,search)}
+        }
     }
-    if(model.historyError) HistoryWarning(model)
-    if(!model.ready) {
-        LinearProgressIndicator(Modifier.fillMaxWidth())
-    } else if(model.history.isEmpty()) {
-        SectionCard {
-            Text(stringResource(R.string.empty_history),style=MaterialTheme.typography.titleMedium)
-            SupportingText(stringResource(R.string.history_hint))
-            if(model.historyReadFailed) TextButton(onClick={confirmClear=true},enabled=!model.historyRetrying) { Text(stringResource(R.string.clear_history)) }
-        }
-    } else {
-        OutlinedTextField(
-            value=search,onValueChange={search=it.take(120)},label={Text(stringResource(R.string.history_search))},
-            singleLine=true,modifier=Modifier.fillMaxWidth(),
-            trailingIcon={if(search.isNotEmpty()) TextButton(onClick={search=""}){Text(stringResource(R.string.clear_search))}}
-        )
-        val allItems = model.history
-        val items by key(allItems,search) {
-            produceState<List<Transcript>?>(initialValue=null) {
-                value = withContext(Dispatchers.Default) { filterHistory(allItems,search) }
+    LazyColumn(Modifier.widthIn(max=680.dp).fillMaxWidth().fillMaxHeight(),contentPadding=PaddingValues(horizontal=20.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+        if(model.historyError) item { Column { HistoryWarning(model) } }
+        if(!model.ready) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        else if(allItems.isEmpty()) item { SupportingText(stringResource(R.string.empty_history)) }
+        else {
+            item {
+                OutlinedTextField(value=search,onValueChange={search=it.take(120)},label={Text(stringResource(R.string.history_search))},
+                    singleLine=true,modifier=Modifier.fillMaxWidth(),
+                    trailingIcon={if(search.isNotEmpty()) CompactIcon(R.drawable.ic_clear,R.string.clear_search){search=""}})
             }
+            item {
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                    Text(stringResource(R.string.history_count,filteredItems?.size ?: 0,allItems.size),modifier=Modifier.weight(1f),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton(onClick={confirmClear=true},enabled=!model.historyReadFailed && !model.historyRetrying) { Text(stringResource(R.string.move_all_trash)) }
+                }
+            }
+            if(filteredItems==null) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            else if(filteredItems.orEmpty().isEmpty()) item { SupportingText(stringResource(R.string.history_no_match)) }
         }
-        val visibleItems = items.orEmpty()
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-            Text(stringResource(R.string.history_count,visibleItems.size,model.history.size),modifier=Modifier.weight(1f),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-            TextButton(onClick={confirmClear=true},enabled=!model.historyRetrying) { Text(stringResource(R.string.clear_history)) }
-        }
-        if(items == null) LinearProgressIndicator(Modifier.fillMaxWidth())
-        else if(visibleItems.isEmpty()) SupportingText(stringResource(R.string.history_no_match))
-        Column(Modifier.fillMaxWidth()) {
-            visibleItems.forEach { item ->
-                key(item.id,item.provider) {
-                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                        Column(
-                            Modifier.weight(1f).clickable(role=Role.Button,onClickLabel=stringResource(R.string.open_transcript)) { open(item) }.padding(vertical=10.dp),
-                            verticalArrangement=Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(displayVideoTitle(item),style=MaterialTheme.typography.titleMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
-                            Text(item.provider.label + (item.language?.let { " · " + it } ?: "") + " · " + dateFormat.format(Date(item.created)),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(item.plain.take(180),style=MaterialTheme.typography.bodyMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
-                        }
-                        var menu by remember { mutableStateOf(false) }
-                        Box {
-                            IconButton(onClick={menu=true}) {
-                                Icon(painterResource(R.drawable.ic_more),stringResource(R.string.history_actions))
-                            }
-                            DropdownMenu(expanded=menu,onDismissRequest={menu=false}) {
-                                DropdownMenuItem(text={Text(stringResource(R.string.delete))},enabled=!model.historyReadFailed && !model.historyRetrying,onClick={menu=false;pendingDelete=item})
-                            }
-                        }
+        items(filteredItems.orEmpty(),key={it.id+"|"+it.provider.name}) { item ->
+            val identity=item.id+"|"+item.provider.name
+            val state=rememberSwipeToDismissBoxState(confirmValueChange={ value ->
+                if(value==SwipeToDismissBoxValue.EndToStart && !model.historyReadFailed && !model.historyRetrying) model.delete(item)
+                false
+            })
+            SwipeToDismissBox(state=state,enableDismissFromStartToEnd=false,enableDismissFromEndToStart=!model.historyReadFailed && !model.historyRetrying,
+                backgroundContent={
+                    Box(Modifier.fillMaxSize().background(if(state.dismissDirection==SwipeToDismissBoxValue.EndToStart) Color(0xFFD9333E) else Color.Transparent,MaterialTheme.shapes.medium).padding(horizontal=20.dp),contentAlignment=Alignment.CenterEnd) {
+                        if(state.dismissDirection==SwipeToDismissBoxValue.EndToStart) Icon(painterResource(R.drawable.ic_trash),stringResource(R.string.move_to_trash),tint=Color.White)
                     }
-                    if (item != visibleItems.last()) HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
+                }) {
+                Surface(color=MaterialTheme.colorScheme.surfaceContainerLow,shape=MaterialTheme.shapes.medium,modifier=Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                        Surface(color=MaterialTheme.colorScheme.surfaceContainerHigh,shape=MaterialTheme.shapes.medium) {
+                            IconButton(onClick={if(copy(item.plain))copied=identity}) {
+                                Icon(painterResource(if(copied==identity) R.drawable.ic_check else R.drawable.ic_copy),stringResource(R.string.copy_transcript),tint=if(copied==identity) Color(0xFF21874A) else MaterialTheme.colorScheme.onSurface)
+                            }
+                        }
+                        Column(Modifier.weight(1f).clickable {open(item)}.padding(vertical=4.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                            Text(displayVideoTitle(item),style=MaterialTheme.typography.titleSmall,maxLines=2,overflow=TextOverflow.Ellipsis)
+                            Text(item.plain.take(180),style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=2,overflow=TextOverflow.Ellipsis)
+                            Text(item.provider.label+" · "+dateFormat.format(Date(item.created)),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        CompactIcon(R.drawable.ic_trash,R.string.move_to_trash,!model.historyReadFailed && !model.historyRetrying,MaterialTheme.colorScheme.error) {model.delete(item)}
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun TrashScreen(model: TranscriptModel) {
+    var confirmEmpty by remember { mutableStateOf(false) }
+    var pending by remember { mutableStateOf<DeletedTranscript?>(null) }
+    val locale=LocalConfiguration.current.locales[0]
+    val dates=remember(locale){DateFormat.getDateInstance(DateFormat.MEDIUM,locale)}
+    LaunchedEffect(Unit){model.expireTrash()}
+    if(confirmEmpty || pending!=null) AlertDialog(onDismissRequest={confirmEmpty=false;pending=null},
+        title={Text(stringResource(if(confirmEmpty) R.string.empty_trash_confirm else R.string.permanent_delete))},
+        text={Text(stringResource(R.string.irreversible))},
+        confirmButton={TextButton(onClick={model.removeTrash(if(confirmEmpty) null else pending?.id);confirmEmpty=false;pending=null}){Text(stringResource(R.string.delete),color=MaterialTheme.colorScheme.error)}},
+        dismissButton={TextButton(onClick={confirmEmpty=false;pending=null}){Text(stringResource(R.string.cancel))}})
+    LazyColumn(Modifier.widthIn(max=680.dp).fillMaxWidth().fillMaxHeight(),contentPadding=PaddingValues(horizontal=20.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+        if(model.historyError) item { Column {HistoryWarning(model)} }
+        if(model.trash.isEmpty()) item {
+            Column(Modifier.fillMaxWidth().padding(32.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                Icon(painterResource(R.drawable.ic_trash),null,modifier=Modifier.size(42.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.trash_empty),style=MaterialTheme.typography.titleMedium)
+            }
+        } else {
+            item { TextButton(onClick={confirmEmpty=true},enabled=!model.historyReadFailed && !model.historyRetrying,modifier=Modifier.fillMaxWidth()) {Text(stringResource(R.string.empty_trash),color=MaterialTheme.colorScheme.error)} }
+            items(model.trash,key={it.id}) { entry ->
+                SectionCard {
+                    Text(displayVideoTitle(entry.transcript),style=MaterialTheme.typography.titleSmall)
+                    Text(entry.transcript.plain.take(180),maxLines=2,overflow=TextOverflow.Ellipsis,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.deleted_date,dates.format(Date(entry.deletedAt))),style=MaterialTheme.typography.labelSmall)
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        TextButton(onClick={model.restoreTrash(entry.id)},enabled=!model.historyReadFailed && !model.historyRetrying) { Text(stringResource(R.string.restore)) }
+                        Spacer(Modifier.weight(1f))
+                        TextButton(onClick={pending=entry},enabled=!model.historyReadFailed && !model.historyRetrying) { Text(stringResource(R.string.permanent_delete),color=MaterialTheme.colorScheme.error) }
+                    }
+                }
+            }
+        }
+        item {SupportingText(stringResource(R.string.trash_retention_hint))}
     }
 }
 
