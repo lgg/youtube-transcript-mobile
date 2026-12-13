@@ -45,6 +45,15 @@ struct TextDocument: FileDocument {
     var catalog: [Provider] { Provider.allCases + customProviders.map(\.provider) }
     func config(_ p: Provider) -> CustomProvider? { customProviders.first { $0.provider == p } }
     func name(_ p: Provider) -> String { config(p)?.name ?? p.rawValue }
+    func translate(_ key: String) -> String {
+        let language = locale == "system" ? (Bundle.main.preferredLocalizations.first ?? "en") : locale
+        if let path=Bundle.main.path(forResource:language,ofType:"lproj"),let bundle=Bundle(path:path) { return bundle.localizedString(forKey:key,value:key,table:nil) }
+        return key
+    }
+    func describe(_ error: Error) -> String {
+        if let error=error as? TranscriptError, case .http(let code)=error { return String(format:translate("Provider returned HTTP %d."),code) }
+        return translate(error.localizedDescription)
+    }
     func requiresKey(_ p: Provider) -> Bool { p.needsKey || config(p)?.requiresKey == true }
     func saveCustom(_ p: CustomProvider) {
         if let index=customProviders.firstIndex(where:{$0.id==p.id}) { customProviders[index]=p }
@@ -113,12 +122,12 @@ struct TextDocument: FileDocument {
         do {
             try FileManager.default.createDirectory(at:path.deletingLastPathComponent(),withIntermediateDirectories:true)
             try JSONEncoder().encode(history).write(to:path,options:[.atomic,.completeFileProtectionUntilFirstUserAuthentication])
-        } catch { status = "Could not save history." }
+        } catch { status = translate("Could not save history.") }
     }
     func cancel() { generation = UUID(); task?.cancel(); task = nil; busy = false; status = "" }
     func run() {
         cancel()
-        guard let id = Video.parse(input) else { status = "Invalid YouTube link or video ID."; return }
+        guard let id = Video.parse(input) else { status = translate("Invalid YouTube link or video ID."); return }
         result = nil; busy = true
         let token = generation, providers = chain ? Array(order.prefix(10)) : [selected], limit = chain ? timeout : 90
         let profiles=customProviders
@@ -133,10 +142,10 @@ struct TextDocument: FileDocument {
                     result = t; history.removeAll {$0.id == t.id}; history.insert(t,at:0)
                     if history.count > 200 { history = Array(history.prefix(200)) }
                     status = ""; busy = false; persist(); return
-                } catch { last = name(p) + ": " + error.localizedDescription }
+                } catch { last = name(p) + ": " + describe(error) }
             }
             guard !Task.isCancelled, generation == token else { return }
-            busy = false; status = last.isEmpty ? "No provider selected." : last
+            busy = false; status = last.isEmpty ? translate("No provider selected.") : last
         }
     }
 }
@@ -218,7 +227,7 @@ struct HistoryView: View {
                         VStack(alignment:.leading) { Text(t.title).font(.headline); Text((t.providerName ?? model.name(t.provider))+" · "+t.date.formatted(date:.abbreviated,time:.omitted)).font(.caption).foregroundStyle(.secondary) }
                     }.swipeActions { Button(role:.destructive) { model.history.removeAll{$0.id==t.id}; model.persist() } label: { Label("Delete",systemImage:"trash") } }
                 }
-            }.searchable(text:$search).navigationTitle("History")
+            }.searchable(text:$search,prompt:Text("Search history")).navigationTitle("History")
         }
     }
 }
@@ -371,7 +380,7 @@ struct CustomProviderEditor: View {
                             do {
                                 let transcript=try await Client.fetch(p.provider,id:id,key:k,timeout:model.timeout,custom:p)
                                 if !Task.isCancelled { testStatus="OK · \(transcript.plain.count)" }
-                            } catch { if !Task.isCancelled { testStatus=error.localizedDescription } }
+                            } catch { if !Task.isCancelled { testStatus=model.describe(error) } }
                         }
                     }.disabled(!valid || Video.parse(testInput)==nil || testing)
                     if testing { ProgressView() }
@@ -440,7 +449,7 @@ struct GuideView: View {
                         Text("If LiveContainer appears in the share sheet, choose it and select YouTube Transcript. Otherwise create a shortcut using the following actions.")
                         Text("Enable Show in Share Sheet and accept URLs or Text. Encode Shortcut Input for the URL query, build the guest URL, Base64 Encode it without line breaks, URL Encode that result, append it to the launch prefix and use Open URLs.")
                         if let prefix=sharePrefix { Button { copy(prefix) } label: { Label("Copy launch prefix",systemImage:"doc.on.doc") } }
-                        Text("Fallback: copy Shortcut Input to the clipboard, then open the saved launch URL. Allow paste in the app if prompted.")
+                        Text("Fallback: copy Shortcut Input to the clipboard, then open the saved launch URL. If the previous input is still present, tap Paste. Allow paste if prompted.")
                     } else {
                         Text("Create a shortcut, enable Show in Share Sheet and accept URLs or Text. URL Encode Shortcut Input, append to the guest URL prefix, then use Open URLs.")
                     }
