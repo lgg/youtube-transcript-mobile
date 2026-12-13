@@ -37,9 +37,9 @@ Native clients for Android 10+ (stable) and iOS 16+ (Preview), with the same cor
 - **Personalization** — light, dark and system themes; English and Russian.
 - **Privacy** — history is stored locally; credentials use Android Keystore or iOS Keychain. Each selected third-party provider receives the video ID or public URL and only its own API key if required. The app retrieves existing captions rather than downloading audio or running speech recognition. [Android privacy details](docs/privacy.md) · [iOS details](ios/README.md).
 
-**Android:** 1.5.0 adds the in-app Guide, foreground clipboard suggestions with clear suppression, centered entry and balanced reader actions, deep-link forwarding and custom HTTPS providers. Native share target, home screen widget, Quick Settings tile, personalized shortcuts and launcher branding remain available.
+**Android 1.5.1:** four bottom tabs, compact grouped provider settings, automatic retrieval of newly copied links, searchable history with instant copy and recoverable Trash. Native share target, widgets, Quick Settings tile, personalized shortcuts and launcher branding remain available.
 
-**iOS:** 1.0.2 adds named fallback profiles, stronger provider validation, bounded responses, history recovery and input/shortcut fixes. Both platforms support custom endpoints, named chains, an in-app setup guide and clipboard opt-out. Apple Shortcuts/LiveContainer provide share and Home Screen integration; native guest extensions and widgets remain unavailable. See the [iOS documentation](ios/README.md) and [device acceptance #21](https://github.com/lgg/youtube-transcript-mobile/issues/21).
+**iOS 1.5.1:** shared tab order, optional automatic retrieval, quick history copy, recoverable Trash, per-entry retention, and experimental embedded shortcut icon. Both platforms support 18 built-in providers, custom endpoints and named chains. See [iOS documentation](ios/README.md) and [device acceptance #21](https://github.com/lgg/youtube-transcript-mobile/issues/21).
 
 ### Usage
 
@@ -80,7 +80,7 @@ The recommended way to install on Android and iOS: automatic platform detection,
 
 The buttons select the latest published asset for each platform (stable Android, iOS including previews). If the GitHub API is unavailable, the website uses the catalog and saved release data. On Android, allow installation from this source if prompted; the IPA requires signing with a compatible installer. SHA-256 checksums are available in [GitHub Releases](https://github.com/lgg/youtube-transcript-mobile/releases).
 
-Install updates over the existing app to preserve history and settings when signing identities are compatible.
+iOS: update over the existing installation when the signing identity is compatible. Android: uninstall before installing a release signed with a different certificate; export important local data first.
 
 ### Android via Obtainium (recommended)
 
