@@ -72,6 +72,8 @@ The recommended way to install on Android and iOS: automatic platform detection,
 
 </div>
 
+**Android 1.5.0 signing migration:** uninstall 1.4.3 or earlier once before installing the new release. Save important local data first; uninstalling removes app settings, history and keys. Subsequent updates use the same new signing identity.
+
 ### Manual installation
 
 [Download latest APK](https://lgg.github.io/youtube-transcript-mobile/?download=apk) · [Download latest IPA](https://lgg.github.io/youtube-transcript-mobile/?download=ipa)
