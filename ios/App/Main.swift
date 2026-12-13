@@ -34,6 +34,7 @@ struct TextDocument: FileDocument {
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents:Data(text.utf8)) }
 }
 @MainActor final class Model: ObservableObject {
+    static let shared = Model()
     @Published var input = "" {
         didSet {
             if oldValue != input { cancel(); result = nil; clipboardInspection = UUID() }
@@ -54,6 +55,16 @@ struct TextDocument: FileDocument {
     @Published var activeProfile: UUID?
     @Published var autoPaste = true
     @Published var autoFetch = false
+    @Published var automationLinks = false
+    @Published var automationShares = false
+    @Published var automationCopy = false
+    @Published var automationCallbacks = false
+    @Published var automationIntents = false
+    @Published var trustedCallbacks = ""
+    @Published private(set) var completion: AutomationCompletion?
+    private var pendingAutomation: AutomationRequest?
+    private var activeAutomation: AutomationRequest?
+    private var intentBusy=false
     @Published var trashRetention = TrashRetention.thirty
     private var switchingProfile = false
     func selectProfile(_ id: UUID) {
@@ -117,9 +128,41 @@ struct TextDocument: FileDocument {
         preferences()
     }
     func acceptURL(_ url: URL) -> Bool {
-        guard let id=LaunchLink.video(url) else { return false }
+        let request: AutomationRequest
+        let fromShare: Bool
+        if let parsed=AutomationRequest.parse(url) {
+            request=parsed; fromShare=false
+        } else if let scheme=url.scheme?.lowercased(), ["https","http"].contains(scheme), let id=Video.parse(url.absoluteString) {
+            request=AutomationRequest(video:id); fromShare=true
+        } else { return false }
+        guard !busy, !intentBusy, completion==nil else { return true }
         suspendClipboardInspection(); clipboardObservation.suppress(change:UIPasteboard.general.changeCount)
-        cancel(); result=nil; input=Video.url(id); return true
+        cancel(); result=nil; input=Video.url(request.video)
+        guard fromShare ? automationShares : automationLinks else { return true }
+        let allowed=Set(trustedCallbacks.components(separatedBy:.newlines).map{$0.trimmingCharacters(in:.whitespacesAndNewlines)})
+        guard !request.hasCallbacks || (automationCallbacks && [request.success,request.error,request.cancel].compactMap{$0}.allSatisfy{allowed.contains($0.absoluteString)}) else {
+            status=translate("Untrusted callback destination."); return true
+        }
+        var safe=request
+        safe.copy=automationCopy && (request.copy ?? true)
+        pendingAutomation=safe
+        if safe.auto != false { run() }
+        return true
+    }
+    func deliverCompletion() {
+        guard UIApplication.shared.applicationState == .active, let event=completion else { return }
+        completion=nil
+        let request=event.request
+        if event.status == .success && request.copy==true && automationCopy { copyText(event.payload) }
+        let destination: URL?
+        switch event.status { case .success: destination=request.success; case .error: destination=request.error; case .cancel: destination=request.cancel }
+        guard let destination, automationCallbacks, trustedCallbacks.components(separatedBy:.newlines).map({$0.trimmingCharacters(in:.whitespacesAndNewlines)}).contains(destination.absoluteString) else { return }
+        guard let url=request.callbackURL(event.status,payload:event.payload) else {
+            status=translate("Result is too large for a URL callback. Copy or export the full result."); return
+        }
+        UIApplication.shared.open(url) { ok in
+            if !ok { Task { @MainActor in self.status=self.translate("Could not open the callback destination.") } }
+        }
     }
     @Published var timeout = 30.0
     @Published var theme = "system"
@@ -132,13 +175,13 @@ struct TextDocument: FileDocument {
     func inspectClipboard() {
         let board = UIPasteboard.general
         let change = board.changeCount
-        guard clipboardObservation.begin(change:change,enabled:autoPaste) else { return }
+        guard !busy, !intentBusy, completion==nil, clipboardObservation.begin(change:change,enabled:autoPaste) else { return }
         clipboardInspection=UUID()
         let inspection=clipboardInspection
         board.detectPatterns(for: [.probableWebURL]) { result in
             Task { @MainActor in
                 guard self.clipboardInspection == inspection, case .success(let patterns) = result, patterns.contains(.probableWebURL),
-                      self.autoPaste, board.changeCount == change,
+                      self.autoPaste, !self.busy, !self.intentBusy, self.completion==nil, board.changeCount == change,
                       let text = board.string, self.clipboardInspection == inspection,
                       board.changeCount == change,
                       let id = ClipboardObservation.newVideo(in:text,replacing:self.input) else { return }
@@ -190,6 +233,12 @@ struct TextDocument: FileDocument {
         theme = store.string(forKey:"theme") ?? "system"; locale = store.string(forKey:"locale") ?? "system"
         autoPaste=store.object(forKey:"autoPaste")==nil || store.bool(forKey:"autoPaste")
         autoFetch=store.bool(forKey:"autoFetch")
+        automationLinks=store.bool(forKey:"automationLinks")
+        automationShares=store.bool(forKey:"automationShares")
+        automationCopy=store.bool(forKey:"automationCopy")
+        automationCallbacks=store.bool(forKey:"automationCallbacks")
+        automationIntents=store.bool(forKey:"automationIntents")
+        trustedCallbacks=String((store.string(forKey:"trustedCallbacks") ?? "").prefix(8192))
         trashRetention=store.object(forKey:"trashRetention").flatMap{($0 as? Int).flatMap(TrashRetention.init(rawValue:))} ?? .thirty
         if let raw=store.data(forKey:"fallbackProfiles"), let values=try? JSONDecoder().decode([FallbackProfile].self,from:raw) { profiles=Array(values.prefix(20)).map {$0.normalized(catalog:catalog)} }
         if profiles.isEmpty { profiles=[FallbackProfile(name:"",order:order,timeout:timeout).normalized(catalog:catalog)] }
@@ -202,6 +251,9 @@ struct TextDocument: FileDocument {
         guard !switchingProfile else { return }
         if let index=profiles.firstIndex(where:{$0.id==activeProfile}) { profiles[index].order=order; profiles[index].timeout=timeout }
         if let data=try? JSONEncoder().encode(profiles) { store.set(data,forKey:"fallbackProfiles") }
+        store.set(automationLinks,forKey:"automationLinks"); store.set(automationShares,forKey:"automationShares")
+        store.set(automationCopy,forKey:"automationCopy"); store.set(automationCallbacks,forKey:"automationCallbacks")
+        store.set(automationIntents,forKey:"automationIntents"); store.set(String(trustedCallbacks.prefix(8192)),forKey:"trustedCallbacks")
         store.set(activeProfile?.uuidString,forKey:"activeProfile"); store.set(autoPaste,forKey:"autoPaste"); store.set(autoFetch,forKey:"autoFetch"); store.set(trashRetention.rawValue,forKey:"trashRetention")
         if let data=try? JSONEncoder().encode(customProviders) { store.set(data,forKey:"customProviders") }
         store.set(selected.rawValue,forKey:"provider"); store.set(chain,forKey:"chain"); store.set(order.map(\.rawValue),forKey:"order"); store.set(timeout,forKey:"timeout"); store.set(theme,forKey:"theme"); store.set(locale,forKey:"locale")
@@ -248,28 +300,61 @@ struct TextDocument: FileDocument {
             historyWriteFailed=false
         } catch { historyWriteFailed=true }
     }
-    func cancel() { generation = UUID(); task?.cancel(); task = nil; busy = false; status = "" }
+    func cancel() {
+        if let request=activeAutomation { completion=AutomationCompletion(request:request,status:.cancel) }
+        activeAutomation=nil; pendingAutomation=nil
+        generation=UUID(); task?.cancel(); task=nil; busy=false; status=""
+    }
+
+    private func selection(_ request: AutomationRequest?) throws -> FetchSelection {
+        try FetchSelection.resolve(request,selected:selected,chain:chain,order:order,timeout:timeout,profiles:profiles,catalog:catalog,custom:customProviders)
+    }
+
     func run() {
+        guard !intentBusy else { status=translate("Another transcript request is in progress."); return }
+        let request=pendingAutomation
         cancel()
-        guard let id = Video.parse(input) else { status = translate("Invalid YouTube link or video ID."); return }
-        result = nil; busy = true
-        let token = generation, providers = chain ? Array(order.prefix(10)) : [selected], limit = chain ? timeout : 90
-        let profiles=customProviders
-        task = Task {
-            var last = ""
-            for p in providers {
-                if Task.isCancelled || generation != token { return }
-                status = name(p) + "…"
-                do {
-                    let t = try await Client.fetch(p,id:id,key:Keys.read(p),timeout:limit,custom:profiles.first{$0.provider==p})
-                    guard !Task.isCancelled, generation == token else { return }
-                    result = t; archive.insert(t)
-                    status = ""; busy = false; persist(); return
-                } catch { last = name(p) + ": " + describe(error) }
-            }
-            guard !Task.isCancelled, generation == token else { return }
-            busy = false; status = last.isEmpty ? translate("No provider selected.") : last
+        guard let id=Video.parse(input) else { status=translate("Invalid YouTube link or video ID."); return }
+        let plan: FetchSelection
+        do { plan=try selection(request) }
+        catch {
+            status=translate("Invalid provider or profile.")
+            if let request { completion=AutomationCompletion(request:request,status:.error,payload:"invalid_selection") }
+            return
         }
+        result=nil; busy=true; activeAutomation=request
+        let token=generation, configs=customProviders
+        task=Task {
+            do {
+                let item=try await fetchTranscript(id:id,selection:plan,custom:configs,totalTimeout:request?.timeout,
+                    key:Keys.read,onAttempt:{ p in self.status=self.name(p)+"…" })
+                try Task.checkCancellation()
+                guard generation==token else { return }
+                result=item
+                if request?.saveHistory != false { archive.insert(item); persist() }
+                status=""
+                if let request { completion=AutomationCompletion(request:request,status:.success,payload:try request.render(item)) }
+            } catch {
+                guard !Task.isCancelled, generation==token else { return }
+                status=describe(error)
+                if let request { completion=AutomationCompletion(request:request,status:.error,payload:automationErrorCode(error)) }
+            }
+            guard generation==token else { return }
+            activeAutomation=nil; busy=false; task=nil
+        }
+    }
+
+    func performIntent(_ request: AutomationRequest) async throws -> String {
+        guard automationIntents else { throw AutomationExecutionError.disabled }
+        guard !busy, !intentBusy else { throw AutomationExecutionError.busy }
+        let plan=try selection(request)
+        intentBusy=true
+        defer { intentBusy=false }
+        let item=try await fetchTranscript(id:request.video,selection:plan,custom:customProviders,
+            totalTimeout:request.timeout,key:Keys.read,onAttempt:{ _ in })
+        try Task.checkCancellation()
+        if request.saveHistory != false { archive.insert(item); persist() }
+        return try request.render(item)
     }
 }
 struct Home: View {
@@ -550,6 +635,18 @@ struct SettingsView: View {
                     Toggle("Automatically get transcript after pasting",isOn:$model.autoFetch).tint(.green).disabled(!model.autoPaste)
                     Text("New clipboard links replace the current link. When automatic retrieval is enabled, the detected link is sent to your configured providers after you allow paste.").font(.caption).foregroundStyle(.secondary)
                 }
+                Section("Automation") {
+                    Toggle("Automatically process deep links",isOn:$model.automationLinks)
+                    Toggle("Automatically process shared links",isOn:$model.automationShares)
+                    Toggle("Allow automatic result copy",isOn:$model.automationCopy)
+                    Toggle("Allow trusted result callbacks",isOn:$model.automationCallbacks)
+                    if model.automationCallbacks {
+                        TextEditor(text:$model.trustedCallbacks).frame(minHeight:70)
+                            .accessibilityLabel("Trusted callback URLs")
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        Text("One exact destination per line, including its query parameters. Only authorize apps and workflows you trust with transcript text.").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
                 Section("Providers") {
                     Toggle("Sequential fallback",isOn:$model.chain).tint(.green)
                     if model.chain {
@@ -641,6 +738,12 @@ struct SettingsView: View {
             .confirmationDialog("Delete profile",isPresented:$confirmProfileDelete) { Button("Delete",role:.destructive) {model.removeProfile()} }
             .onChange(of:model.autoPaste) { enabled in if !enabled { model.suspendClipboardInspection() }; model.preferences() }
             .onChange(of:model.autoFetch) { _ in model.preferences() }
+            .onChange(of:model.automationLinks) { _ in model.preferences() }
+            .onChange(of:model.automationShares) { _ in model.preferences() }
+            .onChange(of:model.automationCopy) { _ in model.preferences() }
+            .onChange(of:model.automationCallbacks) { _ in model.preferences() }
+            .onChange(of:model.automationIntents) { _ in model.preferences() }
+            .onChange(of:model.trustedCallbacks) { _ in model.preferences() }
             .onChange(of:model.trashRetention) { _ in model.preferences(); model.expireTrash() }
             .onChange(of:model.theme) { _ in model.preferences() }
             .onChange(of:model.locale) { _ in model.preferences() }
@@ -896,7 +999,7 @@ struct GuideView: View {
     }
 }
 @main struct TranscriptApp: App {
-    @StateObject private var model = Model()
+    @StateObject private var model = Model.shared
     @State private var tab = 0
     @Environment(\.scenePhase) private var scenePhase
     var body: some Scene {
@@ -913,7 +1016,8 @@ struct GuideView: View {
                     if scenePhase == .active { model.inspectClipboard() }
                 } else if model.acceptURL(url) { tab=0 }
             }
-            .onChange(of:scenePhase) { phase in if phase == .active { model.expireTrash() } }
+            .onChange(of:model.completion) { _ in model.deliverCompletion() }
+            .onChange(of:scenePhase) { phase in if phase == .active { model.expireTrash(); model.deliverCompletion() } }
             .task(id:scenePhase) {
                 guard scenePhase == .active else { return }
                 model.expireTrash()
