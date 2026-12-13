@@ -59,17 +59,13 @@ internal fun CustomProviderDialog(model: TranscriptModel, initial: CustomProvide
         title={ Text(stringResource(R.string.custom_providers)) },
         text={
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                @Composable fun Field(value: String, label: Int, limit: Int=160, update: (String)->Unit) {
-                    OutlinedTextField(value=value,onValueChange={update(it.take(limit))},label={Text(stringResource(label))},
-                        enabled=enabled,singleLine=true,modifier=Modifier.fillMaxWidth())
-                }
-                Field(profile.name,R.string.custom_name,80) { profile=profile.copy(name=it) }
-                Field(profile.endpoint,R.string.custom_endpoint,2048) { profile=profile.copy(endpoint=it) }
+                CustomField(enabled,profile.name,R.string.custom_name,80) { profile=profile.copy(name=it) }
+                CustomField(enabled,profile.endpoint,R.string.custom_endpoint,2048) { profile=profile.copy(endpoint=it) }
                 Text(stringResource(R.string.custom_https))
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     listOf("GET","POST").forEach { method -> FilterChip(selected=profile.method==method,enabled=enabled,onClick={profile=profile.copy(method=method)},label={Text(method)}) }
                 }
-                Field(profile.parameter,R.string.custom_parameter,80) { profile=profile.copy(parameter=it) }
+                CustomField(enabled,profile.parameter,R.string.custom_parameter,80) { profile=profile.copy(parameter=it) }
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     Text(stringResource(R.string.custom_send_id),Modifier.weight(1f))
                     Switch(checked=profile.sendId,onCheckedChange={profile=profile.copy(sendId=it)},enabled=enabled)
@@ -79,11 +75,11 @@ internal fun CustomProviderDialog(model: TranscriptModel, initial: CustomProvide
                     FilterChip(selected=profile.format=="text",enabled=enabled,onClick={profile=profile.copy(format="text")},label={Text(stringResource(R.string.format_plain))})
                 }
                 if(profile.format=="json") {
-                    Field(profile.responsePath,R.string.custom_path) { profile=profile.copy(responsePath=it) }
-                    Field(profile.textField,R.string.custom_text_field) { profile=profile.copy(textField=it) }
-                    Field(profile.startField,R.string.custom_start_field) { profile=profile.copy(startField=it) }
+                    CustomField(enabled,profile.responsePath,R.string.custom_path) { profile=profile.copy(responsePath=it) }
+                    CustomField(enabled,profile.textField,R.string.custom_text_field) { profile=profile.copy(textField=it) }
+                    CustomField(enabled,profile.startField,R.string.custom_start_field) { profile=profile.copy(startField=it) }
                 }
-                Field(profile.authHeader,R.string.custom_header,80) { profile=profile.copy(authHeader=it) }
+                CustomField(enabled,profile.authHeader,R.string.custom_header,80) { profile=profile.copy(authHeader=it) }
                 if(profile.authHeader.isNotEmpty()) {
                     Row(verticalAlignment=Alignment.CenterVertically) {
                         Text(stringResource(R.string.custom_bearer),Modifier.weight(1f))
@@ -95,7 +91,7 @@ internal fun CustomProviderDialog(model: TranscriptModel, initial: CustomProvide
                 }
                 if(keySaved) TextButton(enabled=enabled && model.keyStatuses[profile.provider]!=KeyStatus.SAVING,onClick={model.saveProviderKey(profile.provider,null);token=""}) {Text(stringResource(R.string.custom_delete_key))}
                 HorizontalDivider()
-                Field(video,R.string.url,2048) {video=it}
+                CustomField(enabled,video,R.string.url,2048) {video=it}
                 OutlinedButton(enabled=enabled && Video.parse(video)!=null,onClick={runOperation(false)},modifier=Modifier.fillMaxWidth()) {Text(stringResource(R.string.custom_test))}
                 if(busy) { LinearProgressIndicator(Modifier.fillMaxWidth()); TextButton(onClick={operation?.cancel()}) {Text(stringResource(R.string.cancel))} }
                 message?.let { Text(stringResource(it) + (count?.let { n -> " · $n" } ?: "")) }
@@ -111,4 +107,10 @@ internal fun CustomProviderDialog(model: TranscriptModel, initial: CustomProvide
         confirmButton={ TextButton(enabled=enabled && profile.name.isNotBlank() && profile.endpoint.isNotBlank(),onClick={runOperation(true)}) {Text(stringResource(R.string.save))} },
         dismissButton={TextButton(enabled=enabled,onClick=close){Text(stringResource(R.string.cancel))}}
     )
+}
+
+@Composable
+private fun CustomField(enabled: Boolean, value: String, label: Int, limit: Int=160, update: (String)->Unit) {
+    OutlinedTextField(value=value,onValueChange={update(it.take(limit))},label={Text(stringResource(label))},
+        enabled=enabled,singleLine=true,modifier=Modifier.fillMaxWidth())
 }
