@@ -27,9 +27,9 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     val catalog: List<Provider> get() = orderedProviders + customProviders.map { it.provider }
     val providerGroups: List<List<Provider>> get() = providerPriorityGroups + listOf(customProviders.map { it.provider })
     fun customConfig(p: Provider): CustomProvider? = customProviders.firstOrNull { it.provider == p }
-    var provider by mutableStateOf(storage.provider); private set
+    var provider by mutableStateOf(storage.provider, neverEqualPolicy()); private set
     var chainEnabled by mutableStateOf(storage.chainEnabled); private set
-    var chainProfiles by mutableStateOf(storage.chainProfiles); private set
+    var chainProfiles by mutableStateOf(storage.chainProfiles, neverEqualPolicy()); private set
     val activeChain: ChainProfile get() = chainProfiles.active
     val chain: List<Provider> get() = activeChain.enabledProviders
     val chainTimeoutSeconds: Int get() = activeChain.timeoutSeconds
@@ -393,7 +393,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
         val p=profile.provider
         val key=token.ifEmpty { if(profile.authHeader.isNotEmpty()) withContext(Dispatchers.IO) { storage.key(p) } else "" }
         if(runCatching { profile.request("dQw4w9WgXcQ",key) }.isFailure) return false
-        if(token.isNotEmpty() && !withContext(Dispatchers.IO) { storage.saveKey(p,token) }) return false
+        if(token.isNotEmpty() && profile.authHeader.isNotEmpty() && !withContext(Dispatchers.IO) { storage.saveKey(p,token) }) return false
         val updated = customProviders.filterNot { it.id == profile.id } + profile
         customProviders=updated
         storage.customProviders=updated
