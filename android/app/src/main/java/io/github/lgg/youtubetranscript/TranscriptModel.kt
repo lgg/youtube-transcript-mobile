@@ -385,15 +385,15 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     suspend fun testCustom(profile: CustomProvider, video: String, token: String): Transcript {
         val id = Video.parse(video) ?: throw TranscriptException(Failure.INVALID)
         val key = token.ifEmpty { if(profile.authHeader.isNotEmpty()) withContext(Dispatchers.IO) { storage.key(profile.provider) } else "" }
-        return client.get(profile.provider,id,key,chainTimeoutSeconds.toLong(),profile)
+        return ProviderClient().get(profile.provider,id,key,chainTimeoutSeconds.toLong(),profile)
     }
 
-    suspend fun saveCustom(profile: CustomProvider, token: String): Boolean {
-        if(!ready || busy || (customConfig(profile.provider)==null && customProviders.size>=30)) return false
+    suspend fun saveCustom(profile: CustomProvider, token: String): Boolean = withContext(NonCancellable) {
+        if(!ready || busy || keyStatuses[profile.provider]==KeyStatus.SAVING || (customConfig(profile.provider)==null && customProviders.size>=30)) return@withContext false
         val p=profile.provider
         val key=token.ifEmpty { if(profile.authHeader.isNotEmpty()) withContext(Dispatchers.IO) { storage.key(p) } else "" }
-        if(runCatching { profile.request("dQw4w9WgXcQ",key) }.isFailure) return false
-        if(token.isNotEmpty() && profile.authHeader.isNotEmpty() && !withContext(Dispatchers.IO) { storage.saveKey(p,token) }) return false
+        if(runCatching { profile.request("dQw4w9WgXcQ",key) }.isFailure) return@withContext false
+        if(token.isNotEmpty() && profile.authHeader.isNotEmpty() && !withContext(Dispatchers.IO) { storage.saveKey(p,token) }) return@withContext false
         val updated = customProviders.filterNot { it.id == profile.id } + profile
         customProviders=updated
         storage.customProviders=updated
@@ -407,12 +407,15 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
         storedKeys=storedKeys+(p to storage.hasKey(p))
         updateTranscriptResult(null)
         failure=null
-        return true
+        true
     }
 
-    fun deleteCustom(profile: CustomProvider) {
-        if(!ready || busy) return
+    suspend fun deleteCustom(profile: CustomProvider): Boolean = withContext(NonCancellable) {
+        if(!ready || busy || keyStatuses[profile.provider]==KeyStatus.SAVING) return@withContext false
         val p=profile.provider
+        if(!withContext(Dispatchers.IO) { storage.saveKey(p,"") }) return@withContext false
+        storedKeys=storedKeys-p
+        keyStatuses=keyStatuses-p
         val next=chainProfiles.copy(items=chainProfiles.items.map { chain ->
             val entries=chain.entries.filterNot { it.provider==p }
             chain.copy(entries=if(entries.none { it.enabled }) listOf(ChainEntry(Provider.FREE)) else entries)
@@ -422,9 +425,10 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
         customProviders=customProviders.filterNot { it.id==profile.id }
         storage.customProviders=customProviders
         if(provider==p) { provider=Provider.FREE; storage.provider=provider }
-        // The user explicitly removes a key separately; chain/profile removal retains it.
+        // Explicit provider deletion removes its key; removing a chain entry does not.
         updateTranscriptResult(null)
         failure=null
+        true
     }
 
     fun beginExport(item: Transcript, timed: Boolean): Boolean {
