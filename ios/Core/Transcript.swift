@@ -510,7 +510,12 @@ enum Contracts {
                 let d = try object(root["data"]); try check(d,id:id,identity:"videoId"); title = d["title"] as? String ?? ""; lang = language(d["language"])
                 try requireAggregate(d["fullText"]); try segments(list(d["segments"]),start:"offset",duration:"duration")
             case .sub: try check(root,id:id,identity:"videoId"); try segments(list(root["cues"]),start:"startMs",end:"endMs",scale:1000)
-            case .chat: try requireAggregate(root["text"]); try segments(list(root["segments"]),start:"start",duration:"dur")
+            case .chat:
+                if let thumbnail=root["thumbnail"] as? String, let u=URLComponents(string:thumbnail), ["i.ytimg.com","img.youtube.com"].contains(u.host ?? "") {
+                    let parts=u.path.split(separator:"/")
+                    if parts.count>=2, ["vi","vi_webp"].contains(parts[0]), parts[1] != id { throw TranscriptError.malformed }
+                }
+                try requireAggregate(root["text"]); try segments(list(root["segments"]),start:"start",duration:"dur")
             case .dig:
                 try check(root,id:id,identity:"video_id"); let a = try list(root["segments"]); try requireCount(root["segment_count"],a.count); try requireAggregate(root["text"])
                 try segments(a,start:"start",duration:"duration",strict:false)
@@ -542,6 +547,22 @@ final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
 }
 struct Client {
+    static func boundedData(_ session: URLSession, request: URLRequest, limit: Int) async throws -> (Data, URLResponse) {
+        #if canImport(FoundationNetworking)
+        let (data,response)=try await session.data(for:request)
+        guard data.count<=limit else { throw TranscriptError.tooLarge }
+        return (data,response)
+        #else
+        let (bytes,response)=try await session.bytes(for:request)
+        guard response.expectedContentLength<=Int64(limit) else { throw TranscriptError.tooLarge }
+        var data=Data()
+        for try await byte in bytes {
+            if data.count>=limit { throw TranscriptError.tooLarge }
+            data.append(byte)
+        }
+        return (data,response)
+        #endif
+    }
     static func fetch(_ p: Provider, id: String, key: String, timeout: Double, custom: CustomProvider? = nil) async throws -> Transcript {
         let config = URLSessionConfiguration.ephemeral
         config.httpShouldSetCookies = false
@@ -552,7 +573,7 @@ struct Client {
         let session = URLSession(configuration:config,delegate:NoRedirect(),delegateQueue:nil)
         defer { session.invalidateAndCancel() }
         var req = try custom.map { try $0.request(id:id,key:key) } ?? Contracts.request(p,id:id,key:key); req.timeoutInterval = timeout
-        let (body,response) = try await session.data(for:req)
+        let (body,response) = try await boundedData(session,request:req,limit:8*1024*1024)
         guard let status = (response as? HTTPURLResponse)?.statusCode else { throw TranscriptError.malformed }
         guard (200...299).contains(status) else { throw TranscriptError.http(status) }
         try Task.checkCancellation()
