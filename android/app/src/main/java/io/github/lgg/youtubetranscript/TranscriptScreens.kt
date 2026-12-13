@@ -78,7 +78,7 @@ private fun Failure.resource() = when(this) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Unit,export: (Transcript, Boolean) -> Unit,share: (Transcript, Boolean) -> Unit, onMain: (Boolean) -> Unit, clearInput: () -> Unit, suppressClipboard: () -> Unit) {
+fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Boolean,export: (Transcript, Boolean) -> Unit,share: (Transcript, Boolean) -> Unit, onMain: (Boolean) -> Unit, clearInput: () -> Unit, suppressClipboard: () -> Unit) {
     val useDark = when(model.theme) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
@@ -940,7 +940,7 @@ private fun ProviderKeyCard(model: TranscriptModel,provider: Provider) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun History(model: TranscriptModel,copy: (String)->Unit,open: (Transcript) -> Unit) {
+private fun History(model: TranscriptModel,copy: (String)->Boolean,open: (Transcript) -> Unit) {
     var confirmClear by remember { mutableStateOf(false) }
     var search by rememberSaveable { mutableStateOf("") }
     var copied by remember { mutableStateOf<String?>(null) }
@@ -987,7 +987,7 @@ private fun History(model: TranscriptModel,copy: (String)->Unit,open: (Transcrip
                 Surface(color=MaterialTheme.colorScheme.surfaceContainerLow,shape=MaterialTheme.shapes.medium,modifier=Modifier.fillMaxWidth()) {
                     Row(Modifier.padding(10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                         Surface(color=MaterialTheme.colorScheme.surfaceContainerHigh,shape=MaterialTheme.shapes.medium) {
-                            IconButton(onClick={copy(item.plain);copied=identity}) {
+                            IconButton(onClick={if(copy(item.plain))copied=identity}) {
                                 Icon(painterResource(if(copied==identity) R.drawable.ic_check else R.drawable.ic_copy),stringResource(R.string.copy_transcript),tint=if(copied==identity) Color(0xFF21874A) else MaterialTheme.colorScheme.onSurface)
                             }
                         }
