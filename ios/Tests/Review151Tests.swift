@@ -76,7 +76,7 @@ final class Review151Tests: XCTestCase {
     func testEmbeddedShortcutIconPreservesWorkflowActions() throws {
         let image=Data([137,80,78,71,13,10,26,10,0])
         func plist(_ bytes: Data) throws -> [String:Any] {
-            try XCTUnwrap(PropertyListSerialization.propertyList(from:bytes,format:nil) as? [String:Any])
+            try XCTUnwrap(PropertyListSerialization.propertyList(from:bytes,options:[],format:nil) as? [String:Any])
         }
         let direct=try plist(ShortcutBuilder.build(container:nil,share:false,iconPNG:image))
         let icon=try XCTUnwrap(direct["WFWorkflowIcon"] as? [String:Any])
