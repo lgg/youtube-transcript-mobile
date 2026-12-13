@@ -29,9 +29,9 @@ def find(platform, key, repo=None):
                 continue
             # A build job may finish before unrelated jobs/the workflow finish.
             # Do not accept a skipped reuse job or an artifact from a failed job.
-            attempt = run["run_attempt"]
-            jobs = api(f"repos/{repo}/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100", True)
+            jobs = api(f"repos/{repo}/actions/runs/{run_id}/jobs?filter=all&per_page=100", True)
             if any(job["name"] == "Build verified artifact" and job["conclusion"] == "success"
+                   and job["started_at"] <= artifact["created_at"] <= job["completed_at"]
                    and any(step["name"] == "Upload verified artifact" and step["conclusion"] == "success"
                            for step in (job.get("steps") or []))
                    for jp in jobs for job in jp["jobs"]):
