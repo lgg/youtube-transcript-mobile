@@ -32,6 +32,11 @@ internal fun openAppPermissions(context: Context, xiaomi: Boolean): Boolean {
         val intent = Intent("miui.intent.action.APP_PERM_EDITOR").setPackage("com.miui.securitycenter")
             .putExtra("extra_pkgname",context.packageName)
         if (runCatching { context.startActivity(intent) }.isSuccess) return true
+        for(activity in listOf("com.miui.permcenter.permissions.PermissionsEditorActivity","com.miui.permcenter.permissions.AppPermissionsEditorActivity")) {
+            val explicit=Intent("miui.intent.action.APP_PERM_EDITOR").setComponent(ComponentName("com.miui.securitycenter",activity))
+                .putExtra("extra_pkgname",context.packageName)
+            if(runCatching { context.startActivity(explicit) }.isSuccess) return true
+        }
     }
     return runCatching {
         context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:" + context.packageName)))
