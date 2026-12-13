@@ -8,8 +8,8 @@
 <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
 <key>CFBundleName</key><string>YouTubeTranscript</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.0.2</string>
-<key>CFBundleVersion</key><string>3</string>
+<key>CFBundleShortVersionString</key><string>1.5.1</string>
+<key>CFBundleVersion</key><string>4</string>
 <key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>io.github.lgg.youtubetranscript.ios</string><key>CFBundleURLSchemes</key><array><string>youtubetranscript</string></array></dict></array>
 <key>NSLocalNetworkUsageDescription</key><string>Connect to a transcript provider you configure on your local network.</string>
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
