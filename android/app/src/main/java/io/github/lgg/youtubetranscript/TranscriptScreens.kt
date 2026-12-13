@@ -110,13 +110,12 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Boo
         var seenEntry by rememberSaveable { mutableIntStateOf(model.entryVersion) }
         LaunchedEffect(model.entryVersion) { if(seenEntry != model.entryVersion) { screen = "main"; seenEntry = model.entryVersion } }
         LaunchedEffect(screen,model.ready) { onMain(screen == "main") }
-        LaunchedEffect(model.ready) { if(model.ready) { while(true) { model.expireTrash(); delay(60_000) } } }
         val roots=listOf("guide","main","history","settings")
         var providerReturn by rememberSaveable { mutableStateOf("settings") }
         var permissionsReturn by rememberSaveable { mutableStateOf("settings") }
         val back = {
             screen = when {
-                screen == "name" || screen == "icon" -> "appearance"
+                screen == "name" || screen == "icon" -> "settings"
                 screen.startsWith("provider/") -> if(providerReturn=="settings") "settings" else "providers"
                 screen == "providers" -> providerReturn
                 screen == "permissions" -> permissionsReturn
@@ -414,9 +413,7 @@ private fun TranscriptPager(index: Int, count: Int, select: (Int) -> Unit, modif
 @Composable
 private fun SettingsOverview(model: TranscriptModel,open: (String) -> Unit,openProvider: (Provider) -> Unit) {
     SettingsHeading(R.string.appearance)
-    SectionCard {
-        SettingsRow(stringResource(R.string.appearance),stringResource(R.string.appearance_hint)) { open("appearance") }
-    }
+    AppearanceSettings(model,open)
     SettingsHeading(R.string.quick_access)
     SectionCard {
         AutomationSettings(model)
@@ -944,7 +941,7 @@ private fun History(model: TranscriptModel,copy: (String)->Boolean,open: (Transc
         dismissButton={TextButton(onClick={confirmClear=false}) {Text(stringResource(R.string.cancel))}}
     )
     val allItems=model.history
-    val items by key(allItems,search) {
+    val filteredItems by key(allItems,search) {
         produceState<List<Transcript>?>(initialValue=null) {
             value=withContext(Dispatchers.Default){filterHistory(allItems,search)}
         }
@@ -961,14 +958,14 @@ private fun History(model: TranscriptModel,copy: (String)->Boolean,open: (Transc
             }
             item {
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                    Text(stringResource(R.string.history_count,items?.size ?: 0,allItems.size),modifier=Modifier.weight(1f),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.history_count,filteredItems?.size ?: 0,allItems.size),modifier=Modifier.weight(1f),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     TextButton(onClick={confirmClear=true},enabled=!model.historyReadFailed && !model.historyRetrying) { Text(stringResource(R.string.move_all_trash)) }
                 }
             }
-            if(items==null) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-            else if(items.orEmpty().isEmpty()) item { SupportingText(stringResource(R.string.history_no_match)) }
+            if(filteredItems==null) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            else if(filteredItems.orEmpty().isEmpty()) item { SupportingText(stringResource(R.string.history_no_match)) }
         }
-        items(items.orEmpty(),key={it.id+"|"+it.provider.name}) { item ->
+        items(filteredItems.orEmpty(),key={it.id+"|"+it.provider.name}) { item ->
             val identity=item.id+"|"+item.provider.name
             val state=rememberSwipeToDismissBoxState(confirmValueChange={ value ->
                 if(value==SwipeToDismissBoxValue.EndToStart && !model.historyReadFailed && !model.historyRetrying) model.delete(item)
@@ -976,8 +973,8 @@ private fun History(model: TranscriptModel,copy: (String)->Boolean,open: (Transc
             })
             SwipeToDismissBox(state=state,enableDismissFromStartToEnd=false,enableDismissFromEndToStart=!model.historyReadFailed && !model.historyRetrying,
                 backgroundContent={
-                    Box(Modifier.fillMaxSize().background(Color(0xFFD9333E),MaterialTheme.shapes.medium).padding(horizontal=20.dp),contentAlignment=Alignment.CenterEnd) {
-                        Icon(painterResource(R.drawable.ic_trash),stringResource(R.string.move_to_trash),tint=Color.White)
+                    Box(Modifier.fillMaxSize().background(if(state.dismissDirection==SwipeToDismissBoxValue.EndToStart) Color(0xFFD9333E) else Color.Transparent,MaterialTheme.shapes.medium).padding(horizontal=20.dp),contentAlignment=Alignment.CenterEnd) {
+                        if(state.dismissDirection==SwipeToDismissBoxValue.EndToStart) Icon(painterResource(R.drawable.ic_trash),stringResource(R.string.move_to_trash),tint=Color.White)
                     }
                 }) {
                 Surface(color=MaterialTheme.colorScheme.surfaceContainerLow,shape=MaterialTheme.shapes.medium,modifier=Modifier.fillMaxWidth()) {
