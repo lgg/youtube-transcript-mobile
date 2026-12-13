@@ -1,6 +1,10 @@
 name: Quick install Pages
 on:
   workflow_call:
+    inputs:
+      refresh:
+        type: boolean
+        default: false
   workflow_dispatch:
   release:
     types: [published]
@@ -15,7 +19,9 @@ on:
       - 'docs/obtainium.json'
       - 'docs/android-release.json'
       - 'scripts/stage-android-release.py'
-      - '.github/workflows/pages.yml'
+      - 'docs/altstore.json'
+      - 'docs/ios-source-icon.png'
+      - 'altstore.json'
 permissions:
   contents: read
   pages: write
@@ -25,7 +31,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   deploy:
-    if: github.repository == 'lgg/youtube-transcript-mobile' && ((github.event_name != 'release' && github.ref == 'refs/heads/master') || (github.event_name == 'release' && startsWith(github.event.release.tag_name, 'android-v')))
+    if: github.repository == 'lgg/youtube-transcript-mobile' && (inputs.refresh == true || (github.event_name != 'release' && github.ref == 'refs/heads/master') || (github.event_name == 'release' && startsWith(github.event.release.tag_name, 'android-v')))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:
