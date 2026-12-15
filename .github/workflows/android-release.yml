@@ -6,6 +6,7 @@ on:
     paths:
       - 'scripts/android-ci.ps1'
       - 'scripts/android-build.ps1'
+      - 'scripts/android-sdk.ps1'
       - 'scripts/verify-mobile-metadata.py'
       - 'android/**'
       - '!android/README.md'
@@ -179,10 +180,7 @@ jobs:
           if ($expected -notmatch '^[0-9a-f]{64}$' -or $expected -ne $actual) { throw 'APK checksum mismatch' }
       - name: Prepare signing tools only
         shell: pwsh
-        run: |
-          $sdkmanager = Join-Path $env:ANDROID_HOME 'cmdline-tools/latest/bin/sdkmanager.bat'
-          & $sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
-          if ($LASTEXITCODE) { throw 'SDK setup failed' }
+        run: ./scripts/android-sdk.ps1
       - name: Prepare signing key
         env:
           GH_TOKEN: ${{ github.token }}
