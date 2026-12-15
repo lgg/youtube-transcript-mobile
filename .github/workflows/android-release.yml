@@ -2,12 +2,24 @@ name: Android
 on:
   pull_request:
     branches: [master]
-    types: [opened, synchronize, reopened, closed]
+    types: [opened, synchronize, reopened]
     paths:
       - 'scripts/android-ci.ps1'
       - 'scripts/android-build.ps1'
       - 'scripts/android-sdk.ps1'
       - 'scripts/verify-mobile-metadata.py'
+      - 'android/**'
+      - '!android/README.md'
+      - '!android/README.ru.md'
+  push:
+    branches: [master]
+    paths:
+      - 'scripts/android-ci.ps1'
+      - 'scripts/android-build.ps1'
+      - 'scripts/android-sdk.ps1'
+      - 'scripts/build-inputs.py'
+      - 'scripts/verify-mobile-metadata.py'
+      - '.github/workflows/android-release.yml'
       - 'android/**'
       - '!android/README.md'
       - '!android/README.ru.md'
@@ -141,7 +153,7 @@ jobs:
         run: ./scripts/android-ci.ps1 -Operation clean
   release-plan:
     if: >-
-      (github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'master') ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/master') ||
       (github.event_name == 'workflow_dispatch' && inputs.operation == 'release' && inputs.confirm && github.actor == github.repository_owner && github.ref == 'refs/heads/master')
     runs-on: ubuntu-latest
     outputs:
@@ -150,7 +162,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
       - id: plan
         env:
@@ -172,7 +184,7 @@ jobs:
     env:
       ANDROID_SIGNING_CERT_SHA256: ${{ vars.ANDROID_SIGNING_CERT_SHA256 }}
     needs: release-plan
-    if: needs.release-plan.outputs.run != ''
+    if: github.ref == 'refs/heads/master' && needs.release-plan.outputs.run != ''
     runs-on: windows-2022
     timeout-minutes: 15
     concurrency:
@@ -184,7 +196,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: actions/setup-java@v4
         with:
