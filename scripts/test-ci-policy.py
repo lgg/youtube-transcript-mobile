@@ -174,16 +174,19 @@ class AndroidSigningPolicy(unittest.TestCase):
     def test_release_uses_only_permanent_protected_signing(self):
         repo = ROOT.parent
         script = (repo / "scripts/android-ci.ps1").read_text()
+        store = (repo / "scripts/android-signing-store.ps1").read_text()
         workflow = (repo / ".github/workflows/android-release.yml").read_text()
         self.assertNotIn("-genkeypair", script)
-        self.assertIn("Get-ExpectedFingerprint", script)
-        self.assertIn("Permanent Android signing secrets are missing", script)
+        self.assertEqual(store.count("-genkeypair"), 1)
+        self.assertIn("An identity is already pinned", store)
+        self.assertIn("Refusing to replace it", store)
         self.assertIn("pinned permanent identity", script)
+        self.assertIn("Confirm-SigningStore", script)
+        self.assertIn("Get-SigningPassword", script)
         self.assertIn("environment: android-signing", workflow)
-        self.assertIn("secrets.ANDROID_RELEASE_KEYSTORE_BASE64", workflow)
-        self.assertIn("secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD", workflow)
         self.assertIn("vars.ANDROID_SIGNING_CERT_SHA256", workflow)
-        self.assertNotIn("secrets.ANDROID_RELEASE_KEYSTORE_BASE64", workflow.split("  release:\n", 1)[0])
+        self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", workflow)
+        self.assertIn("github.event.pull_request.user.login == github.repository_owner", workflow)
 
 
 if __name__ == "__main__":

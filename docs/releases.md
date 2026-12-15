@@ -13,12 +13,11 @@ Only application-changing PRs or an explicit verify operation invoke the planner
 
 ## Android release setup
 
-Android is distributed as a non-debuggable, signed sideload APK. Permanent signing requires a one-time owner-controlled provisioning of a private PKCS#12 keystore (alias `release`) into GitHub Actions environment `android-signing`:
-- environment secret `ANDROID_RELEASE_KEYSTORE_BASE64`: base64 of the PKCS#12 file;
-- environment secret `ANDROID_RELEASE_KEYSTORE_PASSWORD`: its password;
-- environment variable `ANDROID_SIGNING_CERT_SHA256`: the SHA-256 of the DER-encoded public certificate, without separators.
+Android is distributed as a non-debuggable, signed sideload APK. A permanent PKCS#12 key lives outside the checkout, runner temp, build cache and artifacts, in the dedicated Windows runner account's local application data directory `LGG/AndroidSigning/youtube-transcript-mobile`. Its password is protected by Windows user-scoped DPAPI and the directory is restricted to that account and SYSTEM.
 
-Restrict this environment to the master branch. Keep a separate encrypted recovery backup outside the repository. Never commit private key material, upload it as an artifact, or use a CI cache as the signing authority. Only the release job receives the secrets; verification and PR builds remain unsigned. The job restores a temporary key file, verifies its certificate against the pinned fingerprint before signing, verifies the final APK certificate and removes temporary material. Missing secrets or a changed certificate stop publication; there is no automatic replacement key.
+The owner-only master workflow dispatch `provision-signing` with confirmation creates the identity once. It never replaces an existing directory or creates a new key after a certificate has been pinned. Set the non-secret public certificate SHA-256 as environment variable `ANDROID_SIGNING_CERT_SHA256` in the master-only `android-signing` environment; `check-signing` validates the existing key. Normal publication checks the pin before signing and the APK certificate before publication. No key is transmitted, committed or uploaded as an artifact. Untrusted/fork PRs must not execute on the dedicated runner. Only trusted owner code should run on the signing account.
+
+The signing identity survives cache and artifact expiration and ordinary runner service restarts, but it does not survive loss of the Windows profile or machine without a separately protected recovery backup. Preserve the runner profile and signing store in the owner's encrypted system backup. The GitHub variable is a public fingerprint, not a private key backup. If the identity is missing, publication fails closed; do not generate a replacement. A move to a different signing host requires a controlled recovery/migration of the original key.
 
 The package ID remains unchanged. Releases through Android 1.8.0 used disposable signing certificates. The first release using the permanent identity requires a one-time migration from those versions; uninstalling clears local data, so export important transcripts first. Subsequent versions using the same key can update in place via Obtainium. Do not overwrite an existing version or rotate the signing key for ordinary builds.
 
