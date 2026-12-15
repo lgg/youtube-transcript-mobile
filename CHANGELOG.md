@@ -1,5 +1,14 @@
 # Changelog
 
+## Android 1.8.0
+
+- Four Settings tabs, global localized search and inline appearance, automation, profile and credential controls.
+- Customizable bottom navigation: labels, order, individual visibility and an independent hidden-bar mode, with reachable core destinations and reset.
+- Bounded foreground clipboard retries and revision tracking on resume/window focus; protect manually edited drafts and avoid duplicate requests.
+- Refine the Transcript input, Paste, result metadata, Refresh, text format and Copy/Save/Share controls while retaining the centered empty-state layout.
+- Use actual normalized timing data for availability; distinguish absent and unverified timed output and prevent copying or exporting empty or misleading timed text.
+- Android-only release; unchanged package ID and existing Obtainium filters. The current disposable signing policy still requires reinstalling when the certificate differs. Export important local data first.
+
 ## 1.7.0 — Android and iOS
 
 - Both platforms use the stable release channel, with plain version tags and stable-only update discovery.

@@ -13,11 +13,11 @@ Only application-changing PRs or an explicit verify operation invoke the planner
 
 ## Android release setup
 
-Android is distributed as a non-debuggable, automatically signed sideload APK. GitHub-hosted CI generates a disposable signing key for each unpublished version, signs the verified unsigned APK and verifies its signature, package, version and checksum. The key is deleted after publication. No repository secrets, local runner or manual setup are needed.
+Android is distributed as a non-debuggable, automatically signed sideload APK. The Android release job generates a disposable signing key for each unpublished version, signs the verified unsigned APK and verifies its signature, package, version and checksum. The key is deleted after publication. No repository signing secrets are needed.
 
 The package ID remains unchanged. Since the signing certificate changes between releases, upgrading an existing installation requires uninstalling the old app and installing the new APK. Uninstallation clears local app data; export important transcripts beforehand. Seamless in-place updates would require a persistent private signing key, which is intentionally not configured in this distribution mode.
 
-Publication is triggered by Android-changing or signing-script PR merges, or manual Android → release with confirm on master. It uses the retained verified APK, not Gradle. Current CI uses standard GitHub-hosted Windows runners, JDK 21, Android SDK 36 and Build Tools 36.0.0.
+Publication is triggered by Android-changing or signing-script PR merges, or manual Android → release with confirm on master. It uses the retained verified APK, not Gradle. Android build and signing jobs use the dedicated existing `youtube-transcript-mobile-runner-win-ci` self-hosted Windows runner, JDK 21, Android SDK 36 and Build Tools 36.0.0. Lightweight artifact planning and Pages remain separate; no iOS build recipe is changed.
 
 For Obtainium use the repository URL, stable releases, and APK regex `^YouTubeTranscript-Android-[0-9]+\.[0-9]+\.[0-9]+\.apk$`. Remove the old release title and preview-only APK filters.
 
