@@ -17,7 +17,7 @@ on:
       operation:
         description: Check tools, verify, build a debug APK, or publish a signed release
         type: choice
-        options: [preflight, verify, debug, release, provision-signing, check-signing]
+        options: [preflight, verify, debug, release, provision-signing, check-signing, check-hosted-signing]
         default: preflight
       confirm:
         description: Explicitly authorize manual operation
@@ -51,7 +51,7 @@ jobs:
     name: Build verified artifact
     needs: plan
     if: needs.plan.outputs.run == ''
-    runs-on: youtube-transcript-mobile-runner-win-ci
+    runs-on: windows-2022
     timeout-minutes: 45
     concurrency:
       group: android-build-${{ needs.plan.outputs.key }}
@@ -93,7 +93,7 @@ jobs:
           overwrite: true
   tools-or-debug:
     if: github.event_name == 'workflow_dispatch' && inputs.confirm && github.actor == github.repository_owner && (inputs.operation == 'preflight' || inputs.operation == 'debug')
-    runs-on: youtube-transcript-mobile-runner-win-ci
+    runs-on: windows-2022
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7.0.1
@@ -140,6 +140,32 @@ jobs:
       - if: inputs.operation == 'check-signing'
         shell: pwsh
         run: ./scripts/android-ci.ps1 -Operation check
+  hosted-signing-check:
+    if: github.event_name == 'workflow_dispatch' && inputs.confirm && github.actor == github.repository_owner && github.ref == 'refs/heads/master' && inputs.operation == 'check-hosted-signing'
+    environment: android-signing
+    runs-on: windows-2022
+    timeout-minutes: 10
+    env:
+      ANDROID_SIGNING_CERT_SHA256: ${{ vars.ANDROID_SIGNING_CERT_SHA256 }}
+      ANDROID_SIGNING_BACKEND: github
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Validate hosted signing identity
+        env:
+          ANDROID_RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
+          ANDROID_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
+        shell: pwsh
+        run: ./scripts/android-ci.ps1 -Operation check
+      - name: Remove temporary signing material
+        if: always()
+        shell: pwsh
+        run: ./scripts/android-ci.ps1 -Operation clean
   release-plan:
     if: >-
       (github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'master') ||
@@ -172,9 +198,10 @@ jobs:
     environment: android-signing
     env:
       ANDROID_SIGNING_CERT_SHA256: ${{ vars.ANDROID_SIGNING_CERT_SHA256 }}
+      ANDROID_SIGNING_BACKEND: ${{ vars.ANDROID_SIGNING_BACKEND }}
     needs: release-plan
     if: needs.release-plan.outputs.run != ''
-    runs-on: youtube-transcript-mobile-runner-win-ci
+    runs-on: ${{ vars.ANDROID_SIGNING_BACKEND == 'github' && 'windows-2022' || 'youtube-transcript-mobile-runner-win-ci' }}
     timeout-minutes: 15
     concurrency:
       group: android-publication
@@ -212,9 +239,13 @@ jobs:
       - name: Prepare signing key
         env:
           GH_TOKEN: ${{ github.token }}
+          ANDROID_RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
+          ANDROID_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
         shell: pwsh
         run: ./scripts/android-ci.ps1 -Operation prepare
       - name: Sign existing APK
+        env:
+          ANDROID_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
         shell: pwsh
         run: ./scripts/android-ci.ps1 -Operation release
       - name: Verify signature, version and publish
