@@ -174,27 +174,24 @@ class AndroidSigningPolicy(unittest.TestCase):
     def test_release_uses_only_permanent_protected_signing(self):
         repo = ROOT.parent
         script = (repo / "scripts/android-ci.ps1").read_text()
-        store = (repo / "scripts/android-signing-store.ps1").read_text()
+        init = (repo / "scripts/initialize-android-signing.py").read_text()
         workflow = (repo / ".github/workflows/android-release.yml").read_text()
         self.assertNotIn("-genkeypair", script)
-        self.assertEqual(store.count("-genkeypair"), 1)
-        self.assertIn("An identity is already pinned", store)
-        self.assertIn("Refusing to replace it", store)
+        self.assertNotIn("self-hosted", workflow)
+        self.assertNotIn("youtube-transcript-mobile-runner-win-ci", workflow)
+        self.assertNotIn("ANDROID_SIGNING_BACKEND", workflow)
         self.assertIn("pinned permanent identity", script)
-        self.assertIn("Confirm-SigningStore", script)
-        self.assertIn("Get-SigningPassword", script)
         self.assertIn("Confirm-HostedSigning", script)
-        self.assertIn("GitHub signing secrets are missing", script)
-        self.assertIn("secrets.ANDROID_RELEASE_KEYSTORE_BASE64", workflow)
+        self.assertIn("GitHub signing secret is missing", script)
+        self.assertIn("secrets.ANDROID_SIGNING_BUNDLE", workflow)
         self.assertIn("check-hosted-signing", workflow)
-        self.assertIn("vars.ANDROID_SIGNING_BACKEND == 'github' && 'windows-2022'", workflow)
-        for job in ("verify", "tools-or-debug", "hosted-signing-check"):
+        self.assertIn("Refusing to overwrite", init)
+        self.assertIn("environment: android-signing-cloud", workflow)
+        self.assertIn("vars.ANDROID_SIGNING_CERT_SHA256", workflow)
+        for job in ("verify", "tools-or-debug", "hosted-signing-check", "release"):
             section = workflow.split("  " + job + ":\n", 1)[1]
             self.assertIn("runs-on: windows-2022", section.split("\n    steps:", 1)[0])
-        self.assertIn("environment: android-signing", workflow)
-        self.assertIn("vars.ANDROID_SIGNING_CERT_SHA256", workflow)
-        self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", workflow)
-        self.assertIn("github.event.pull_request.user.login == github.repository_owner", workflow)
+        self.assertNotIn("secrets.ANDROID_SIGNING_BUNDLE", workflow.split("  hosted-signing-check:", 1)[0])
 
 
 if __name__ == "__main__":
