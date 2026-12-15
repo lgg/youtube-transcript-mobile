@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('provision','check','prepare','release','publish','clean')]
+    [ValidateSet('check','prepare','release','publish','clean')]
     [string]$Operation
 )
 $ErrorActionPreference = 'Stop'
@@ -41,18 +41,39 @@ function Get-ExpectedFingerprint {
     return $expected.ToLowerInvariant()
 }
 
-. (Join-Path $PSScriptRoot 'android-signing-store.ps1')
+function Get-SigningCertificate {
+    param([string]$Key)
+    $certificate = Join-Path $env:RUNNER_TEMP ("yt-signing-cert-" + [guid]::NewGuid().ToString('N') + ".der")
+    try {
+        Invoke-Checked keytool @('-exportcert','-storetype','PKCS12','-keystore',$Key,'-alias','release','-storepass:env','ANDROID_RELEASE_KEYSTORE_PASSWORD','-file',$certificate)
+        return (Get-FileHash $certificate -Algorithm SHA256).Hash.ToLowerInvariant()
+    } finally {
+        if (Test-Path -LiteralPath $certificate) { Remove-Item -LiteralPath $certificate -Force }
+    }
+}
+
+function Read-SigningBundle {
+    if ([string]::IsNullOrWhiteSpace($env:ANDROID_SIGNING_BUNDLE)) {
+        throw 'GitHub signing secret is missing. Run the owner bootstrap once; no replacement key will be generated.'
+    }
+    try { $bundle = $env:ANDROID_SIGNING_BUNDLE | ConvertFrom-Json -ErrorAction Stop }
+    catch { throw 'Signing bundle is not valid JSON.' }
+    if ($bundle.version -ne 1 -or $bundle.password -notmatch '^[A-Za-z0-9+/=]{40,100}$' -or
+        $bundle.keystore -notmatch '^[A-Za-z0-9+/=]+$') { throw 'Invalid signing bundle schema.' }
+    # The bundle is a GitHub secret; additionally mask its individual fields.
+    Write-Host "::add-mask::$($bundle.password)"
+    Write-Host "::add-mask::$($bundle.keystore)"
+    return $bundle
+}
 
 function Confirm-HostedSigning {
     $expected = Get-ExpectedFingerprint
-    if ([string]::IsNullOrWhiteSpace($env:ANDROID_RELEASE_KEYSTORE_BASE64) -or
-        [string]::IsNullOrWhiteSpace($env:ANDROID_RELEASE_KEYSTORE_PASSWORD)) {
-        throw 'GitHub signing secrets are missing. No replacement key will be generated.'
-    }
+    $bundle = Read-SigningBundle
     $key = Get-KeyPath
     if (Test-Path -LiteralPath $key) { throw 'Temporary signing key already exists.' }
     try {
-        $material = [Convert]::FromBase64String($env:ANDROID_RELEASE_KEYSTORE_BASE64.Trim())
+        $env:ANDROID_RELEASE_KEYSTORE_PASSWORD = $bundle.password
+        $material = [Convert]::FromBase64String($bundle.keystore)
         try { [IO.File]::WriteAllBytes($key,$material) }
         finally { [Array]::Clear($material,0,$material.Length) }
         $actual = Get-SigningCertificate $key
@@ -61,15 +82,11 @@ function Confirm-HostedSigning {
     } catch {
         if (Test-Path -LiteralPath $key) { Remove-Item -LiteralPath $key -Force }
         throw
-    }
+    } finally { Remove-Item Env:ANDROID_RELEASE_KEYSTORE_PASSWORD -ErrorAction SilentlyContinue }
 }
 
 switch ($Operation) {
-    'provision' { Initialize-SigningStore }
-    'check' {
-        if ($env:ANDROID_SIGNING_BACKEND -eq 'github') { Confirm-HostedSigning }
-        else { Confirm-SigningStore }
-    }
+    'check' { Confirm-HostedSigning }
     'prepare' {
         if (-not (Get-Command gh.exe -CommandType Application -ErrorAction SilentlyContinue)) {
             throw 'GitHub CLI gh.exe is required for release. No installation attempted.'
@@ -79,19 +96,14 @@ switch ($Operation) {
         $tags = & gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" --paginate --jq '.[].tag_name'
         if ($LASTEXITCODE -ne 0) { throw 'Could not list releases' }
         if ($version.Tag -in $tags) { throw 'Release already exists; increment version and code.' }
-        if ($env:ANDROID_SIGNING_BACKEND -eq 'github') { Confirm-HostedSigning }
-        else { Confirm-SigningStore }
+        Confirm-HostedSigning
     }
     'release' {
-        if ($env:ANDROID_SIGNING_BACKEND -eq 'github') {
-            $key = Get-KeyPath
-            if (-not (Test-Path -LiteralPath $key) -or [string]::IsNullOrWhiteSpace($env:ANDROID_RELEASE_KEYSTORE_PASSWORD)) { throw 'Verified hosted signing material missing.' }
-            if ((Get-SigningCertificate $key) -ne (Get-ExpectedFingerprint)) { throw 'Hosted signing certificate differs from pinned permanent identity.' }
-        } else {
-            Confirm-SigningStore
-            $key = Join-Path (Get-SigningStore) 'release.p12'
-            $env:ANDROID_RELEASE_KEYSTORE_PASSWORD = Get-SigningPassword
-        }
+        $key = Get-KeyPath
+        if (-not (Test-Path -LiteralPath $key -PathType Leaf)) { throw 'Verified hosted signing material missing.' }
+        $bundle = Read-SigningBundle
+        $env:ANDROID_RELEASE_KEYSTORE_PASSWORD = $bundle.password
+        if ((Get-SigningCertificate $key) -ne (Get-ExpectedFingerprint)) { throw 'Hosted signing certificate differs from pinned permanent identity.' }
         $apk = 'android/app/build/outputs/apk/release/app-release.apk'
         $unsigned = 'android/app/build/outputs/apk/release/app-release-unsigned.apk'
         if (-not (Test-Path $unsigned)) { throw 'Verified unsigned APK missing; run verification first.' }
