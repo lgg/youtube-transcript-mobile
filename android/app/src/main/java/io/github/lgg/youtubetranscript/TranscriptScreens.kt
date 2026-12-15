@@ -439,6 +439,7 @@ private fun TranscriptPager(index: Int, count: Int, select: (Int) -> Unit, modif
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SettingsHome(model: TranscriptModel, open: (String) -> Unit, openProvider: (Provider) -> Unit) {
     val context=LocalContext.current
@@ -478,12 +479,11 @@ private fun SettingsHome(model: TranscriptModel, open: (String) -> Unit, openPro
         OutlinedTextField(value=query,onValueChange={query=it.take(160)},label={Text(stringResource(R.string.settings_search))},
             modifier=Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=8.dp),singleLine=true,
             trailingIcon={if(query.isNotEmpty()) IconButton(onClick={query="";focus.clearFocus();keyboard?.hide()}){Icon(painterResource(R.drawable.ic_clear),stringResource(R.string.clear_search))}})
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=12.dp),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+        ScrollableTabRow(selectedTabIndex=selected,edgePadding=12.dp) {
             tabs.forEachIndexed { index,label ->
-                FilterChip(selected=selected==index,onClick={selected=index},label={Text(stringResource(label),maxLines=1)})
+                Tab(selected=selected==index,onClick={selected=index},text={Text(stringResource(label),maxLines=1)})
             }
         }
-        HorizontalDivider()
         if(query.isNotBlank()) {
             val resultScroll=rememberScrollState()
             Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(resultScroll).padding(20.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -505,7 +505,8 @@ private fun SettingsHome(model: TranscriptModel, open: (String) -> Unit, openPro
                                 Text(stringResource(entry.label),style=MaterialTheme.typography.bodyLarge)
                                 SupportingText(stringResource(tabs[entry.tab]))
                             }
-                            Switch(checked=toggle.checked,onCheckedChange=toggle.update,enabled=toggle.enabled)
+                            val label=stringResource(entry.label)
+                            Switch(checked=toggle.checked,onCheckedChange=toggle.update,enabled=toggle.enabled,modifier=Modifier.semantics {contentDescription=label})
                         }
                     } else SettingsRow(stringResource(entry.label),stringResource(tabs[entry.tab])) {
                         selected=entry.tab;target=entry.section;query="";focus.clearFocus();keyboard?.hide()
@@ -608,7 +609,7 @@ private val settingsEntries=listOf(
     SettingEntry("timeout",3,"chain",R.string.settings_timeout,listOf(R.string.single_timeout)),
     SettingEntry("order",3,"order",R.string.active_chain,listOf(R.string.available_providers,R.string.add_chain_provider,R.string.move_up,R.string.move_down)),
     SettingEntry("keys",3,"keys",R.string.keys,listOf(R.string.api_key,R.string.replace_key,R.string.keys_intro)),
-    SettingEntry("custom",3,"custom",R.string.custom_providers,listOf(R.string.add_custom_provider,R.string.custom_endpoint,R.string.custom_parameter,R.string.custom_path))
+    SettingEntry("custom",3,"custom",R.string.custom_providers,listOf(R.string.add_custom_provider,R.string.custom_endpoint,R.string.custom_parameter,R.string.custom_path,R.string.custom_name,R.string.custom_https,R.string.custom_send_id,R.string.custom_text_field,R.string.custom_start_field,R.string.custom_header,R.string.custom_bearer,R.string.custom_delete_key,R.string.custom_test,R.string.custom_delete))
 )
 
 @Composable
@@ -650,7 +651,7 @@ private fun NavigationSettings(model:TranscriptModel) {
             val label=stringResource(destinations.getValue(route))
             val currentModel by rememberUpdatedState(model)
             Row(Modifier.fillMaxWidth().heightIn(min=56.dp),verticalAlignment=Alignment.CenterVertically) {
-                Icon(painterResource(R.drawable.ic_more),stringResource(R.string.navigation_drag),Modifier.size(40.dp).pointerInput(route,rowHeight) {
+                Icon(painterResource(R.drawable.ic_drag_handle),stringResource(R.string.navigation_drag),Modifier.size(40.dp).pointerInput(route,rowHeight) {
                     var offset=0f
                     detectDragGesturesAfterLongPress(onDragStart={offset=0f},onDragEnd={offset=0f},onDragCancel={offset=0f}) { change,amount ->
                         change.consume()
