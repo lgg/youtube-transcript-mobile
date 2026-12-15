@@ -81,6 +81,11 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
         updateTranscriptResult(null); failure = null
     }
     fun chainAvailable(value: Provider) = !value.requiresKey || (storedKeys[value] == true && keyStatuses[value] != KeyStatus.SAVING)
+    internal var navigation by mutableStateOf(storage.navigation); private set
+    internal fun selectNavigation(value: NavigationPreferences) { navigation=value; storage.navigation=value }
+    internal var manualDraft by mutableStateOf(state.get<Boolean>("manualDraft") == true); private set
+    fun editInputValue(value: String) { setInputValue(value); manualDraft=value.isNotBlank(); state["manualDraft"]=manualDraft }
+    private fun clearManualDraft() { manualDraft=false; state["manualDraft"]=false }
     var theme by mutableStateOf(storage.theme); private set
     var autoPaste by mutableStateOf(storage.autoPaste); private set
     var autoFetch by mutableStateOf(storage.autoFetch); private set
@@ -264,6 +269,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     }
 
     fun setInputValue(value: String) {
+        clearManualDraft()
         val bounded = value.take(32768)
         if (bounded == input) return
         cancel()
@@ -407,6 +413,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     }
 
     fun get(refresh: Boolean = false) {
+        clearManualDraft()
         if (busy || !ready || completion!=null || (!chainEnabled && keyStatuses[provider] == KeyStatus.SAVING)) return
         val request=pendingAutomation
         pendingAutomation=null

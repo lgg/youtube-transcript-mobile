@@ -110,7 +110,10 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Boo
         var seenEntry by rememberSaveable { mutableIntStateOf(model.entryVersion) }
         LaunchedEffect(model.entryVersion) { if(seenEntry != model.entryVersion) { screen = "main"; seenEntry = model.entryVersion } }
         LaunchedEffect(screen,model.ready) { onMain(screen == "main") }
-        val roots=listOf("guide","main","history","settings")
+        val roots=defaultNavigationOrder
+        val navigation=model.navigation
+        val tabRoutes=navigation.tabs
+        val destinations=listOf(Triple("guide",R.string.setup_guide,R.drawable.ic_guide),Triple("main",R.string.transcript_tab,R.drawable.ic_transcript),Triple("history",R.string.history,R.drawable.ic_history),Triple("settings",R.string.settings,R.drawable.ic_settings))
         var providerReturn by rememberSaveable { mutableStateOf("settings") }
         var permissionsReturn by rememberSaveable { mutableStateOf("settings") }
         val back = {
@@ -140,24 +143,19 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Boo
             else -> "settings"
         }
         Scaffold(containerColor=MaterialTheme.colorScheme.background,snackbarHost={SnackbarHost(snackbar)}, bottomBar={
-            if(WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)==0) {
+            if(tabRoutes.isNotEmpty() && WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)==0) {
                 Surface(color=MaterialTheme.colorScheme.surface) {
                     Column {
                         HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
                         NavigationBar(containerColor=MaterialTheme.colorScheme.surface,tonalElevation=0.dp,modifier=Modifier.heightIn(min=64.dp)) {
-                            listOf(
-                                Triple("guide",R.string.setup_guide,R.drawable.ic_guide),
-                                Triple("main",R.string.transcript_tab,R.drawable.ic_transcript),
-                                Triple("history",R.string.history,R.drawable.ic_history),
-                                Triple("settings",R.string.settings,R.drawable.ic_settings)
-                            ).forEach { (route,label,icon) ->
+                            tabRoutes.mapNotNull { route -> destinations.firstOrNull { it.first==route } }.forEach { (route,label,icon) ->
                                 NavigationBarItem(selected=selectedTab==route,onClick={
                                     mainFocus.clearFocus();mainKeyboard?.hide()
                                     if(route=="settings") providerReturn="settings"
                                     screen=route
-                                },icon={Icon(painterResource(icon),null,modifier=Modifier.size(24.dp))},
-                                    label={Text(stringResource(label),maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.labelSmall)},
-                                    alwaysShowLabel=true,colors=NavigationBarItemDefaults.colors(indicatorColor=MaterialTheme.colorScheme.surfaceContainerHigh))
+                                },icon={Icon(painterResource(icon),if(navigation.showLabels) null else stringResource(label),modifier=Modifier.size(24.dp))},
+                                    label=if(navigation.showLabels) ({Text(stringResource(label),maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.labelSmall)}) else null,
+                                    alwaysShowLabel=navigation.showLabels,colors=NavigationBarItemDefaults.colors(indicatorColor=MaterialTheme.colorScheme.surfaceContainerHigh))
                             }
                         }
                     }
@@ -170,7 +168,16 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Boo
                     else stringResource(when(screen) {"settings" -> R.string.settings; "history" -> R.string.history; "trash" -> R.string.trash; "appearance" -> R.string.appearance; "name" -> R.string.display_title; "icon" -> R.string.app_icon; "permissions" -> R.string.permissions; "quick" -> R.string.quick_access; "guide" -> R.string.setup_guide; "providers" -> R.string.providers; "about" -> R.string.about; else -> R.string.app_name}),
                     style=MaterialTheme.typography.titleLarge,maxLines=1,overflow=TextOverflow.Ellipsis)
             },navigationIcon={if(screen !in roots) IconButton(onClick=back) {Icon(painterResource(R.drawable.ic_back),stringResource(R.string.back))}},
-            actions={if(screen=="history") IconButton(onClick={screen="trash"}) {Icon(painterResource(R.drawable.ic_trash),stringResource(R.string.trash))}})
+            actions={
+                if(screen=="history") IconButton(onClick={screen="trash"}) {Icon(painterResource(R.drawable.ic_trash),stringResource(R.string.trash))}
+                if(screen=="main") {
+                    destinations.filter { it.first in listOf("history","settings") && it.first !in tabRoutes }.forEach { (route,label,icon) ->
+                        IconButton(onClick={mainFocus.clearFocus();mainKeyboard?.hide();screen=route}) { Icon(painterResource(icon),stringResource(label)) }
+                    }
+                } else if(screen in roots && "main" !in tabRoutes) {
+                    IconButton(onClick={mainFocus.clearFocus();mainKeyboard?.hide();screen="main"}) {Icon(painterResource(R.drawable.ic_transcript),stringResource(R.string.transcript_tab))}
+                }
+            })
         }) { padding ->
             Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding().then(
                 if(screen=="main" && model.result==null) Modifier.pointerInput(Unit) { detectTapGestures { mainFocus.clearFocus(); mainKeyboard?.hide() } } else Modifier
@@ -242,7 +249,7 @@ private fun MainScreen(
         }
         Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             OutlinedTextField(
-                value=model.input,onValueChange=model::setInputValue,label={Text(stringResource(R.string.url))},
+                value=model.input,onValueChange=model::editInputValue,label={Text(stringResource(R.string.url))},
                 isError=model.failure==Failure.INVALID,
                 supportingText=if(model.failure==Failure.INVALID) ({ Text(stringResource(R.string.invalid)) }) else null,
                 singleLine=true,modifier=Modifier.fillMaxWidth(),

@@ -55,6 +55,9 @@ class Storage(context: Context) {
             return migrated
         }
         set(value) { prefs.edit { putString("chainProfilesV1",encodeChainProfiles(value)) } }
+    internal var navigation: NavigationPreferences
+        get() = NavigationPreferences.decode(prefs.getString("navigationV1",null))
+        set(value) { prefs.edit { putString("navigationV1",value.encode()) } }
     var theme: String
         get() = prefs.getString("theme","system") ?: "system"
         set(value) { prefs.edit { putString("theme",value) } }
