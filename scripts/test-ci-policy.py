@@ -183,6 +183,14 @@ class AndroidSigningPolicy(unittest.TestCase):
         self.assertIn("pinned permanent identity", script)
         self.assertIn("Confirm-SigningStore", script)
         self.assertIn("Get-SigningPassword", script)
+        self.assertIn("Confirm-HostedSigning", script)
+        self.assertIn("GitHub signing secrets are missing", script)
+        self.assertIn("secrets.ANDROID_RELEASE_KEYSTORE_BASE64", workflow)
+        self.assertIn("check-hosted-signing", workflow)
+        self.assertIn("vars.ANDROID_SIGNING_BACKEND == 'github' && 'windows-2022'", workflow)
+        for job in ("verify", "tools-or-debug", "hosted-signing-check"):
+            section = workflow.split("  " + job + ":\n", 1)[1]
+            self.assertIn("runs-on: windows-2022", section.split("\n    steps:", 1)[0])
         self.assertIn("environment: android-signing", workflow)
         self.assertIn("vars.ANDROID_SIGNING_CERT_SHA256", workflow)
         self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", workflow)

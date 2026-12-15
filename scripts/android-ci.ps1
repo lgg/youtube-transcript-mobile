@@ -43,9 +43,33 @@ function Get-ExpectedFingerprint {
 
 . (Join-Path $PSScriptRoot 'android-signing-store.ps1')
 
+function Confirm-HostedSigning {
+    $expected = Get-ExpectedFingerprint
+    if ([string]::IsNullOrWhiteSpace($env:ANDROID_RELEASE_KEYSTORE_BASE64) -or
+        [string]::IsNullOrWhiteSpace($env:ANDROID_RELEASE_KEYSTORE_PASSWORD)) {
+        throw 'GitHub signing secrets are missing. No replacement key will be generated.'
+    }
+    $key = Get-KeyPath
+    if (Test-Path -LiteralPath $key) { throw 'Temporary signing key already exists.' }
+    try {
+        $material = [Convert]::FromBase64String($env:ANDROID_RELEASE_KEYSTORE_BASE64.Trim())
+        try { [IO.File]::WriteAllBytes($key,$material) }
+        finally { [Array]::Clear($material,0,$material.Length) }
+        $actual = Get-SigningCertificate $key
+        if ($actual -ne $expected) { throw 'Hosted signing certificate differs from pinned permanent identity.' }
+        Write-Output "ANDROID_SIGNING_CERT_SHA256=$actual"
+    } catch {
+        if (Test-Path -LiteralPath $key) { Remove-Item -LiteralPath $key -Force }
+        throw
+    }
+}
+
 switch ($Operation) {
     'provision' { Initialize-SigningStore }
-    'check' { Confirm-SigningStore }
+    'check' {
+        if ($env:ANDROID_SIGNING_BACKEND -eq 'github') { Confirm-HostedSigning }
+        else { Confirm-SigningStore }
+    }
     'prepare' {
         if (-not (Get-Command gh.exe -CommandType Application -ErrorAction SilentlyContinue)) {
             throw 'GitHub CLI gh.exe is required for release. No installation attempted.'
@@ -55,18 +79,25 @@ switch ($Operation) {
         $tags = & gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" --paginate --jq '.[].tag_name'
         if ($LASTEXITCODE -ne 0) { throw 'Could not list releases' }
         if ($version.Tag -in $tags) { throw 'Release already exists; increment version and code.' }
-        Confirm-SigningStore
+        if ($env:ANDROID_SIGNING_BACKEND -eq 'github') { Confirm-HostedSigning }
+        else { Confirm-SigningStore }
     }
     'release' {
-        Confirm-SigningStore
-        $key = Join-Path (Get-SigningStore) 'release.p12'
+        if ($env:ANDROID_SIGNING_BACKEND -eq 'github') {
+            $key = Get-KeyPath
+            if (-not (Test-Path -LiteralPath $key) -or [string]::IsNullOrWhiteSpace($env:ANDROID_RELEASE_KEYSTORE_PASSWORD)) { throw 'Verified hosted signing material missing.' }
+            if ((Get-SigningCertificate $key) -ne (Get-ExpectedFingerprint)) { throw 'Hosted signing certificate differs from pinned permanent identity.' }
+        } else {
+            Confirm-SigningStore
+            $key = Join-Path (Get-SigningStore) 'release.p12'
+            $env:ANDROID_RELEASE_KEYSTORE_PASSWORD = Get-SigningPassword
+        }
         $apk = 'android/app/build/outputs/apk/release/app-release.apk'
         $unsigned = 'android/app/build/outputs/apk/release/app-release-unsigned.apk'
         if (-not (Test-Path $unsigned)) { throw 'Verified unsigned APK missing; run verification first.' }
         $tools = Join-Path (Get-Sdk) 'build-tools/36.0.0'
         $aligned = Join-Path $env:RUNNER_TEMP 'release-aligned.apk'
         Invoke-Checked (Join-Path $tools 'zipalign.exe') @('-f','-P','16','4',$unsigned,$aligned)
-        $env:ANDROID_RELEASE_KEYSTORE_PASSWORD = Get-SigningPassword
         try {
             Invoke-Checked (Join-Path $tools 'apksigner.bat') @('sign','--ks',$key,'--ks-type','PKCS12','--ks-key-alias','release','--ks-pass','env:ANDROID_RELEASE_KEYSTORE_PASSWORD','--key-pass','env:ANDROID_RELEASE_KEYSTORE_PASSWORD','--out',$apk,$aligned)
         } finally { Remove-Item Env:ANDROID_RELEASE_KEYSTORE_PASSWORD -ErrorAction SilentlyContinue }
