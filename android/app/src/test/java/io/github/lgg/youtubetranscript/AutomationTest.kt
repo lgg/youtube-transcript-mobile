@@ -47,6 +47,14 @@ class AutomationTest {
         assertNull(AutomationRequest.parseExternal("x".repeat(32769)))
         assertEquals(id,AutomationRequest.parseExternal("https://youtu.be/"+id)?.video)
     }
+    @Test fun singleProviderTimeoutIsIndependentOfChainPreset() {
+        val profiles=defaultChainProfiles(listOf(Provider.FREE,Provider.TUBE),30)
+        assertEquals(90L,resolveFetchSelection(null,Provider.TUBE,false,profiles,Provider.entries).perProviderTimeout)
+        assertEquals(15L,resolveFetchSelection(null,Provider.TUBE,false,profiles,Provider.entries,15).perProviderTimeout)
+        assertEquals(45L,resolveFetchSelection(AutomationRequest(id,provider="FREE"),Provider.TUBE,true,profiles,Provider.entries,45).perProviderTimeout)
+        assertEquals(30L,resolveFetchSelection(null,Provider.TUBE,true,profiles,Provider.entries,90).perProviderTimeout)
+        assertThrows(IllegalArgumentException::class.java) { resolveFetchSelection(null,Provider.TUBE,false,profiles,Provider.entries,0) }
+    }
     @Test fun callbacksEncodeWithoutTruncationOrInjection() {
         val r=AutomationRequest(id,requestId="request-1",success="shortcuts://callback?token=abc",error="app://error",cancel="app://cancel")
         assertEquals("shortcuts://callback?token=abc&status=success&request_id=request-1&result=a%2Bb%26c%0A",r.callbackUrl(AutomationStatus.SUCCESS,"a+b&c\n"))
