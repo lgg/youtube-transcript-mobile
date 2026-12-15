@@ -82,7 +82,7 @@ The recommended way to install on Android and iOS: automatic platform detection,
 
 </div>
 
-**Android signing:** APKs are automatically signed on GitHub Actions without manual key setup. Uninstall the previous version before installing an APK with a different signature (local data is erased); export important transcripts first. Each new release uses a new signing identity.
+**Android signing:** APKs are automatically signed on GitHub Actions without manual key setup. Uninstall the previous version before installing an APK with a different signature (local data is erased); export important transcripts first. Android releases from 1.8.1 onward use the permanent signing identity; compatible releases update in place.
 
 ### Manual installation
 

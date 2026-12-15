@@ -1,5 +1,13 @@
 # Changelog
 
+## Android 1.8.3
+
+- Configure single-provider timeout independently from chain presets; apply it to foreground and authorized background requests.
+- Scroll the clipboard toggle to the top and pulse its outline three times after navigation from Transcript.
+- Put diagnostics first in Features, align provider key help, and add a searchable language picker.
+- Add an offline native installation and updates guide, clarify all automation controls and privacy disclosures.
+- Preserve the signing identity, update source and existing settings; iOS unchanged.
+
 ## Android 1.8.2
 
 - Isolate settings tab composition, unify General cards and remove duplicate automation switches from Guide.

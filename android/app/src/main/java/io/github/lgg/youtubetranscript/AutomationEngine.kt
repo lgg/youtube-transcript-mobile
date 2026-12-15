@@ -14,11 +14,12 @@ internal object AutomationRuntime {
 internal data class AutomationCompletion(val request: AutomationRequest,val status: AutomationStatus,val payload: String="")
 internal data class FetchSelection(val sources: List<Provider>,val sequential: Boolean,val perProviderTimeout: Long)
 
-internal fun resolveFetchSelection(request: AutomationRequest?,selected: Provider,chainEnabled: Boolean,profiles: ChainProfiles,catalog: List<Provider>): FetchSelection {
+internal fun resolveFetchSelection(request: AutomationRequest?,selected: Provider,chainEnabled: Boolean,profiles: ChainProfiles,catalog: List<Provider>,singleTimeout:Int=90): FetchSelection {
+    require(validChainTimeout(singleTimeout))
     request?.provider?.let { name ->
         val matches=catalog.filter { it.name==name || it.label==name }
         require(matches.size==1)
-        return FetchSelection(matches, false,90)
+        return FetchSelection(matches, false,singleTimeout.toLong())
     }
     val profile=request?.profile?.let { name ->
         val matches=profiles.items.filter { it.id==name || it.name==name }
@@ -26,7 +27,7 @@ internal fun resolveFetchSelection(request: AutomationRequest?,selected: Provide
         matches.single()
     } ?: profiles.active
     return if(chainEnabled || request?.profile!=null) FetchSelection(profile.enabledProviders,true,profile.timeoutSeconds.toLong())
-        else FetchSelection(listOf(selected),false,90)
+        else FetchSelection(listOf(selected),false,singleTimeout.toLong())
 }
 
 /** The same provider/cache/fallback execution path serves interactive and automation calls. */
@@ -54,7 +55,7 @@ internal suspend fun executeBackground(storage: Storage,request: AutomationReque
     if(!authorized()) throw SecurityException("unauthorized")
     val config=withContext(Dispatchers.IO) { storage.customProviders }
     val selection=resolveFetchSelection(request,storage.provider,storage.chainEnabled,storage.chainProfiles,
-        orderedProviders+config.map { it.provider })
+        orderedProviders+config.map { it.provider },storage.singleProviderTimeout)
     val cache=withContext(Dispatchers.IO) {
         mergeHistory(storage.pendingExternal().getOrDefault(emptyList()),storage.history().getOrDefault(emptyList()))
     }

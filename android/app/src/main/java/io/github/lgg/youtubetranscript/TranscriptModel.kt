@@ -34,6 +34,8 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     val activeChain: ChainProfile get() = chainProfiles.active
     val chain: List<Provider> get() = activeChain.enabledProviders
     val chainTimeoutSeconds: Int get() = activeChain.timeoutSeconds
+    var singleProviderTimeout by mutableIntStateOf(storage.singleProviderTimeout); private set
+    fun selectSingleProviderTimeout(value:Int) { if(ready && !busy && validChainTimeout(value)) {storage.singleProviderTimeout=value;singleProviderTimeout=value} }
     var attemptStartedMs by mutableStateOf(0L); private set
     private fun updateProfiles(value: ChainProfiles): Boolean {
         if (!ready || busy || !value.isValid()) return false
@@ -426,7 +428,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
         val id = Video.parse(input) ?: run { failure = Failure.INVALID; return }
         clearManualDraft()
         val selection=try {
-            resolveFetchSelection(request,provider,chainEnabled,chainProfiles,catalog)
+            resolveFetchSelection(request,provider,chainEnabled,chainProfiles,catalog,singleProviderTimeout)
         } catch (_: IllegalArgumentException) {
             failure=Failure.INVALID
             request?.let { completion=AutomationCompletion(it,AutomationStatus.ERROR,"invalid_selection") }
@@ -519,7 +521,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     suspend fun testCustom(profile: CustomProvider, video: String, token: String): Transcript {
         val id = Video.parse(video) ?: throw TranscriptException(Failure.INVALID)
         val key = token.ifEmpty { if(profile.authHeader.isNotEmpty()) withContext(Dispatchers.IO) { storage.key(profile.provider) } else "" }
-        return ProviderClient().get(profile.provider,id,key,chainTimeoutSeconds.toLong(),profile)
+        return ProviderClient().get(profile.provider,id,key,(if(chainEnabled) chainTimeoutSeconds else singleProviderTimeout).toLong(),profile)
     }
 
     suspend fun saveCustom(profile: CustomProvider, token: String): Boolean = withContext(NonCancellable) {

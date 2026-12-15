@@ -33,6 +33,9 @@ class Storage(context: Context) {
     var provider: Provider
         get() = resolveProvider(prefs.getString("provider","TUBE").orEmpty()) ?: Provider.TUBE
         set(value) { prefs.edit { putString("provider",value.name) } }
+    var singleProviderTimeout: Int
+        get() = prefs.getInt("singleProviderTimeout",90).takeIf(::validChainTimeout) ?: 90
+        set(value) { if(validChainTimeout(value)) prefs.edit { putInt("singleProviderTimeout",value) } }
     val chainEnabled: Boolean
         get() = prefs.getBoolean("chainEnabled",false)
     fun saveChainMode(enabled: Boolean,profiles: ChainProfiles) {
