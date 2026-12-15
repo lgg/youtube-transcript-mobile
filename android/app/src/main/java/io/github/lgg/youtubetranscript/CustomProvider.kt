@@ -56,6 +56,7 @@ data class CustomProvider(
         var title = video
         var language: String? = null
         var timed: String? = null
+        var timingUnverified=false
         val plain = if(format == "text") {
             if(mime?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT) != "text/plain") malformed()
             clean(body)
@@ -89,6 +90,7 @@ data class CustomProvider(
                         if(lines.isNotEmpty()) lines.append('\n')
                         lines.append(text)
                         val raw=row.opt(startField)
+                        if(raw!=null && raw!=JSONObject.NULL) timingUnverified=true
                         val start=(raw as? Number)?.toDouble()
                         if(complete && start!=null && start.isFinite() && start in 0.0..315360000.0 && start>=last) {
                             last=start
@@ -106,7 +108,11 @@ data class CustomProvider(
                 else -> malformed()
             }
         }
-        return Transcript(video,provider,title,plain,timed,language=language)
+        val split=if(timed==null) splitTimestampedText(plain) else null
+        val normalizedPlain=split?.first ?: plain
+        val normalizedTimed=split?.second ?: timed
+        val ambiguous=normalizedTimed==null && (timingUnverified || Regex("\\d{1,7}:\\d{2}").containsMatchIn(plain))
+        return Transcript(video,provider,title,normalizedPlain,normalizedTimed,language=language,timingAbsent=normalizedTimed==null && !ambiguous)
     }
 
     fun encode(): JSONObject = JSONObject().put("id",id).put("name",name).put("endpoint",endpoint)

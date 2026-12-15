@@ -81,6 +81,12 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
         updateTranscriptResult(null); failure = null
     }
     fun chainAvailable(value: Provider) = !value.requiresKey || (storedKeys[value] == true && keyStatuses[value] != KeyStatus.SAVING)
+    internal var navigation by mutableStateOf(storage.navigation); private set
+    internal fun selectNavigation(value: NavigationPreferences) { navigation=value; storage.navigation=value }
+    internal var manualDraft by mutableStateOf(state.get<Boolean>("manualDraft") == true); private set
+    fun editInputValue(value: String) { applyInputValue(value,manual=true) }
+    private fun updateManualDraft(value:Boolean) { if(manualDraft!=value) {manualDraft=value;state["manualDraft"]=value} }
+    private fun clearManualDraft() { updateManualDraft(false) }
     var theme by mutableStateOf(storage.theme); private set
     var autoPaste by mutableStateOf(storage.autoPaste); private set
     var autoFetch by mutableStateOf(storage.autoFetch); private set
@@ -263,8 +269,10 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
         }
     }
 
-    fun setInputValue(value: String) {
+    fun setInputValue(value: String) = applyInputValue(value,manual=false)
+    private fun applyInputValue(value:String,manual:Boolean) {
         val bounded = value.take(32768)
+        updateManualDraft(manual && bounded.isNotBlank())
         if (bounded == input) return
         cancel()
         input = bounded
@@ -343,7 +351,8 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     fun selectAutoPaste(value: Boolean) { autoPaste = value; storage.autoPaste = value }
     fun selectAutoFetch(value: Boolean) { autoFetch=value; storage.autoFetch=value }
     fun acceptClipboard(id: String) {
-        if (!ready || Video.parse(id)!=id || Video.parse(input)==id) return
+        if (!ready || Video.parse(id)!=id) return
+        if (Video.parse(input)==id) {clearManualDraft();return}
         setInputValue(Video.url(id))
         if(autoPaste && autoFetch) get()
     }
@@ -379,6 +388,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
 
     fun open(item: Transcript) {
         val current = history.firstOrNull { it.id == item.id && it.provider == item.provider } ?: return
+        clearManualDraft()
         cancel()
         provider = catalog.firstOrNull { it == current.provider } ?: Provider.TUBE
         storage.provider = provider
@@ -411,6 +421,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
         val request=pendingAutomation
         pendingAutomation=null
         val id = Video.parse(input) ?: run { failure = Failure.INVALID; return }
+        clearManualDraft()
         val selection=try {
             resolveFetchSelection(request,provider,chainEnabled,chainProfiles,catalog)
         } catch (_: IllegalArgumentException) {
@@ -552,7 +563,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
 
     fun beginExport(item: Transcript, timed: Boolean): Boolean {
         if (pendingExport != null || state.get<String>("exportId") != null || exportStatus == ExportStatus.SAVING) return false
-        pendingExport = if (timed) item.timed ?: return false else item.plain
+        pendingExport = if (timed) item.usableTimedText() ?: return false else item.plain
         state["exportId"] = item.id
         state["exportProvider"] = item.provider.name
         state["exportCreated"] = item.created
@@ -578,7 +589,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
                 withContext(NonCancellable + Dispatchers.IO) {
                     val text = snapshot ?: storage.history().getOrNull()?.firstOrNull {
                         it.id == id && it.provider.name == source && it.created == created
-                    }?.let { if (timed) it.timed else it.plain }
+                    }?.let { if (timed) it.usableTimedText() else it.plain }
                     text != null && (getApplication<Application>().contentResolver
                         .openOutputStream(uri, "wt")?.bufferedWriter(Charsets.UTF_8)?.use {
                             it.write(text)

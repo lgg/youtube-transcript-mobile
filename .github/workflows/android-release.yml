@@ -6,6 +6,7 @@ on:
     paths:
       - 'scripts/android-ci.ps1'
       - 'scripts/android-build.ps1'
+      - 'scripts/android-sdk.ps1'
       - 'scripts/verify-mobile-metadata.py'
       - 'android/**'
       - '!android/README.md'
@@ -49,7 +50,7 @@ jobs:
     name: Build verified artifact
     needs: plan
     if: needs.plan.outputs.run == ''
-    runs-on: windows-latest
+    runs-on: youtube-transcript-mobile-runner-win-ci
     timeout-minutes: 45
     concurrency:
       group: android-build-${{ needs.plan.outputs.key }}
@@ -91,7 +92,7 @@ jobs:
           overwrite: true
   tools-or-debug:
     if: github.event_name == 'workflow_dispatch' && inputs.confirm && github.actor == github.repository_owner && (inputs.operation == 'preflight' || inputs.operation == 'debug')
-    runs-on: windows-latest
+    runs-on: youtube-transcript-mobile-runner-win-ci
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7.0.1
@@ -145,7 +146,7 @@ jobs:
     name: Sign and publish verified APK
     needs: release-plan
     if: needs.release-plan.outputs.run != ''
-    runs-on: windows-latest
+    runs-on: youtube-transcript-mobile-runner-win-ci
     timeout-minutes: 15
     concurrency:
       group: android-publication
@@ -179,10 +180,7 @@ jobs:
           if ($expected -notmatch '^[0-9a-f]{64}$' -or $expected -ne $actual) { throw 'APK checksum mismatch' }
       - name: Prepare signing tools only
         shell: pwsh
-        run: |
-          $sdkmanager = Join-Path $env:ANDROID_HOME 'cmdline-tools/latest/bin/sdkmanager.bat'
-          & $sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
-          if ($LASTEXITCODE) { throw 'SDK setup failed' }
+        run: ./scripts/android-sdk.ps1
       - name: Prepare signing key
         env:
           GH_TOKEN: ${{ github.token }}

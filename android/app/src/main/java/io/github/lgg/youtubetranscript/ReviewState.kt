@@ -4,10 +4,10 @@ import java.util.UUID
 
 internal data class ClipRevision(val timestamp: Long, val video: String?)
 internal class ClipboardObservation(var last: ClipRevision? = null) {
-    fun observe(revision: ClipRevision, input: String): String? {
+    fun observe(revision: ClipRevision, input: String, manualDraft: Boolean = false): String? {
         if (revision == last) return null
         last = revision
-        return revision.video?.takeIf { it != Video.parse(input) }
+        return revision.video?.takeIf { !manualDraft && it != Video.parse(input) }
     }
     fun suppress(revision: ClipRevision) { last = revision }
 }

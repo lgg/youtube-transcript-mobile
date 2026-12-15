@@ -1,9 +1,7 @@
 param([switch]$DebugOnly, [switch]$Preflight)
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path -Parent $PSScriptRoot)
-$sdkmanager = Join-Path $env:ANDROID_HOME 'cmdline-tools/latest/bin/sdkmanager.bat'
-& $sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
-if ($LASTEXITCODE) { throw 'Android SDK setup failed' }
+. "$PSScriptRoot/android-sdk.ps1"
 Push-Location android
 try {
     if ($Preflight) { $tasks = @('--version') }

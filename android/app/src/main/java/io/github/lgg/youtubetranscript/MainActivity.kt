@@ -33,7 +33,9 @@ class MainActivity: AppCompatActivity() {
     private var resumed by androidx.compose.runtime.mutableStateOf(false)
     private var suppressNextObservation = false
     private var copying = false
-    private val clipboardListener = ClipboardManager.OnPrimaryClipChangedListener { if(!copying) suggest() }
+    private var clipboardJob: kotlinx.coroutines.Job? = null
+    private var deferredClipboardCheck=false
+    private val clipboardListener = ClipboardManager.OnPrimaryClipChangedListener { if(!copying) scheduleClipboard() }
     private var preparingShare = false
     private val saveTranscript = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         model.finishExport(uri)
@@ -44,7 +46,10 @@ class MainActivity: AppCompatActivity() {
         enableEdgeToEdge()
         if(savedInstanceState == null) handle(intent)
         setContent {
-            LaunchedEffect(model.ready,model.autoPaste) { if(model.ready) suggest() }
+            LaunchedEffect(model.ready,model.autoPaste) { if(model.ready) scheduleClipboard() }
+            LaunchedEffect(model.busy,model.completion) {
+                if(!model.busy && model.completion==null && deferredClipboardCheck) scheduleClipboard()
+            }
             LaunchedEffect(model.completion,resumed) { if(resumed) deliverCompletion() }
             TranscriptApp(model,::paste,::copy,::export,::share,::mainVisibilityChanged,::clearInput,::suppressClipboard)
         }
@@ -95,10 +100,12 @@ class MainActivity: AppCompatActivity() {
         resumed=true
         clipboard.addPrimaryClipChangedListener(clipboardListener)
         model.expireTrash()
-        suggest()
+        scheduleClipboard()
     }
     override fun onPause() {
         resumed=false
+        clipboardJob?.cancel()
+        suppressNextObservation=false
         clipboard.removePrimaryClipChangedListener(clipboardListener)
         super.onPause()
     }
@@ -108,9 +115,10 @@ class MainActivity: AppCompatActivity() {
     }
     private fun mainVisibilityChanged(visible: Boolean) {
         mainVisible=visible
-        if(visible) suggest()
+        if(visible) scheduleClipboard() else clipboardJob?.cancel()
     }
     private fun suppressClipboard() {
+        if(!model.autoPaste) { suppressNextObservation=false; return }
         if(hasWindowFocus()) {
             val current=readClipboard()
             if(current!=null) { observation.suppress(current); suppressNextObservation=false }
@@ -121,16 +129,33 @@ class MainActivity: AppCompatActivity() {
         suppressClipboard()
         model.setInputValue("")
     }
-    override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if(hasFocus) suggest() }
-    private fun suggest() {
-        if(!resumed || !mainVisible || !model.ready || !hasWindowFocus() || !model.autoPaste || copying || model.busy || model.completion!=null) return
-        val timestamp=runCatching { clipboard.primaryClipDescription?.timestamp }.getOrNull()
-        if(!suppressNextObservation && timestamp!=null && timestamp>0 && observation.last?.timestamp==timestamp) return
-        val clip=readClipboard() ?: return
-        if(suppressNextObservation) {
-            observation.suppress(clip); suppressNextObservation=false; return
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if(hasFocus) scheduleClipboard() else clipboardJob?.cancel()
+    }
+    private fun scheduleClipboard() {
+        clipboardJob?.cancel()
+        if(!resumed || !mainVisible || !model.autoPaste) return
+        clipboardJob=lifecycleScope.launch {
+            // Some Android/MIUI windows report focus before clipboard access is granted.
+            // Only retry an unavailable read on this foreground event; never poll in background.
+            for (wait in listOf(0L,120L,300L)) {
+                if(wait>0) delay(wait)
+                if(suggest()) break
+            }
         }
-        observation.observe(clip,model.input)?.let(model::acceptClipboard)
+    }
+    private fun suggest(): Boolean {
+        if(!resumed || !mainVisible || !model.ready || !hasWindowFocus() || !model.autoPaste || copying) return true
+        if(model.busy || model.completion!=null) {deferredClipboardCheck=true;return true}
+        deferredClipboardCheck=false
+        // Description timestamps can be stale on warm resume. Deduplicate the full revision.
+        val clip=readClipboard() ?: return false
+        if(suppressNextObservation) {
+            observation.suppress(clip); suppressNextObservation=false; return true
+        }
+        observation.observe(clip,model.input,model.manualDraft)?.let(model::acceptClipboard)
+        return true
     }
     private fun readClipboard(): ClipRevision? = runCatching {
         val clip=clipboard.primaryClip ?: return null
@@ -161,7 +186,7 @@ class MainActivity: AppCompatActivity() {
 
     private fun share(item: Transcript, timed: Boolean) {
         if (preparingShare) return
-        val text = if (timed) item.timed ?: return else item.plain
+        val text = if (timed) item.usableTimedText() ?: return else item.plain
         preparingShare = true
         lifecycleScope.launch {
             try {
