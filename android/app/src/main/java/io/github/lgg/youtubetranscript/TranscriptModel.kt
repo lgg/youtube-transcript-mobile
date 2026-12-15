@@ -123,6 +123,9 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     fun selectAutomationCallbacks(value: Boolean) { automationCallbacks=value; storage.automationCallbacks=value }
     fun updateTrustedCallbacks(value: String) { trustedCallbacks=value.take(8192); storage.trustedCallbacks=trustedCallbacks }
     internal fun takeCompletion(): AutomationCompletion? = completion.also { completion=null }
+    internal var manualCopyResult by mutableStateOf<String?>(null); private set
+    internal fun takeManualCopyResult(): String? = manualCopyResult.also { manualCopyResult=null }
+    private fun queueManualCopy(item: Transcript) { if(automationCopy) manualCopyResult=item.plain }
 
     var trashRetention by mutableIntStateOf(storage.trashRetention); private set
     var history by mutableStateOf<List<Transcript>>(emptyList()); private set
@@ -432,7 +435,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
         if(!refresh && !selection.sequential && request==null) {
             val selected=selection.sources.single()
             history.firstOrNull { it.id==id && it.provider==selected && !selected.isCustom }?.let {
-                updateTranscriptResult(it); enrichTitle(it); return
+                updateTranscriptResult(it); queueManualCopy(it); enrichTitle(it); return
             }
         }
         failure=null
@@ -468,6 +471,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
                 }
                 attemptFailures=emptyList()
                 if(request!=null) completion=AutomationCompletion(request,AutomationStatus.SUCCESS,request.render(item))
+                else queueManualCopy(item)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: TranscriptException) {

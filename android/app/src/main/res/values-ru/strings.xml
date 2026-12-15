@@ -292,4 +292,7 @@
     <string name="no_usable_timing">В этом ответе нет пригодных таймкодов.</string>
     <string name="timing_unknown">Не удалось подтвердить наличие таймкодов.</string>
     <string name="timing_inspection_empty">Нет проверенного текста с таймкодами для копирования, сохранения или отправки.</string>
+    <string name="copy_hint_on">Результат будет автоматически скопирован в буфер обмена по завершении.</string>
+    <string name="copy_hint_off">Результат будет показан по завершении. Автоматическое копирование в буфер обмена можно включить в %1$s.</string>
+    <string name="copy_hint_settings">настройках</string>
 </resources>

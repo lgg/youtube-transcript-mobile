@@ -51,6 +51,9 @@ class MainActivity: AppCompatActivity() {
                 if(!model.busy && model.completion==null && deferredClipboardCheck) scheduleClipboard()
             }
             LaunchedEffect(model.completion,resumed) { if(resumed) deliverCompletion() }
+            LaunchedEffect(model.manualCopyResult,resumed) {
+                if(resumed) model.takeManualCopyResult()?.let { if(model.automationCopy) copy(it) }
+            }
             TranscriptApp(model,::paste,::copy,::export,::share,::mainVisibilityChanged,::clearInput,::suppressClipboard)
         }
         lifecycleScope.launch(Dispatchers.IO) { pruneSharedFiles() }

@@ -13,6 +13,11 @@ import androidx.core.view.WindowCompat
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -124,6 +129,7 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Boo
         val destinations=listOf(Triple("guide",R.string.setup_guide,R.drawable.ic_guide),Triple("main",R.string.transcript_tab,R.drawable.ic_transcript),Triple("history",R.string.history,R.drawable.ic_history),Triple("settings",R.string.settings,R.drawable.ic_settings))
         var providerReturn by rememberSaveable { mutableStateOf("settings") }
         var permissionsReturn by rememberSaveable { mutableStateOf("settings") }
+        var requestedSetting by rememberSaveable { mutableStateOf<String?>(null) }
         val back = {
             screen = when {
                 screen == "name" || screen == "icon" -> "settings"
@@ -196,9 +202,9 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Boo
                 if(screen=="history") History(model,copy) { suppressClipboard(); model.open(it); screen="main" }
                 else if(screen=="trash") TrashScreen(model)
                 else if(screen=="settings") screenState.SaveableStateProvider("settings") {
-                    SettingsHome(model,open={providerReturn="settings"; permissionsReturn="settings"; if(it=="guide") guideReturn="settings"; screen=it},openProvider={providerReturn="settings"; screen="provider/"+it.name})
+                    SettingsHome(model,requestedSetting=requestedSetting,consumeRequest={requestedSetting=null},open={providerReturn="settings"; permissionsReturn="settings"; if(it=="guide") guideReturn="settings"; screen=it},openProvider={providerReturn="settings"; screen="provider/"+it.name})
                 }
-                else Column(Modifier.widthIn(max=if(screen=="main" && model.result==null) 540.dp else 680.dp).fillMaxWidth().verticalScroll(scroll).padding(horizontal=20.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+                else key(screen) { Column(Modifier.widthIn(max=if(screen=="main" && model.result==null) 540.dp else 680.dp).fillMaxWidth().verticalScroll(scroll).padding(horizontal=20.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
                     when(screen) {
                         "appearance" -> AppearanceSettings(model) { screen=it }
                         "name" -> NameSettings(model)
@@ -210,9 +216,11 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Boo
                         "about" -> AboutSettings()
                         else -> if(screen.startsWith("provider/")) {
                             model.catalog.firstOrNull { it.name == screen.substringAfter("/") }?.let { ProviderDetail(model,it) }
-                        } else MainScreen(model,paste,copy,export,share,scroll,clearInput) { providerReturn="main"; screen="providers" }
+                        } else MainScreen(model,paste,copy,export,share,scroll,clearInput,openCopySettings={
+                            mainFocus.clearFocus(); mainKeyboard?.hide(); providerReturn="settings"; requestedSetting="copy"; screen="settings"
+                        }) { providerReturn="main"; screen="providers" }
                     }
-                }
+                } }
             }
         }
     }
@@ -244,6 +252,7 @@ private fun MainScreen(
     share: (Transcript, Boolean) -> Unit,
     scroll: ScrollState,
     clearInput: () -> Unit,
+    openCopySettings: () -> Unit,
     settings: () -> Unit
 ) {
     val focus = LocalFocusManager.current
@@ -264,24 +273,29 @@ private fun MainScreen(
                 isError=model.failure==Failure.INVALID,
                 supportingText=if(model.failure==Failure.INVALID) ({ Text(stringResource(R.string.invalid)) }) else null,
                 singleLine=true,modifier=Modifier.fillMaxWidth(),
-                trailingIcon={if(model.input.isNotEmpty()) IconButton(onClick={clearInput(); focus.clearFocus(); keyboard?.hide()}) { Icon(painterResource(R.drawable.ic_clear),stringResource(R.string.clear_input)) }},
+                trailingIcon={ Row(verticalAlignment=Alignment.CenterVertically) {
+                    if(model.input.isNotEmpty()) IconButton(onClick={clearInput(); focus.clearFocus(); keyboard?.hide()}) { Icon(painterResource(R.drawable.ic_clear),stringResource(R.string.clear_input)) }
+                    VerticalDivider(Modifier.height(28.dp),color=MaterialTheme.colorScheme.outlineVariant)
+                    TextButton(onClick={paste();focus.clearFocus();keyboard?.hide()},contentPadding=PaddingValues(horizontal=10.dp)) {
+                        Icon(painterResource(R.drawable.ic_paste),null,modifier=Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(stringResource(R.string.paste))
+                    }
+                } },
                 keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Uri,imeAction=ImeAction.Go),
                 keyboardActions=KeyboardActions(onGo={ if(canGet) { focus.clearFocus(); keyboard?.hide(); model.get() } })
             )
-            TextButton(onClick={paste();focus.clearFocus();keyboard?.hide()},modifier=Modifier.align(Alignment.End)) {
-                Icon(painterResource(R.drawable.ic_paste),null,modifier=Modifier.size(20.dp)); Spacer(Modifier.width(6.dp)); Text(stringResource(R.string.paste))
-            }
             if (model.chainEnabled) {
                 TextButton(onClick=settings,modifier=Modifier.align(Alignment.CenterHorizontally)) {
                     Text(stringResource(R.string.chain_count,model.chain.size),style=MaterialTheme.typography.labelMedium)
                 }
             } else {
-            Text(stringResource(R.string.provider),style=MaterialTheme.typography.labelLarge)
+            Text(stringResource(R.string.provider),modifier=Modifier.align(Alignment.CenterHorizontally),style=MaterialTheme.typography.labelLarge)
             var expanded by remember { mutableStateOf(false) }
             Box(Modifier.fillMaxWidth()) {
                 OutlinedButton(onClick={expanded=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) {
                     Text(model.provider.label,modifier=Modifier.weight(1f))
                     Spacer(Modifier.width(8.dp))
+                    VerticalDivider(Modifier.height(28.dp),color=MaterialTheme.colorScheme.outlineVariant)
+                    Spacer(Modifier.width(12.dp))
                     Text(stringResource(R.string.choose_provider),style=MaterialTheme.typography.labelMedium)
                 }
                 DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
@@ -299,7 +313,7 @@ private fun MainScreen(
                     }
                 }
             }
-            SupportingText(stringResource(if(model.provider.isCustom) R.string.custom_providers else if(model.provider.probeFailed) R.string.experimental_unavailable else if(model.provider==Provider.COPYARCHIVE) R.string.archive_only else if(!model.provider.requiresKey) R.string.experimental else R.string.provider_hint))
+            Text(stringResource(if(model.provider.isCustom) R.string.custom_providers else if(model.provider.probeFailed) R.string.experimental_unavailable else if(model.provider==Provider.COPYARCHIVE) R.string.archive_only else if(!model.provider.requiresKey) R.string.experimental else R.string.provider_hint),modifier=Modifier.fillMaxWidth(),style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,textAlign=TextAlign.Center)
             if (model.ready && model.provider.requiresKey && model.storedKeys[model.provider] != true && model.result == null) {
                 TextButton(onClick=settings) { Text(stringResource(R.string.missing_key)) }
             }
@@ -311,8 +325,17 @@ private fun MainScreen(
             } else if (model.result == null) {
                 Button(
                     onClick={focus.clearFocus(); keyboard?.hide(); model.get()},
-                    modifier=Modifier.align(Alignment.CenterHorizontally).heightIn(min=52.dp),enabled=canGet
+                    modifier=Modifier.align(Alignment.CenterHorizontally).padding(top=12.dp).fillMaxWidth(0.76f).heightIn(min=56.dp),enabled=canGet
                 ) { Text(stringResource(R.string.get)) }
+                val linkLabel=stringResource(R.string.copy_hint_settings)
+                val hint=stringResource(if(model.automationCopy) R.string.copy_hint_on else R.string.copy_hint_off,linkLabel)
+                val linkStart=hint.lastIndexOf(linkLabel)
+                val linkColor=MaterialTheme.colorScheme.primary
+                val annotated=buildAnnotatedString {
+                    append(hint)
+                    if(!model.automationCopy && linkStart>=0) addLink(LinkAnnotation.Clickable("copy_settings",TextLinkStyles(style=SpanStyle(color=linkColor,textDecoration=androidx.compose.ui.text.style.TextDecoration.Underline))) { openCopySettings() },linkStart,linkStart+linkLabel.length)
+                }
+                Text(annotated,modifier=Modifier.fillMaxWidth(),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,textAlign=TextAlign.Center)
             }
         }
     }
@@ -441,7 +464,7 @@ private fun TranscriptPager(index: Int, count: Int, select: (Int) -> Unit, modif
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SettingsHome(model: TranscriptModel, open: (String) -> Unit, openProvider: (Provider) -> Unit) {
+private fun SettingsHome(model: TranscriptModel, requestedSetting:String?, consumeRequest:()->Unit, open: (String) -> Unit, openProvider: (Provider) -> Unit) {
     val context=LocalContext.current
     val configuration=LocalConfiguration.current
     val focus=LocalFocusManager.current
@@ -451,6 +474,9 @@ private fun SettingsHome(model: TranscriptModel, open: (String) -> Unit, openPro
     var query by rememberSaveable { mutableStateOf("") }
     var target by rememberSaveable { mutableStateOf<String?>(null) }
     val holder=rememberSaveableStateHolder()
+    LaunchedEffect(requestedSetting) {
+        if(requestedSetting=="copy") { selected=2; query=""; target="copy"; consumeRequest() }
+    }
     val systemLocales=(if(android.os.Build.VERSION.SDK_INT>=33) context.getSystemService(android.app.LocaleManager::class.java)?.systemLocales else null)
         ?: android.content.res.Resources.getSystem().configuration.locales
     val eligible=remember(context,configuration,systemLocales.toLanguageTags()) {
@@ -481,7 +507,7 @@ private fun SettingsHome(model: TranscriptModel, open: (String) -> Unit, openPro
             trailingIcon={if(query.isNotEmpty()) IconButton(onClick={query="";focus.clearFocus();keyboard?.hide()}){Icon(painterResource(R.drawable.ic_clear),stringResource(R.string.clear_search))}})
         ScrollableTabRow(selectedTabIndex=selected,edgePadding=12.dp) {
             tabs.forEachIndexed { index,label ->
-                Tab(selected=selected==index,onClick={selected=index},text={Text(stringResource(label),maxLines=1)})
+                Tab(selected=selected==index,onClick={if(selected!=index) { target=null; selected=index }},text={Text(stringResource(label),maxLines=1)})
             }
         }
         if(query.isNotBlank()) {
@@ -515,7 +541,7 @@ private fun SettingsHome(model: TranscriptModel, open: (String) -> Unit, openPro
                     HorizontalDivider()
                 }
             }
-        } else holder.SaveableStateProvider(selected) {
+        } else key(selected) { holder.SaveableStateProvider(selected) {
             val scroll=rememberScrollState()
             var targetY by remember(target) { mutableStateOf<Int?>(null) }
             LaunchedEffect(target,targetY) {
@@ -526,7 +552,7 @@ private fun SettingsHome(model: TranscriptModel, open: (String) -> Unit, openPro
                     target=null
                 }
             }
-            Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll).padding(horizontal=20.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+            Column(Modifier.fillMaxWidth().weight(1f).clipToBounds().background(MaterialTheme.colorScheme.background).verticalScroll(scroll).padding(horizontal=20.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
                 val section: @Composable (String, @Composable ColumnScope.() -> Unit) -> Unit = { id,content ->
                     Column(Modifier.fillMaxWidth().onGloballyPositioned { if(target==id) targetY=it.positionInParent().y.roundToInt() }
                         .then(if(target==id) Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh,MaterialTheme.shapes.large) else Modifier),
@@ -535,10 +561,12 @@ private fun SettingsHome(model: TranscriptModel, open: (String) -> Unit, openPro
                 when(selected) {
                     0 -> {
                         section("language") { SettingsHeading(R.string.language); LanguageSettings() }
-                        section("diagnostics") {
-                            SettingsRow(stringResource(R.string.setup_guide),stringResource(R.string.guide_install_title)) {open("guide")}
-                            SettingsRow(stringResource(R.string.permissions),stringResource(R.string.permissions_hint)) {open("permissions")}
-                        }
+                        section("guide") { SettingsHeading(R.string.setup_guide); SectionCard {
+                            SettingsRow(stringResource(R.string.guide_install_title),"") {open("guide")}
+                        } }
+                        section("diagnostics") { SettingsHeading(R.string.permissions); SectionCard {
+                            SettingsRow(stringResource(R.string.permissions_hint),"") {open("permissions")}
+                        } }
                         section("history") { SettingsHeading(R.string.history); HistoryRetentionSettings(model) }
                         section("about") { SettingsHeading(R.string.about); SectionCard { AboutSettings() } }
                     }
@@ -549,14 +577,14 @@ private fun SettingsHome(model: TranscriptModel, open: (String) -> Unit, openPro
                         section("navigation") { SettingsHeading(R.string.navigation); NavigationSettings(model) }
                     }
                     2 -> {
-                        section("automation") { SettingsHeading(R.string.settings_automation); SectionCard { AutomationSettings(model) } }
+                        section("automation") { SettingsHeading(R.string.settings_automation); SectionCard { AutomationSettings(model,highlightCopy=target=="copy",onCopyChanged={target=null}) } }
                         section("integrations") { SettingsHeading(R.string.quick_access); QuickSettings(model,{open("permissions")},includeAutomation=false) }
                     }
                     3 -> ProviderSettings(model,anchor={id -> Modifier.onGloballyPositioned { if(target==id) targetY=it.positionInParent().y.roundToInt() }
                         .then(if(target==id) Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh,MaterialTheme.shapes.medium) else Modifier)},open=openProvider)
                 }
             }
-        }
+        } }
     }
 }
 
@@ -579,7 +607,7 @@ private fun settingToggle(model:TranscriptModel,id:String):SettingToggle? = when
 private data class SettingEntry(val id:String,val tab:Int,val section:String,val label:Int,val keywords:List<Int> = emptyList())
 private val settingsEntries=listOf(
     SettingEntry("language",0,"language",R.string.language,listOf(R.string.system,R.string.settings_language_keywords)),
-    SettingEntry("guide",0,"diagnostics",R.string.setup_guide,listOf(R.string.guide_install_title,R.string.guide_share_title)),
+    SettingEntry("guide",0,"guide",R.string.setup_guide,listOf(R.string.guide_install_title,R.string.guide_share_title)),
     SettingEntry("diagnostics",0,"diagnostics",R.string.permissions,listOf(R.string.permissions_hint,R.string.miui_permissions,R.string.internet_access,R.string.open_app_permissions)),
     SettingEntry("retention",0,"history",R.string.trash_retention,listOf(R.string.history,R.string.trash,R.string.trash_retention_hint)),
     SettingEntry("about",0,"about",R.string.about,listOf(R.string.version_label,R.string.star_github)),
@@ -686,7 +714,9 @@ private fun SettingsHeading(title: Int, modifier:Modifier=Modifier) {
 private fun retentionLabel(days: Int): String = if(days==0) stringResource(R.string.never) else stringResource(R.string.retention_days,days)
 
 @Composable
-private fun AutomationSettings(model: TranscriptModel) {
+private fun AutomationSettings(model: TranscriptModel, highlightCopy:Boolean=false, onCopyChanged:()->Unit={}) {
+    val copyRequester=remember { BringIntoViewRequester() }
+    LaunchedEffect(highlightCopy) { if(highlightCopy) { delay(120); copyRequester.bringIntoView() } }
     val green=SwitchDefaults.colors(checkedTrackColor=Color(0xFF21874A),checkedThumbColor=Color.White)
     Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically) {
         Text(stringResource(R.string.auto_paste),Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
@@ -708,9 +738,12 @@ private fun AutomationSettings(model: TranscriptModel) {
     )
     for((label,value,update) in options) {
         HorizontalDivider()
-        Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically) {
-            Text(stringResource(label),Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
-            Switch(checked=value,onCheckedChange=update,colors=green)
+        val isCopy=label==R.string.automation_copy
+        Row(Modifier.fillMaxWidth().then(if(isCopy) Modifier.bringIntoViewRequester(copyRequester) else Modifier)
+            .then(if(isCopy && highlightCopy) Modifier.background(MaterialTheme.colorScheme.primaryContainer,MaterialTheme.shapes.medium).padding(horizontal=8.dp) else Modifier)
+            .heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically) {
+            Text(stringResource(label),Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium,color=if(isCopy && highlightCopy) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
+            Switch(checked=value,onCheckedChange={update(it); if(isCopy) onCopyChanged()},colors=green)
         }
     }
     if(model.automationPlugins) {
@@ -774,7 +807,7 @@ private fun SettingsRow(title: String, detail: String, open: () -> Unit) {
         horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically) {
         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
             Text(title,style=MaterialTheme.typography.titleMedium)
-            SupportingText(detail)
+            if(detail.isNotBlank()) SupportingText(detail)
         }
         Icon(painterResource(R.drawable.ic_chevron),null,tint=MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -884,7 +917,7 @@ private fun SetupGuide(model: TranscriptModel, openPermissions: () -> Unit) {
         Text(stringResource(R.string.guide_quick_title),style=MaterialTheme.typography.titleMedium)
         SupportingText(stringResource(R.string.guide_quick_steps))
     }
-    QuickSettings(model,openPermissions)
+    QuickSettings(model,openPermissions,includeAutomation=false)
 }
 
 @Composable
