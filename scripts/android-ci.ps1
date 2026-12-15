@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('prepare','release','publish','clean')]
+    [ValidateSet('provision','check','prepare','release','publish','clean')]
     [string]$Operation
 )
 $ErrorActionPreference = 'Stop'
@@ -33,7 +33,19 @@ function Get-KeyPath {
     return Join-Path $env:RUNNER_TEMP ("youtube-transcript-" + $env:GITHUB_RUN_ID + "-" + $env:GITHUB_RUN_ATTEMPT + ".p12")
 }
 
+function Get-ExpectedFingerprint {
+    $expected = $env:ANDROID_SIGNING_CERT_SHA256
+    if ([string]::IsNullOrWhiteSpace($expected) -or $expected -notmatch '^[0-9a-fA-F]{64}$') {
+        throw 'Missing or invalid pinned Android signing certificate SHA-256.'
+    }
+    return $expected.ToLowerInvariant()
+}
+
+. (Join-Path $PSScriptRoot 'android-signing-store.ps1')
+
 switch ($Operation) {
+    'provision' { Initialize-SigningStore }
+    'check' { Confirm-SigningStore }
     'prepare' {
         if (-not (Get-Command gh.exe -CommandType Application -ErrorAction SilentlyContinue)) {
             throw 'GitHub CLI gh.exe is required for release. No installation attempted.'
@@ -43,37 +55,21 @@ switch ($Operation) {
         $tags = & gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" --paginate --jq '.[].tag_name'
         if ($LASTEXITCODE -ne 0) { throw 'Could not list releases' }
         if ($version.Tag -in $tags) { throw 'Release already exists; increment version and code.' }
-        $key = Get-KeyPath
-        Write-Output "::add-mask::$key"
-        if (Test-Path $key) { throw 'Signing file already exists.' }
-        # Disposable signing identity for direct sideload builds. Never publish private key material.
-        $passwordBytes = New-Object byte[] 32
-        $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
-        try { $rng.GetBytes($passwordBytes) } finally { $rng.Dispose() }
-        $env:ANDROID_RELEASE_KEYSTORE_PASSWORD = [Convert]::ToBase64String($passwordBytes)
-        [Array]::Clear($passwordBytes,0,$passwordBytes.Length)
-        Write-Output "::add-mask::$env:ANDROID_RELEASE_KEYSTORE_PASSWORD"
-        Invoke-Checked keytool @('-genkeypair','-storetype','PKCS12','-keystore',$key,'-alias','release','-keyalg','RSA','-keysize','3072','-sigalg','SHA256withRSA','-validity','12000','-dname','CN=YouTube Transcript Mobile Sideload','-storepass:env','ANDROID_RELEASE_KEYSTORE_PASSWORD','-keypass:env','ANDROID_RELEASE_KEYSTORE_PASSWORD','-noprompt')
-        $certificate = Join-Path $env:RUNNER_TEMP 'android-release-cert.der'
-        try {
-            Invoke-Checked keytool @('-exportcert','-storetype','PKCS12','-keystore',$key,'-alias','release','-storepass:env','ANDROID_RELEASE_KEYSTORE_PASSWORD','-file',$certificate)
-            $actual = (Get-FileHash $certificate -Algorithm SHA256).Hash.ToLowerInvariant()
-            "ANDROID_SIGNING_CERT_SHA256=$actual" >> $env:GITHUB_ENV
-        } finally {
-            if (Test-Path $certificate) { Remove-Item -Force $certificate }
-        }
-        "ANDROID_RELEASE_KEYSTORE_PASSWORD=$env:ANDROID_RELEASE_KEYSTORE_PASSWORD" >> $env:GITHUB_ENV
-        "ANDROID_KEYSTORE=$key" >> $env:GITHUB_ENV
+        Confirm-SigningStore
     }
     'release' {
-        if (-not $env:ANDROID_KEYSTORE -or -not (Test-Path $env:ANDROID_KEYSTORE)) { throw 'Signing file missing' }
+        Confirm-SigningStore
+        $key = Join-Path (Get-SigningStore) 'release.p12'
         $apk = 'android/app/build/outputs/apk/release/app-release.apk'
         $unsigned = 'android/app/build/outputs/apk/release/app-release-unsigned.apk'
         if (-not (Test-Path $unsigned)) { throw 'Verified unsigned APK missing; run verification first.' }
         $tools = Join-Path (Get-Sdk) 'build-tools/36.0.0'
         $aligned = Join-Path $env:RUNNER_TEMP 'release-aligned.apk'
         Invoke-Checked (Join-Path $tools 'zipalign.exe') @('-f','-P','16','4',$unsigned,$aligned)
-        Invoke-Checked (Join-Path $tools 'apksigner.bat') @('sign','--ks',$env:ANDROID_KEYSTORE,'--ks-type','PKCS12','--ks-key-alias','release','--ks-pass','env:ANDROID_RELEASE_KEYSTORE_PASSWORD','--key-pass','env:ANDROID_RELEASE_KEYSTORE_PASSWORD','--out',$apk,$aligned)
+        $env:ANDROID_RELEASE_KEYSTORE_PASSWORD = Get-SigningPassword
+        try {
+            Invoke-Checked (Join-Path $tools 'apksigner.bat') @('sign','--ks',$key,'--ks-type','PKCS12','--ks-key-alias','release','--ks-pass','env:ANDROID_RELEASE_KEYSTORE_PASSWORD','--key-pass','env:ANDROID_RELEASE_KEYSTORE_PASSWORD','--out',$apk,$aligned)
+        } finally { Remove-Item Env:ANDROID_RELEASE_KEYSTORE_PASSWORD -ErrorAction SilentlyContinue }
 
     }
     'publish' {
@@ -87,8 +83,8 @@ switch ($Operation) {
         $signature = & $signer verify --verbose --print-certs $apk
         if ($LASTEXITCODE -ne 0) { throw 'APK signature invalid.' }
         $signature | Write-Host
-        $expected = $env:ANDROID_SIGNING_CERT_SHA256
-        if ($expected -notmatch '^[0-9a-f]{64}$' -or ($signature -join " ") -notmatch ("(?i)Signer #1 certificate SHA-256 digest:\s*" + $expected)) { throw 'APK signing certificate differs from the key generated for this publication.' }
+        $expected = Get-ExpectedFingerprint
+        if (($signature -join " ") -notmatch ("(?i)Signer #1 certificate SHA-256 digest:\s*" + $expected)) { throw 'APK signing certificate differs from pinned permanent identity.' }
         $badging = & $aapt dump badging $apk
         if ($LASTEXITCODE -ne 0 -or -not (($badging -join " ") -like "*name='$package' versionCode='$($version.Code)' versionName='$($version.Name)'*")) {
             throw 'APK identity or version mismatch.'
@@ -99,7 +95,7 @@ switch ($Operation) {
         Copy-Item $apk "dist/$name" -Force
         $hash = (Get-FileHash "dist/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
         "$hash  $name" | Set-Content -Encoding ascii "dist/$name.sha256"
-        $notes = "Android $($version.Name). Non-debuggable release build. Automatically signed for direct sideloading with a disposable key. Existing installations with a different signature must be uninstalled first; uninstalling removes local app data. Future releases may require reinstalling too. See CHANGELOG.md."
+        $notes = "Android $($version.Name). Non-debuggable release build. Signed with the permanent release certificate. Installations signed with the old disposable certificates need a one-time migration; export important local data before uninstalling. Later releases using this certificate support in-place updates. See CHANGELOG.md."
         $releaseFlag = '--latest'
         $source = (& git rev-parse HEAD).Trim()
         if ($LASTEXITCODE -ne 0 -or $source -notmatch '^[0-9a-f]{40}$') { throw 'Cannot identify release source.' }
@@ -119,6 +115,6 @@ switch ($Operation) {
         if (Test-Path $key) { Remove-Item -Force $key }
         $aligned = Join-Path $env:RUNNER_TEMP 'release-aligned.apk'
         if (Test-Path $aligned) { Remove-Item -Force $aligned }
-        'ANDROID_RELEASE_KEYSTORE_PASSWORD=' >> $env:GITHUB_ENV
+        Remove-Item Env:ANDROID_RELEASE_KEYSTORE_PASSWORD -ErrorAction SilentlyContinue
     }
 }

@@ -5,6 +5,7 @@ on:
     types: [opened, synchronize, reopened, closed]
     paths:
       - 'scripts/android-ci.ps1'
+      - 'scripts/android-signing-store.ps1'
       - 'scripts/android-build.ps1'
       - 'scripts/android-sdk.ps1'
       - 'scripts/verify-mobile-metadata.py'
@@ -16,7 +17,7 @@ on:
       operation:
         description: Check tools, verify, build a debug APK, or publish a signed release
         type: choice
-        options: [preflight, verify, debug, release]
+        options: [preflight, verify, debug, release, provision-signing, check-signing]
         default: preflight
       confirm:
         description: Explicitly authorize manual operation
@@ -27,7 +28,7 @@ permissions:
   actions: read
 jobs:
   plan:
-    if: (github.event_name == 'pull_request' && github.event.action != 'closed') || (inputs.operation == 'verify' && inputs.confirm && github.actor == github.repository_owner)
+    if: (github.event_name == 'pull_request' && github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == github.repository_owner) || (inputs.operation == 'verify' && inputs.confirm && github.actor == github.repository_owner)
     runs-on: ubuntu-latest
     outputs:
       key: ${{ steps.plan.outputs.key }}
@@ -115,6 +116,30 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 1
           if-no-files-found: error
+  signing-identity:
+    if: github.event_name == 'workflow_dispatch' && inputs.confirm && github.actor == github.repository_owner && github.ref == 'refs/heads/master' && (inputs.operation == 'provision-signing' || inputs.operation == 'check-signing')
+    environment: android-signing
+    runs-on: youtube-transcript-mobile-runner-win-ci
+    timeout-minutes: 10
+    concurrency:
+      group: android-publication
+      cancel-in-progress: false
+    env:
+      ANDROID_SIGNING_CERT_SHA256: ${{ vars.ANDROID_SIGNING_CERT_SHA256 }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - if: inputs.operation == 'provision-signing'
+        shell: pwsh
+        run: ./scripts/android-ci.ps1 -Operation provision
+      - if: inputs.operation == 'check-signing'
+        shell: pwsh
+        run: ./scripts/android-ci.ps1 -Operation check
   release-plan:
     if: >-
       (github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'master') ||
@@ -144,6 +169,9 @@ jobs:
           echo "run=$run" >> "$GITHUB_OUTPUT"
   release:
     name: Sign and publish verified APK
+    environment: android-signing
+    env:
+      ANDROID_SIGNING_CERT_SHA256: ${{ vars.ANDROID_SIGNING_CERT_SHA256 }}
     needs: release-plan
     if: needs.release-plan.outputs.run != ''
     runs-on: youtube-transcript-mobile-runner-win-ci
