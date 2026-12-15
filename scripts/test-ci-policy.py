@@ -193,6 +193,18 @@ class AndroidSigningPolicy(unittest.TestCase):
             self.assertIn("runs-on: windows-2022", section.split("\n    steps:", 1)[0])
         self.assertNotIn("secrets.ANDROID_SIGNING_BUNDLE", workflow.split("  hosted-signing-check:", 1)[0])
 
+    def test_publication_uses_master_ref_not_pr_merge_ref(self):
+        workflow = (ROOT.parent / ".github/workflows/android-release.yml").read_text()
+        self.assertIn("  push:\n    branches: [master]", workflow)
+        self.assertIn("types: [opened, synchronize, reopened]", workflow)
+        planner = workflow.split("  release-plan:\n", 1)[1].split("\n  release:\n", 1)[0]
+        self.assertIn("github.event_name == 'push' && github.ref == 'refs/heads/master'", planner)
+        self.assertNotIn("github.event_name == 'pull_request'", planner)
+        self.assertNotIn("github.event.pull_request.merge_commit_sha", workflow)
+        self.assertIn("github.ref == 'refs/heads/master' && needs.release-plan.outputs.run != ''", workflow)
+        self.assertIn("Version already published; no rebuild.", planner)
+        self.assertIn("No retained verified APK", planner)
+
 
 if __name__ == "__main__":
     unittest.main()
