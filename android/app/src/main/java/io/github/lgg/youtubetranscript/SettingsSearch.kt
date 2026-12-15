@@ -3,7 +3,10 @@ package io.github.lgg.youtubetranscript
 import java.text.Normalizer
 import java.util.Locale
 
-internal data class SearchDocument(val id:String,val tab:Int,val terms:List<String>)
+internal data class SearchDocument(val id:String,val tab:Int,val terms:List<String>) {
+    val normalizedTerms=terms.map(::normalizeSettingTerm)
+    val tokens=normalizedTerms.flatMap { it.split(' ') }.filter(String::isNotBlank).distinct()
+}
 
 internal fun normalizeSettingTerm(value:String):String =
     Normalizer.normalize(value.lowercase(Locale.ROOT),Normalizer.Form.NFKD)
@@ -39,8 +42,8 @@ internal fun rankSettings(query:String,selectedTab:Int,documents:List<SearchDocu
     if(q.isBlank()) return emptyList()
     val words=q.split(' ')
     return documents.mapNotNull { doc ->
-        val terms=doc.terms.map(::normalizeSettingTerm)
-        val tokens=terms.flatMap { it.split(' ') }.filter(String::isNotBlank)
+        val terms=doc.normalizedTerms
+        val tokens=doc.tokens
         val score=words.sumOf { word ->
             val rank=when {
                 terms.any {it==word} -> 30

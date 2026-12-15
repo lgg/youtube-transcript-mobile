@@ -112,7 +112,9 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Boo
         }
     }
     MaterialTheme(colorScheme=if(useDark) dark else light, shapes=appShapes) {
+        val screenState=rememberSaveableStateHolder()
         var screen by rememberSaveable { mutableStateOf("main") }
+        var guideReturn by rememberSaveable { mutableStateOf("main") }
         var seenEntry by rememberSaveable { mutableIntStateOf(model.entryVersion) }
         LaunchedEffect(model.entryVersion) { if(seenEntry != model.entryVersion) { screen = "main"; seenEntry = model.entryVersion } }
         LaunchedEffect(screen,model.ready) { onMain(screen == "main") }
@@ -129,6 +131,7 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Boo
                 screen == "providers" -> providerReturn
                 screen == "permissions" -> permissionsReturn
                 screen == "trash" -> "history"
+                screen == "guide" -> guideReturn
                 screen in listOf("appearance","quick","about") -> "settings"
                 else -> "main"
             }
@@ -158,6 +161,7 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Boo
                                 NavigationBarItem(selected=selectedTab==route,onClick={
                                     mainFocus.clearFocus();mainKeyboard?.hide()
                                     if(route=="settings") providerReturn="settings"
+                                    if(route=="guide") guideReturn="main"
                                     screen=route
                                 },icon={Icon(painterResource(icon),if(navigation.showLabels) null else stringResource(label),modifier=Modifier.size(24.dp))},
                                     label=if(navigation.showLabels) ({Text(stringResource(label),maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.labelSmall)}) else null,
@@ -192,14 +196,16 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Boo
                 LaunchedEffect(scroll.isScrollInProgress) { if(screen=="main" && scroll.isScrollInProgress) { mainFocus.clearFocus(); mainKeyboard?.hide() } }
                 if(screen=="history") History(model,copy) { suppressClipboard(); model.open(it); screen="main" }
                 else if(screen=="trash") TrashScreen(model)
-                else if(screen=="settings") SettingsHome(model,open={providerReturn="settings"; permissionsReturn="settings"; screen=it},openProvider={providerReturn="settings"; screen="provider/"+it.name})
+                else if(screen=="settings") screenState.SaveableStateProvider("settings") {
+                    SettingsHome(model,open={providerReturn="settings"; permissionsReturn="settings"; if(it=="guide") guideReturn="settings"; screen=it},openProvider={providerReturn="settings"; screen="provider/"+it.name})
+                }
                 else Column(Modifier.widthIn(max=if(screen=="main" && model.result==null) 540.dp else 680.dp).fillMaxWidth().verticalScroll(scroll).padding(horizontal=20.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
                     when(screen) {
                         "appearance" -> AppearanceSettings(model) { screen=it }
                         "name" -> NameSettings(model)
                         "icon" -> IconSettings(model)
                         "permissions" -> PermissionsScreen(model)
-                        "quick" -> QuickSettings(model) { permissionsReturn="quick"; screen="permissions" }
+                        "quick" -> QuickSettings(model,{ permissionsReturn="quick"; screen="permissions" })
                         "guide" -> SetupGuide(model) { permissionsReturn="guide"; screen="permissions" }
                         "providers" -> ProviderSettings(model) { screen="provider/" + it.name }
                         "about" -> AboutSettings()
@@ -434,14 +440,15 @@ private fun SettingsHome(model: TranscriptModel, open: (String) -> Unit, openPro
     var query by rememberSaveable { mutableStateOf("") }
     var target by rememberSaveable { mutableStateOf<String?>(null) }
     val holder=rememberSaveableStateHolder()
-    val systemLocales=if(android.os.Build.VERSION.SDK_INT>=33) context.getSystemService(android.app.LocaleManager::class.java).systemLocales
-        else android.content.res.Resources.getSystem().configuration.locales
+    val systemLocales=(if(android.os.Build.VERSION.SDK_INT>=33) context.getSystemService(android.app.LocaleManager::class.java)?.systemLocales else null)
+        ?: android.content.res.Resources.getSystem().configuration.locales
     val eligible=remember(context,configuration,systemLocales.toLanguageTags()) {
         val supported=supportedLanguages(context)
         val active=configuration.locales[0]
         eligibleSettingsLocales(supported,(0 until systemLocales.size()).map { systemLocales[it] },active)
     }
-    val index=remember(context,eligible,configuration) {
+    val catalog=model.catalog
+    val index=remember(context,eligible,configuration,catalog) {
         val localContexts=eligible.map { tag ->
             context.createConfigurationContext(android.content.res.Configuration(configuration).apply {setLocale(Locale.forLanguageTag(tag))})
         }
@@ -450,7 +457,7 @@ private fun SettingsHome(model: TranscriptModel, open: (String) -> Unit, openPro
                 (listOf(entry.label)+entry.keywords+tabs[entry.tab]).map { localized.getString(it) }
             }
             SearchDocument(entry.id,entry.tab,terms)
-        }
+        } + catalog.map { provider -> SearchDocument("provider/"+provider.name,3,listOf(provider.label)) }
     }
     val matches=remember(query,selected,index) { rankSettings(query,selected,index) }
     BackHandler(query.isNotEmpty()) { query=""; focus.clearFocus(); keyboard?.hide() }
@@ -469,6 +476,14 @@ private fun SettingsHome(model: TranscriptModel, open: (String) -> Unit, openPro
             Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(resultScroll).padding(20.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 if(matches.isEmpty()) SupportingText(stringResource(R.string.settings_no_results))
                 matches.forEach { id ->
+                    if(id.startsWith("provider/")) {
+                        val provider=catalog.firstOrNull { "provider/"+it.name==id }
+                        if(provider!=null) SettingsRow(provider.label,stringResource(R.string.providers)) {
+                            query="";selected=3;focus.clearFocus();keyboard?.hide()
+                            if(provider.isCustom) target="custom" else openProvider(provider)
+                        }
+                        return@forEach
+                    }
                     val entry=settingsEntries.first { it.id==id }
                     val toggle=settingToggle(model,entry.id)
                     if(toggle!=null) {
@@ -481,6 +496,7 @@ private fun SettingsHome(model: TranscriptModel, open: (String) -> Unit, openPro
                         }
                     } else SettingsRow(stringResource(entry.label),stringResource(tabs[entry.tab])) {
                         selected=entry.tab;target=entry.section;query="";focus.clearFocus();keyboard?.hide()
+                        when(entry.id) { "guide" -> {target=null;open("guide")}; "diagnostics" -> {target=null;open("permissions")} }
                     }
                     HorizontalDivider()
                 }
@@ -513,7 +529,7 @@ private fun SettingsHome(model: TranscriptModel, open: (String) -> Unit, openPro
                         section("about") { SettingsHeading(R.string.about); SectionCard { AboutSettings() } }
                     }
                     1 -> {
-                        section("theme") { SettingsHeading(R.string.theme); ThemeSettings(model) }
+                        section("theme") { SettingsHeading(R.string.settings_theme); ThemeSettings(model) }
                         section("name") { SettingsHeading(R.string.display_title); SectionCard { NameSettings(model) } }
                         section("icon") { SettingsHeading(R.string.app_icon); SectionCard { IconSettings(model) } }
                         section("navigation") { SettingsHeading(R.string.navigation); NavigationSettings(model) }
@@ -522,7 +538,8 @@ private fun SettingsHome(model: TranscriptModel, open: (String) -> Unit, openPro
                         section("automation") { SettingsHeading(R.string.settings_automation); SectionCard { AutomationSettings(model) } }
                         section("integrations") { SettingsHeading(R.string.quick_access); QuickSettings(model,{open("permissions")},includeAutomation=false) }
                     }
-                    3 -> section("providers") { ProviderSettings(model,openProvider) }
+                    3 -> ProviderSettings(model,anchor={id -> Modifier.onGloballyPositioned { if(target==id) targetY=it.positionInParent().y.roundToInt() }
+                        .then(if(target==id) Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh,MaterialTheme.shapes.medium) else Modifier)},open=openProvider)
                 }
             }
         }
@@ -553,7 +570,7 @@ private val settingsEntries=listOf(
     SettingEntry("retention",0,"history",R.string.trash_retention,listOf(R.string.history,R.string.trash,R.string.trash_retention_hint)),
     SettingEntry("about",0,"about",R.string.about,listOf(R.string.version_label,R.string.star_github)),
     SettingEntry("privacy",0,"about",R.string.privacy_title,listOf(R.string.privacy)),
-    SettingEntry("theme",1,"theme",R.string.theme,listOf(R.string.light,R.string.dark,R.string.system,R.string.settings_theme_keywords)),
+    SettingEntry("theme",1,"theme",R.string.settings_theme,listOf(R.string.light,R.string.dark,R.string.system,R.string.settings_theme_keywords)),
     SettingEntry("name",1,"name",R.string.display_title,listOf(R.string.custom_title,R.string.title_hint)),
     SettingEntry("icon",1,"icon",R.string.app_icon,listOf(R.string.import_icon,R.string.icon_hint,R.string.pin_shortcut)),
     SettingEntry("nav",1,"navigation",R.string.navigation,listOf(R.string.navigation_order,R.string.navigation_reset,R.string.navigation_minimum)),
@@ -573,12 +590,12 @@ private val settingsEntries=listOf(
     SettingEntry("tile",2,"integrations",R.string.add_tile,listOf(R.string.quick_actions_hint)),
     SettingEntry("widget",2,"integrations",R.string.add_widget,listOf(R.string.widget_manual)),
     SettingEntry("shortcut",2,"integrations",R.string.pin_shortcut),
-    SettingEntry("profiles",3,"providers",R.string.preset_label,listOf(R.string.new_chain,R.string.rename_chain,R.string.delete_chain,R.string.recommended_chain,R.string.settings_profile_keywords)),
-    SettingEntry("chain",3,"providers",R.string.chain_enable,listOf(R.string.chain_title,R.string.chain_privacy)),
-    SettingEntry("timeout",3,"providers",R.string.chain_timeout_choice,listOf(R.string.single_timeout)),
-    SettingEntry("order",3,"providers",R.string.active_chain,listOf(R.string.available_providers,R.string.add_chain_provider,R.string.move_up,R.string.move_down)),
-    SettingEntry("keys",3,"providers",R.string.keys,listOf(R.string.api_key,R.string.replace_key,R.string.keys_intro)),
-    SettingEntry("custom",3,"providers",R.string.custom_providers,listOf(R.string.add_custom_provider,R.string.custom_endpoint,R.string.custom_parameter,R.string.custom_path))
+    SettingEntry("profiles",3,"profiles",R.string.preset_label,listOf(R.string.new_chain,R.string.rename_chain,R.string.delete_chain,R.string.recommended_chain,R.string.settings_profile_keywords)),
+    SettingEntry("chain",3,"chain",R.string.chain_enable,listOf(R.string.chain_title,R.string.chain_privacy)),
+    SettingEntry("timeout",3,"chain",R.string.settings_timeout,listOf(R.string.single_timeout)),
+    SettingEntry("order",3,"order",R.string.active_chain,listOf(R.string.available_providers,R.string.add_chain_provider,R.string.move_up,R.string.move_down)),
+    SettingEntry("keys",3,"keys",R.string.keys,listOf(R.string.api_key,R.string.replace_key,R.string.keys_intro)),
+    SettingEntry("custom",3,"custom",R.string.custom_providers,listOf(R.string.add_custom_provider,R.string.custom_endpoint,R.string.custom_parameter,R.string.custom_path))
 )
 
 @Composable
@@ -647,8 +664,8 @@ private fun NavigationSettings(model:TranscriptModel) {
 }
 
 @Composable
-private fun SettingsHeading(title: Int) {
-    Text(stringResource(title),style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.padding(start=12.dp).semantics { heading() })
+private fun SettingsHeading(title: Int, modifier:Modifier=Modifier) {
+    Text(stringResource(title),style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=modifier.padding(start=12.dp).semantics { heading() })
 }
 
 @Composable
@@ -862,7 +879,7 @@ private fun chainProfileLabel(profile: ChainProfile): String =
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ProviderSettings(model: TranscriptModel,open: (Provider) -> Unit) {
+private fun ProviderSettings(model: TranscriptModel,anchor: @Composable (String)->Modifier = {Modifier},open: (Provider) -> Unit) {
     var profileMenu by remember { mutableStateOf(false) }
     var nameDialog by rememberSaveable { mutableStateOf("") }
     var nameInput by rememberSaveable { mutableStateOf("") }
@@ -891,7 +908,7 @@ private fun ProviderSettings(model: TranscriptModel,open: (Provider) -> Unit) {
         confirmButton={TextButton(enabled=editable,onClick={model.removeChainProfile();confirmRemove=false}){Text(stringResource(R.string.delete))}},
         dismissButton={TextButton(onClick={confirmRemove=false}){Text(stringResource(R.string.cancel))}}
     )
-    SettingsHeading(R.string.preset_label)
+    SettingsHeading(R.string.preset_label,anchor("profiles"))
     SectionCard {
         Box {
             TextButton(enabled=editable,onClick={profileMenu=true},modifier=Modifier.fillMaxWidth()) {
@@ -915,7 +932,7 @@ private fun ProviderSettings(model: TranscriptModel,open: (Provider) -> Unit) {
         TextButton(enabled=editable && matchingRecommended?.id!=profile.id && (matchingRecommended!=null || model.chainProfiles.items.size<MAX_CHAIN_PROFILES),
             onClick={model.useRecommendedChain(recommendedLabel)},modifier=Modifier.fillMaxWidth()) {Text(stringResource(R.string.use_recommended_chain))}
     }
-    SettingsHeading(R.string.providers)
+    SettingsHeading(R.string.providers,anchor("chain"))
     SectionCard {
         Row(verticalAlignment=Alignment.CenterVertically) {
             Text(stringResource(R.string.chain_enable),modifier=Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
@@ -931,7 +948,7 @@ private fun ProviderSettings(model: TranscriptModel,open: (Provider) -> Unit) {
         } else Text(stringResource(R.string.single_timeout),style=MaterialTheme.typography.bodyMedium)
         SupportingText(stringResource(R.string.chain_privacy))
     }
-    Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically) {
+    Row(anchor("order").fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically) {
         Text(stringResource(R.string.active_chain),style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.weight(1f))
         Text("${profile.entries.size}/$MAX_CHAIN_ENTRIES",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -989,7 +1006,7 @@ private fun ProviderSettings(model: TranscriptModel,open: (Provider) -> Unit) {
             }
         }
     }
-    SettingsHeading(R.string.custom_providers)
+    SettingsHeading(R.string.custom_providers,anchor("custom"))
     SectionCard {
         model.customProviders.forEach { custom ->
             Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -1005,6 +1022,9 @@ private fun ProviderSettings(model: TranscriptModel,open: (Provider) -> Unit) {
         }
         TextButton(enabled=editable && model.customProviders.size<30,onClick={customEditor=CustomProvider()},modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.add_custom_provider)) }
     }
+    SettingsHeading(R.string.keys,anchor("keys"))
+    SupportingText(stringResource(R.string.keys_intro))
+    model.catalog.filter { it.requiresKey && !it.isCustom }.forEach { provider -> key(provider.name) { ProviderKeyCard(model,provider) } }
 }
 
 @Composable

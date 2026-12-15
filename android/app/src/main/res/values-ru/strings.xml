@@ -285,4 +285,6 @@
     <string name="settings_theme_keywords">Тема оформление цвета тёмный светлый режим</string>
     <string name="settings_clipboard_keywords">Буфер обмена автовставка скопированная ссылка</string>
     <string name="settings_profile_keywords">Профили пресеты цепочка порядок</string>
+    <string name="settings_timeout">Тайм-аут провайдера</string>
+    <string name="settings_theme">Тема</string>
 </resources>

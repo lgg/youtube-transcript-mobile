@@ -285,4 +285,6 @@
     <string name="settings_theme_keywords">Theme colors dark mode light mode</string>
     <string name="settings_clipboard_keywords">Clipboard automatic paste copied link</string>
     <string name="settings_profile_keywords">Profiles presets fallback order</string>
+    <string name="settings_timeout">Provider timeout</string>
+    <string name="settings_theme">Theme</string>
 </resources>
