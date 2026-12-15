@@ -1,5 +1,12 @@
 # Changelog
 
+## Android 1.8.2
+
+- Isolate settings tab composition, unify General cards and remove duplicate automation switches from Guide.
+- Embed Paste and delimit Change, center provider labels and enlarge Get transcript.
+- Explain clipboard behavior and link to the highlighted copy setting; copy successful foreground manual results when enabled.
+- Preserve the permanent Android signing identity and existing Obtainium source; iOS unchanged.
+
 ## Android 1.8.1
 
 - Retain all Android 1.8.0 features and the existing package ID and Obtainium source.

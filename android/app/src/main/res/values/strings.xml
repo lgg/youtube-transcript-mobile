@@ -292,4 +292,7 @@
     <string name="no_usable_timing">This response has no usable timestamps.</string>
     <string name="timing_unknown">Timestamp availability could not be verified.</string>
     <string name="timing_inspection_empty">No verified timed text is available to copy, save or share.</string>
+    <string name="copy_hint_on">The result will be automatically copied to the clipboard when ready.</string>
+    <string name="copy_hint_off">The result will be displayed when ready. Enable automatic clipboard copying in %1$s.</string>
+    <string name="copy_hint_settings">Settings</string>
 </resources>
