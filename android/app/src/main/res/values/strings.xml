@@ -287,4 +287,9 @@
     <string name="settings_profile_keywords">Profiles presets fallback order</string>
     <string name="settings_timeout">Provider timeout</string>
     <string name="settings_theme">Theme</string>
+    <string name="copy_action">Copy</string>
+    <string name="share_action">Share</string>
+    <string name="no_usable_timing">This response has no usable timestamps.</string>
+    <string name="timing_unknown">Timestamp availability could not be verified.</string>
+    <string name="timing_inspection_empty">No verified timed text is available to copy, save or share.</string>
 </resources>

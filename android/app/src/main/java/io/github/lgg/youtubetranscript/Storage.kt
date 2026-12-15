@@ -154,10 +154,10 @@ class Storage(context: Context) {
         editor.commit()
     }.getOrDefault(false) }
     private fun decodeItem(it: JSONObject): Transcript =
-        Transcript(it.getString("id"),resolveProvider(it.getString("provider")) ?: Provider.historical(it.getString("provider"),it.optString("providerLabel","Custom provider")),it.getString("title"),it.getString("plain"),if(it.isNull("timed")) null else it.getString("timed"),it.getLong("created"),captionLanguage(it.opt("language"))).also { item ->
+        Transcript(it.getString("id"),resolveProvider(it.getString("provider")) ?: Provider.historical(it.getString("provider"),it.optString("providerLabel","Custom provider")),it.getString("title"),it.getString("plain"),if(it.isNull("timed")) null else it.getString("timed"),it.getLong("created"),captionLanguage(it.opt("language")),it.optBoolean("timingAbsent",false)).also { item ->
             require(Video.parse(item.id) == item.id && item.plain.isNotBlank() && item.plain.length <= 1_000_000 && (item.timed?.length ?: 0) <= 1_000_000)
         }
-    private fun encodeItem(item: Transcript) = JSONObject().put("id",item.id).put("provider",item.provider.name).put("providerLabel",item.provider.label).put("title",item.title).put("plain",item.plain).put("timed",item.timed ?: JSONObject.NULL).put("created",item.created).put("language",item.language ?: JSONObject.NULL)
+    private fun encodeItem(item: Transcript) = JSONObject().put("id",item.id).put("provider",item.provider.name).put("providerLabel",item.provider.label).put("title",item.title).put("plain",item.plain).put("timed",item.timed ?: JSONObject.NULL).put("created",item.created).put("language",item.language ?: JSONObject.NULL).put("timingAbsent",item.timingAbsent)
     internal fun archive(): Result<HistoryArchive> = runCatching {
         val array=JSONArray(records.getString("items","[]"))
         val deleted=JSONArray(records.getString("trashV1","[]"))

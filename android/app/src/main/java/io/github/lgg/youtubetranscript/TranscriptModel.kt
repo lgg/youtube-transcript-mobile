@@ -559,7 +559,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
 
     fun beginExport(item: Transcript, timed: Boolean): Boolean {
         if (pendingExport != null || state.get<String>("exportId") != null || exportStatus == ExportStatus.SAVING) return false
-        pendingExport = if (timed) item.timed ?: return false else item.plain
+        pendingExport = if (timed) item.usableTimedText() ?: return false else item.plain
         state["exportId"] = item.id
         state["exportProvider"] = item.provider.name
         state["exportCreated"] = item.created
@@ -585,7 +585,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
                 withContext(NonCancellable + Dispatchers.IO) {
                     val text = snapshot ?: storage.history().getOrNull()?.firstOrNull {
                         it.id == id && it.provider.name == source && it.created == created
-                    }?.let { if (timed) it.timed else it.plain }
+                    }?.let { if (timed) it.usableTimedText() else it.plain }
                     text != null && (getApplication<Application>().contentResolver
                         .openOutputStream(uri, "wt")?.bufferedWriter(Charsets.UTF_8)?.use {
                             it.write(text)

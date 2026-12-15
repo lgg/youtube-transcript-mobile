@@ -287,4 +287,9 @@
     <string name="settings_profile_keywords">Профили пресеты цепочка порядок</string>
     <string name="settings_timeout">Тайм-аут провайдера</string>
     <string name="settings_theme">Тема</string>
+    <string name="copy_action">Копировать</string>
+    <string name="share_action">Поделиться</string>
+    <string name="no_usable_timing">В этом ответе нет пригодных таймкодов.</string>
+    <string name="timing_unknown">Не удалось подтвердить наличие таймкодов.</string>
+    <string name="timing_inspection_empty">Нет проверенного текста с таймкодами для копирования, сохранения или отправки.</string>
 </resources>

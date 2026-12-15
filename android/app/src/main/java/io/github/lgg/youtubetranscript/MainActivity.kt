@@ -180,7 +180,7 @@ class MainActivity: AppCompatActivity() {
 
     private fun share(item: Transcript, timed: Boolean) {
         if (preparingShare) return
-        val text = if (timed) item.timed ?: return else item.plain
+        val text = if (timed) item.usableTimedText() ?: return else item.plain
         preparingShare = true
         lifecycleScope.launch {
             try {

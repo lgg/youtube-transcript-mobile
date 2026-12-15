@@ -106,7 +106,11 @@ data class CustomProvider(
                 else -> malformed()
             }
         }
-        return Transcript(video,provider,title,plain,timed,language=language)
+        val split=if(timed==null) splitTimestampedText(plain) else null
+        val normalizedPlain=split?.first ?: plain
+        val normalizedTimed=split?.second ?: timed
+        val ambiguous=normalizedTimed==null && Regex("\\d{1,7}:\\d{2}").containsMatchIn(plain)
+        return Transcript(video,provider,title,normalizedPlain,normalizedTimed,language=language,timingAbsent=normalizedTimed==null && !ambiguous)
     }
 
     fun encode(): JSONObject = JSONObject().put("id",id).put("name",name).put("endpoint",endpoint)

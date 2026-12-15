@@ -235,7 +235,7 @@ private fun SupportingText(value: String) {
     Text(value,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class,ExperimentalMaterial3Api::class)
 @Composable
 private fun MainScreen(
     model: TranscriptModel,
@@ -265,13 +265,13 @@ private fun MainScreen(
                 isError=model.failure==Failure.INVALID,
                 supportingText=if(model.failure==Failure.INVALID) ({ Text(stringResource(R.string.invalid)) }) else null,
                 singleLine=true,modifier=Modifier.fillMaxWidth(),
-                trailingIcon={Row(verticalAlignment=Alignment.CenterVertically) {
-                    if(model.input.isNotEmpty()) IconButton(onClick={clearInput(); focus.clearFocus(); keyboard?.hide()}) { Icon(painterResource(R.drawable.ic_clear),stringResource(R.string.clear_input)) }
-                    TextButton(onClick={paste(); focus.clearFocus(); keyboard?.hide()}) { Text(stringResource(R.string.paste)) }
-                }},
+                trailingIcon={if(model.input.isNotEmpty()) IconButton(onClick={clearInput(); focus.clearFocus(); keyboard?.hide()}) { Icon(painterResource(R.drawable.ic_clear),stringResource(R.string.clear_input)) }},
                 keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Uri,imeAction=ImeAction.Go),
                 keyboardActions=KeyboardActions(onGo={ if(canGet) { focus.clearFocus(); keyboard?.hide(); model.get() } })
             )
+            TextButton(onClick={paste();focus.clearFocus();keyboard?.hide()},modifier=Modifier.align(Alignment.End)) {
+                Icon(painterResource(R.drawable.ic_paste),null,modifier=Modifier.size(20.dp)); Spacer(Modifier.width(6.dp)); Text(stringResource(R.string.paste))
+            }
             if (model.chainEnabled) {
                 TextButton(onClick=settings,modifier=Modifier.align(Alignment.CenterHorizontally)) {
                     Text(stringResource(R.string.chain_count,model.chain.size),style=MaterialTheme.typography.labelMedium)
@@ -335,9 +335,12 @@ private fun MainScreen(
     if(model.historyError) HistoryWarning(model)
     if(result != null) {
         var showTimed by rememberSaveable(result.id,result.provider.name,result.created) { mutableStateOf(false) }
-        val timed = showTimed && result.timed != null
-        val preview = if (timed) result.timed ?: result.plain else result.plain
-        val pages = remember(preview) { transcriptPages(preview) }
+        val timedText=remember(result) { result.usableTimedText() }
+        val timingAvailable=timedText!=null
+        val timingUnknown=!timingAvailable && !result.timingAbsent
+        val timed=showTimed && (timingAvailable || timingUnknown)
+        val preview=if(timed) timedText else result.plain
+        val pages=remember(preview) { preview?.let {transcriptPages(it)} ?: listOf("") }
         var page by rememberSaveable(result.id, result.provider.name, result.created, timed) { mutableIntStateOf(0) }
         val index = page.coerceIn(pages.indices)
         var readerTop by remember { mutableIntStateOf(0) }
@@ -345,39 +348,47 @@ private fun MainScreen(
             page = next
             scope.launch { scroll.scrollTo(readerTop.coerceIn(0,scroll.maxValue)) }
         }
-        Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Text(displayVideoTitle(result),modifier=Modifier.semantics { heading() },style=MaterialTheme.typography.headlineSmall.copy(fontWeight=FontWeight.SemiBold))
-            SupportingText(result.provider.label + (result.language?.let { " · " + it } ?: ""))
-            FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f)) { SupportingText(result.provider.label + (result.language?.let { " · " + it } ?: "")) }
                 TextButton(onClick={model.get(true)},enabled=!model.busy && !savingKey) {
-                    Text(stringResource(R.string.refresh))
+                    Icon(painterResource(R.drawable.ic_refresh),null,modifier=Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp));Text(stringResource(R.string.refresh))
                 }
             }
         }
         Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            if (result.timed != null) {
-                Text(stringResource(R.string.text_format),style=MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected=!timed,onClick={showTimed=false},label={Text(stringResource(R.string.format_plain))})
-                    FilterChip(selected=timed,onClick={showTimed=true},label={Text(stringResource(R.string.format_timed))})
+            Text(stringResource(R.string.text_format),style=MaterialTheme.typography.labelLarge)
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                SegmentedButton(selected=!timed,onClick={showTimed=false},shape=SegmentedButtonDefaults.itemShape(0,2)) {
+                    Text(stringResource(R.string.format_plain),textAlign=TextAlign.Center)
                 }
-            } else SupportingText(stringResource(R.string.no_timing))
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                Button(onClick={copy(preview)},modifier=Modifier.weight(1f).heightIn(min=48.dp)) {
-                    Text(stringResource(if(timed) R.string.timed else R.string.plain),textAlign=TextAlign.Center)
-                }
-                OutlinedButton(onClick={export(result,timed)},modifier=Modifier.weight(1f).heightIn(min=48.dp),enabled=model.exportStatus != ExportStatus.SAVING) {
-                    Text(stringResource(R.string.export),textAlign=TextAlign.Center)
+                SegmentedButton(selected=timed,onClick={showTimed=true},enabled=timingAvailable || timingUnknown,shape=SegmentedButtonDefaults.itemShape(1,2)) {
+                    Text(stringResource(R.string.format_timed),textAlign=TextAlign.Center)
                 }
             }
-            TextButton(onClick={share(result,timed)},modifier=Modifier.align(Alignment.CenterHorizontally)) { Text(stringResource(R.string.share)) }
+            if(!timingAvailable) SupportingText(stringResource(if(timingUnknown) R.string.timing_unknown else R.string.no_usable_timing))
+            val canOutput=!model.busy && !preview.isNullOrBlank()
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                Button(onClick={preview?.let(copy)},enabled=canOutput,modifier=Modifier.weight(1f).heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=6.dp,vertical=8.dp)) {
+                    Text(stringResource(R.string.copy_action),textAlign=TextAlign.Center)
+                }
+                OutlinedButton(onClick={export(result,timed)},modifier=Modifier.weight(1f).heightIn(min=48.dp),enabled=canOutput && model.exportStatus != ExportStatus.SAVING,contentPadding=PaddingValues(horizontal=6.dp,vertical=8.dp)) {
+                    Text(stringResource(R.string.save),textAlign=TextAlign.Center)
+                }
+                OutlinedButton(onClick={share(result,timed)},modifier=Modifier.weight(1f).heightIn(min=48.dp),enabled=canOutput,contentPadding=PaddingValues(horizontal=6.dp,vertical=8.dp)) {
+                    Text(stringResource(R.string.share_action),textAlign=TextAlign.Center)
+                }
+            }
         }
         if (pages.size > 1) {
             TranscriptPager(index,pages.size,selectPage,Modifier.onGloballyPositioned {
                 readerTop = it.positionInParent().y.roundToInt().coerceAtLeast(0)
             })
         }
-        Card(modifier=Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceContainerLow)) {
+        if(preview==null) SupportingText(stringResource(R.string.timing_inspection_empty))
+        else Card(modifier=Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceContainerLow)) {
             SelectionContainer {
                 val timestampColor = MaterialTheme.colorScheme.onSurfaceVariant
                 val pageText = pages[index]
