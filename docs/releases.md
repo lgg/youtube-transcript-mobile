@@ -13,9 +13,14 @@ Only application-changing PRs or an explicit verify operation invoke the planner
 
 ## Android release setup
 
-Android is distributed as a non-debuggable, automatically signed sideload APK. The Android release job generates a disposable signing key for each unpublished version, signs the verified unsigned APK and verifies its signature, package, version and checksum. The key is deleted after publication. No repository signing secrets are needed.
+Android is distributed as a non-debuggable, signed sideload APK. Permanent signing requires a one-time owner-controlled provisioning of a private PKCS#12 keystore (alias `release`) into GitHub Actions environment `android-signing`:
+- environment secret `ANDROID_RELEASE_KEYSTORE_BASE64`: base64 of the PKCS#12 file;
+- environment secret `ANDROID_RELEASE_KEYSTORE_PASSWORD`: its password;
+- environment variable `ANDROID_SIGNING_CERT_SHA256`: the SHA-256 of the DER-encoded public certificate, without separators.
 
-The package ID remains unchanged. Since the signing certificate changes between releases, upgrading an existing installation requires uninstalling the old app and installing the new APK. Uninstallation clears local app data; export important transcripts beforehand. Seamless in-place updates would require a persistent private signing key, which is intentionally not configured in this distribution mode.
+Restrict this environment to the master branch. Keep a separate encrypted recovery backup outside the repository. Never commit private key material, upload it as an artifact, or use a CI cache as the signing authority. Only the release job receives the secrets; verification and PR builds remain unsigned. The job restores a temporary key file, verifies its certificate against the pinned fingerprint before signing, verifies the final APK certificate and removes temporary material. Missing secrets or a changed certificate stop publication; there is no automatic replacement key.
+
+The package ID remains unchanged. Releases through Android 1.8.0 used disposable signing certificates. The first release using the permanent identity requires a one-time migration from those versions; uninstalling clears local data, so export important transcripts first. Subsequent versions using the same key can update in place via Obtainium. Do not overwrite an existing version or rotate the signing key for ordinary builds.
 
 Publication is triggered by Android-changing or signing-script PR merges, or manual Android → release with confirm on master. It uses the retained verified APK, not Gradle. Android build and signing jobs use the dedicated existing `youtube-transcript-mobile-runner-win-ci` self-hosted Windows runner, JDK 21, Android SDK 36 and Build Tools 36.0.0. Lightweight artifact planning and Pages remain separate; no iOS build recipe is changed.
 

@@ -144,6 +144,9 @@ jobs:
           echo "run=$run" >> "$GITHUB_OUTPUT"
   release:
     name: Sign and publish verified APK
+    environment: android-signing
+    env:
+      ANDROID_SIGNING_CERT_SHA256: ${{ vars.ANDROID_SIGNING_CERT_SHA256 }}
     needs: release-plan
     if: needs.release-plan.outputs.run != ''
     runs-on: youtube-transcript-mobile-runner-win-ci
@@ -184,9 +187,13 @@ jobs:
       - name: Prepare signing key
         env:
           GH_TOKEN: ${{ github.token }}
+          ANDROID_RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
+          ANDROID_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
         shell: pwsh
         run: ./scripts/android-ci.ps1 -Operation prepare
       - name: Sign existing APK
+        env:
+          ANDROID_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
         shell: pwsh
         run: ./scripts/android-ci.ps1 -Operation release
       - name: Verify signature, version and publish
