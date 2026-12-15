@@ -20,6 +20,20 @@ class NavigationPreferencesTest {
             assertEquals(prefs,NavigationPreferences.decode(prefs.encode()))
         }
     }
+    @Test fun allAllowedLayoutsHaveCoreFallbacks() {
+        for(mask in 0 until 16) {
+            val visible=defaultNavigationOrder.filterIndexed {index,_ -> mask and (1 shl index)!=0}.toSet()
+            if(visible.size<2) continue
+            for(showBar in listOf(false,true)) {
+                val prefs=NavigationPreferences(visible=visible,showBar=showBar)
+                assertTrue("history" in prefs.tabs || "history" in prefs.headerRoutes("main"))
+                assertTrue("settings" in prefs.tabs || "settings" in prefs.headerRoutes("main"))
+                for(route in defaultNavigationOrder.filter {it!="main"}) {
+                    assertTrue("main" in prefs.tabs || "main" in prefs.headerRoutes(route))
+                }
+            }
+        }
+    }
     @Test fun invalidPersistenceRecovers() {
         assertEquals(NavigationPreferences(),NavigationPreferences.decode("broken"))
         assertEquals(4,NavigationPreferences.decode("unknown|main|true|true").tabs.size)

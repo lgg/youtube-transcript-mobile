@@ -16,6 +16,12 @@ class SettingsSearchTest {
         assertEquals(listOf("history"),rankSettings("история",2,docs))
         assertTrue(rankSettings("unrelated",0,docs).isEmpty())
     }
+    @Test fun unsupportedLocalesAndScriptVariantsDoNotExpandIndex() {
+        val supported=listOf("en","ru","zh-Hans","zh-Hant")+List(130){"qaa-x-test"+it}
+        val resolved=eligibleSettingsLocales(supported,listOf(Locale.forLanguageTag("zh-Hant-HK"),Locale.KOREAN,Locale.US),Locale("ru"))
+        assertEquals(listOf("ru","zh-Hant","en"),resolved)
+        assertEquals(listOf("en"),eligibleSettingsLocales(supported,listOf(Locale.KOREAN),Locale.KOREAN))
+    }
     @Test fun selectedTabWinsEquivalentMatch() {
         val docs=listOf(SearchDocument("a",0,listOf("Name")),SearchDocument("b",1,listOf("Name")))
         assertEquals(listOf("b","a"),rankSettings("name",1,docs))

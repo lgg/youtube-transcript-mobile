@@ -180,12 +180,11 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Boo
             },navigationIcon={if(screen !in roots) IconButton(onClick=back) {Icon(painterResource(R.drawable.ic_back),stringResource(R.string.back))}},
             actions={
                 if(screen=="history") IconButton(onClick={screen="trash"}) {Icon(painterResource(R.drawable.ic_trash),stringResource(R.string.trash))}
-                if(screen=="main") {
-                    destinations.filter { it.first in listOf("history","settings") && it.first !in tabRoutes }.forEach { (route,label,icon) ->
-                        IconButton(onClick={mainFocus.clearFocus();mainKeyboard?.hide();screen=route}) { Icon(painterResource(icon),stringResource(label)) }
+                navigation.headerRoutes(screen).forEach { route ->
+                    val (_,label,icon)=destinations.first {it.first==route}
+                    IconButton(onClick={mainFocus.clearFocus();mainKeyboard?.hide();if(route=="settings") providerReturn="settings";screen=route}) {
+                        Icon(painterResource(icon),stringResource(label))
                     }
-                } else if(screen in roots && "main" !in tabRoutes) {
-                    IconButton(onClick={mainFocus.clearFocus();mainKeyboard?.hide();screen="main"}) {Icon(painterResource(R.drawable.ic_transcript),stringResource(R.string.transcript_tab))}
                 }
             })
         }) { padding ->
@@ -455,8 +454,11 @@ private fun SettingsHome(model: TranscriptModel, open: (String) -> Unit, openPro
         ?: android.content.res.Resources.getSystem().configuration.locales
     val eligible=remember(context,configuration,systemLocales.toLanguageTags()) {
         val supported=supportedLanguages(context)
-        val active=configuration.locales[0]
-        eligibleSettingsLocales(supported,(0 until systemLocales.size()).map { systemLocales[it] },active)
+        val script:(Locale)->String={locale -> android.icu.util.ULocale.addLikelySubtags(android.icu.util.ULocale.forLocale(locale)).script}
+        val activeTag=(0 until configuration.locales.size()).firstNotNullOfOrNull {index ->
+            resolveSettingsLocale(supported,configuration.locales[index],script)
+        } ?: supported.firstOrNull() ?: "en"
+        eligibleSettingsLocales(supported,(0 until systemLocales.size()).map { systemLocales[it] },Locale.forLanguageTag(activeTag),script)
     }
     val catalog=model.catalog
     val index=remember(context,eligible,configuration,catalog) {

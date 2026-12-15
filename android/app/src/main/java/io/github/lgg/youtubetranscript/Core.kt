@@ -126,8 +126,23 @@ internal fun parseVideoTitle(body: String, id: String): String? =
 
 internal val timestampPrefix = Regex("""^\[\d+:\d{2}(?::\d{2})?(?:\.\d{3})?]""", RegexOption.MULTILINE)
 
-internal fun Transcript.usableTimedText():String? = timed?.takeIf { value ->
-    value.isNotBlank() && value.trim()!=plain.trim() && timestampPrefix.containsMatchIn(value)
+private fun timestampSeconds(stamp:String):Double? {
+    val parts=stamp.removePrefix("[").removeSuffix("]").split(':').map {it.toDoubleOrNull() ?: return null}
+    if(parts.size !in 2..3 || parts.last() !in 0.0..59.999 || (parts.size==3 && parts[1] !in 0.0..59.0)) return null
+    return parts.fold(0.0){total,part -> total*60+part}.takeIf {it.isFinite() && it in 0.0..315360000.0}
+}
+
+internal fun Transcript.usableTimedText():String? {
+    val value=timed?.takeIf {it.isNotBlank() && it.trim()!=plain.trim()} ?: return null
+    var previous=-1.0
+    var count=0
+    for(match in timestampPrefix.findAll(value)) {
+        val time=timestampSeconds(match.value) ?: return null
+        if(time<previous) return null
+        previous=time;count++
+    }
+    if(count==0) return null
+    return value
 }
 
 /** Recognize real timestamped text returned by a custom endpoint, without generating timestamps. */
@@ -136,11 +151,8 @@ internal fun splitTimestampedText(value:String):Pair<String,String>? {
     val plain=ArrayList<String>()
     for(line in value.lineSequence().filter(String::isNotBlank)) {
         val match=timestampPrefix.find(line)?.takeIf {it.range.first==0} ?: return null
-        val stamp=match.value.removePrefix("[").removeSuffix("]")
-        val parts=stamp.split(':').map {it.toDoubleOrNull() ?: return null}
-        if(parts.size !in 2..3 || parts.last() !in 0.0..59.999 || (parts.size==3 && parts[1] !in 0.0..59.0)) return null
-        val time=parts.fold(0.0){total,part -> total*60+part}
-        if(!time.isFinite() || time<previous || time>315360000) return null
+        val time=timestampSeconds(match.value) ?: return null
+        if(time<previous) return null
         previous=time
         val text=line.substring(match.range.last+1).trim()
         if(text.isBlank()) return null

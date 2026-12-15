@@ -10,6 +10,11 @@ internal data class NavigationPreferences(
     val showBar: Boolean = true
 ) {
     val tabs: List<String> get() = if (showBar) order.filter { it in visible } else emptyList()
+    fun headerRoutes(screen:String):List<String> = when {
+        screen=="main" -> listOf("history","settings").filterNot {it in tabs}
+        screen in defaultNavigationOrder && "main" !in tabs -> listOf("main")
+        else -> emptyList()
+    }
     fun toggle(route: String, enabled: Boolean): NavigationPreferences {
         if (route !in defaultNavigationOrder) return this
         val next = if (enabled) visible + route else visible - route

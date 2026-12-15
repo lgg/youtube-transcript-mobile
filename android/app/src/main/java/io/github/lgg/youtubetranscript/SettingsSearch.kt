@@ -13,20 +13,28 @@ internal fun normalizeSettingTerm(value:String):String =
         .replace(Regex("\\p{M}+"),"").replace(Regex("[^\\p{L}\\p{N}]+")," ").trim()
 
 /** Only resolve locales explicitly supported by the app. Active language is always included. */
-internal fun eligibleSettingsLocales(supported:List<String>,system:List<Locale>,active:Locale):List<String> {
-    val available=supported.map { it to Locale.forLanguageTag(it) }
-    fun resolve(locale:Locale):String? {
-        val sameLanguage=available.filter { it.second.language==locale.language }
-        return sameLanguage.firstOrNull { it.second.toLanguageTag().equals(locale.toLanguageTag(),true) }?.first
-            ?: sameLanguage.firstOrNull { it.second.script==locale.script && it.second.country.isEmpty() }?.first
-            ?: sameLanguage.firstOrNull { it.second.script.isEmpty() && it.second.country.isEmpty() }?.first
-            ?: sameLanguage.firstOrNull { locale.script.isEmpty() || it.second.script==locale.script }?.first
+internal fun resolveSettingsLocale(supported:List<String>,requested:Locale,likelyScript:(Locale)->String={it.script}):String? {
+    val script=likelyScript(requested)
+    val candidates=supported.map {it to Locale.forLanguageTag(it)}.filter {(_,locale)->
+        locale.language==requested.language && (script.isEmpty() || likelyScript(locale).isEmpty() || likelyScript(locale)==script)
     }
-    return (listOfNotNull(resolve(active) ?: supported.firstOrNull())+system.mapNotNull(::resolve)).distinct()
+    return candidates.firstOrNull {it.second.toLanguageTag().equals(requested.toLanguageTag(),true)}?.first
+        ?: candidates.firstOrNull {it.second.country==requested.country && it.second.script==requested.script}?.first
+        ?: candidates.firstOrNull {it.second.country.isEmpty() && it.second.script==requested.script}?.first
+        ?: candidates.firstOrNull {it.second.country.isEmpty()}?.first
+        ?: candidates.firstOrNull()?.first
 }
+
+internal fun eligibleSettingsLocales(supported:List<String>,system:List<Locale>,active:Locale,likelyScript:(Locale)->String={it.script}):List<String> =
+    (listOfNotNull(resolveSettingsLocale(supported,active,likelyScript) ?: supported.firstOrNull())+
+        system.mapNotNull {resolveSettingsLocale(supported,it,likelyScript)}).distinct()
 
 private fun oneEdit(a:String,b:String):Boolean {
     if(kotlin.math.abs(a.length-b.length)>1) return false
+    if(a.length==b.length) {
+        val different=a.indices.filter {a[it]!=b[it]}
+        if(different.size==2 && different[1]==different[0]+1 && a[different[0]]==b[different[1]] && a[different[1]]==b[different[0]]) return true
+    }
     var i=0;var j=0;var errors=0
     while(i<a.length && j<b.length) {
         if(a[i]==b[j]) {i++;j++;continue}

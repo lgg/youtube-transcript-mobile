@@ -34,6 +34,7 @@ class MainActivity: AppCompatActivity() {
     private var suppressNextObservation = false
     private var copying = false
     private var clipboardJob: kotlinx.coroutines.Job? = null
+    private var deferredClipboardCheck=false
     private val clipboardListener = ClipboardManager.OnPrimaryClipChangedListener { if(!copying) scheduleClipboard() }
     private var preparingShare = false
     private val saveTranscript = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
@@ -46,6 +47,9 @@ class MainActivity: AppCompatActivity() {
         if(savedInstanceState == null) handle(intent)
         setContent {
             LaunchedEffect(model.ready,model.autoPaste) { if(model.ready) scheduleClipboard() }
+            LaunchedEffect(model.busy,model.completion) {
+                if(!model.busy && model.completion==null && deferredClipboardCheck) scheduleClipboard()
+            }
             LaunchedEffect(model.completion,resumed) { if(resumed) deliverCompletion() }
             TranscriptApp(model,::paste,::copy,::export,::share,::mainVisibilityChanged,::clearInput,::suppressClipboard)
         }
@@ -142,7 +146,9 @@ class MainActivity: AppCompatActivity() {
         }
     }
     private fun suggest(): Boolean {
-        if(!resumed || !mainVisible || !model.ready || !hasWindowFocus() || !model.autoPaste || copying || model.busy || model.completion!=null) return true
+        if(!resumed || !mainVisible || !model.ready || !hasWindowFocus() || !model.autoPaste || copying) return true
+        if(model.busy || model.completion!=null) {deferredClipboardCheck=true;return true}
+        deferredClipboardCheck=false
         // Description timestamps can be stale on warm resume. Deduplicate the full revision.
         val clip=readClipboard() ?: return false
         if(suppressNextObservation) {
