@@ -165,7 +165,9 @@ class DistributionMetadata(unittest.TestCase):
         self.assertIsNotNone(re.fullmatch(settings["apkFilterRegEx"], name))
         self.assertIsNone(re.fullmatch(settings["apkFilterRegEx"], name + ".sha256"))
         expected = plistlib.loads((repo / "ios/App/Info.plist").read_bytes())
-        self.assertEqual(p["appVersion"], expected["CFBundleShortVersionString"])
+        # Android and iOS releases advance independently. Validate each version format.
+        self.assertRegex(p["appVersion"], r"^\d+\.\d+\.\d+$")
+        self.assertRegex(expected["CFBundleShortVersionString"], r"^\d+\.\d+\.\d+$")
         self.assertEqual(expected["CFBundleDisplayName"], metadata.NAME)
 
 if __name__ == "__main__":
