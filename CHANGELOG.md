@@ -1,5 +1,13 @@
 # Changelog
 
+## Android 1.8.1
+
+- Retain all Android 1.8.0 features and the existing package ID and Obtainium source.
+- Build, test, sign and publish on GitHub-hosted Windows runners only.
+- Use the permanent GitHub Secrets signing identity, with certificate validation before signing and publishing. No disposable key generation.
+- One final migration from releases signed with disposable certificates is required; export important local data before uninstalling. Subsequent releases using the permanent identity support in-place updates.
+- iOS remains unchanged.
+
 ## Android 1.8.0
 
 - Four Settings tabs, global localized search and inline appearance, automation, profile and credential controls.
