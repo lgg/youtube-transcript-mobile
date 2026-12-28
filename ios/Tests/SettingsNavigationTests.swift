@@ -21,6 +21,76 @@ final class SettingsNavigationTests:XCTestCase {
             XCTAssertEqual(MainNavigationPreferences.decode(try JSONEncoder().encode(prefs)),prefs)
         }
     }
+    func testBarPresentationLabelsSelectionAndPersistence() throws {
+        for mask in 0..<16 {
+            for order in [MainDestination.allCases,Array(MainDestination.allCases.reversed())] {
+                var prefs=MainNavigationPreferences()
+                prefs.order=order
+                prefs.visible=Set(order.enumerated().filter { mask & (1 << $0.offset) != 0 }.map { $0.element })
+                prefs.normalize()
+                for showBar in [false,true] {
+                    for showLabels in [false,true] {
+                        prefs.showBar=showBar; prefs.showLabels=showLabels
+                        let restored=MainNavigationPreferences.decode(try JSONEncoder().encode(prefs))
+                        XCTAssertEqual(restored,prefs)
+                        for current in MainDestination.allCases {
+                            let items=restored.barItems(for:current)
+                            let presentation=restored.barPresentation(for:current)
+                            if !showBar {
+                                XCTAssertEqual(presentation,.hidden)
+                                XCTAssertTrue(items.isEmpty)
+                            } else {
+                                XCTAssertEqual(items.map(\.destination),restored.visibleOrder)
+                                XCTAssertEqual(items.map(\.accessibilityLabelKey),restored.visibleOrder.map(\.titleKey))
+                                XCTAssertEqual(items.filter(\.isSelected).map(\.destination),restored.visible.contains(current) ? [current] : [])
+                                if showLabels {
+                                    XCTAssertEqual(items.compactMap(\.visibleLabelKey),restored.visibleOrder.map(\.titleKey))
+                                    XCTAssertEqual(presentation,restored.visible.contains(current) ? .nativeLabels : .customLabels)
+                                } else {
+                                    XCTAssertEqual(presentation,.customIcons)
+                                    XCTAssertTrue(items.allSatisfy { $0.visibleLabelKey == nil })
+                                }
+                            }
+                            for target in [MainDestination.transcript,.history,.settings] where target != current {
+                                XCTAssertTrue(items.contains { $0.destination == target } || restored.fallbacks(from:current).contains(target))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let reset=MainNavigationPreferences()
+        XCTAssertEqual(reset.barPresentation(for:.settings),.nativeLabels)
+        XCTAssertEqual(reset.barItems(for:.settings).compactMap(\.visibleLabelKey).count,4)
+    }
+
+    /// Source-level wiring regression guard; not a substitute for rendering on iOS.
+    func testApplicationAppearanceWiring() throws {
+        let app=URL(fileURLWithPath:#filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("App")
+        func source(_ name:String) throws -> String {
+            try String(contentsOf:app.appendingPathComponent(name),encoding:.utf8)
+        }
+        let root=try source("Main.swift")
+        XCTAssertTrue(root.contains("navigationRoot\n            .tint(.primary)"))
+        XCTAssertTrue(root.contains("if presentation.usesNativeTabs"))
+        XCTAssertTrue(root.contains("MainTabBar(items:navigation.barItems(for:destination)"))
+        let switchSource=try source("AppAppearance.swift")
+        XCTAssertTrue(switchSource.contains(".toggleStyle(.switch)"))
+        XCTAssertTrue(switchSource.contains(".tint(Color(uiColor:.systemGreen))"))
+        let files=try FileManager.default.contentsOfDirectory(at:app,includingPropertiesForKeys:nil)
+        for file in files where file.pathExtension=="swift" && file.lastPathComponent != "AppAppearance.swift" {
+            let code=try String(contentsOf:file,encoding:.utf8)
+            XCTAssertNil(code.range(of:#"\bToggle\s*\("#,options:.regularExpression),"Use NativeSwitch in \(file.lastPathComponent)")
+        }
+        for screen in ["SettingsView.swift","ProviderEditor.swift","GuideView.swift"] {
+            XCTAssertTrue(try source(screen).contains("NativeSwitch("),screen)
+        }
+        let bar=try source("MainTabBar.swift")
+        XCTAssertTrue(bar.contains("if let label=item.visibleLabelKey"))
+        XCTAssertTrue(bar.contains(".accessibilityLabel(LocalizedStringKey(item.accessibilityLabelKey))"))
+        XCTAssertTrue(bar.contains(".accessibilityAddTraits(item.isSelected ? .isSelected : [])"))
+    }
+
     func testReorderAndNormalization() throws {
         var prefs=MainNavigationPreferences()
         prefs.move(.settings,by:-1)

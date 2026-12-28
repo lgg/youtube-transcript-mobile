@@ -54,7 +54,7 @@
     <string name="copy_error">Не удалось скопировать. Длинный текст можно сохранить в файл.</string>
     <string name="add_tile">Добавить плитку в шторку</string>
     <string name="add_widget">Добавить виджет</string>
-    <string name="input_help">Вставьте ссылку или поделитесь видео из YouTube.</string>
+    <string name="input_help">Вставьте ссылку или поделитесь видео из YouTube</string>
     <string name="choose_provider">Сменить</string>
     <string name="saved">Сохранено</string>
     <string name="export">Сохранить текстовый файл</string>

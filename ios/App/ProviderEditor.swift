@@ -10,7 +10,7 @@ struct KeyEditor: View {
     var body: some View {
         VStack(alignment:.leading) {
             SecureField(Keys.read(provider).isEmpty ? LocalizedStringKey("Enter API key") : LocalizedStringKey("Replace saved key"),text:$key).textInputAutocapitalization(.never).autocorrectionDisabled()
-            HStack { Button("Save") { if Keys.save(provider,key) { message="Saved"; key=""; onSave() } else { message="Keychain error" } }.disabled(key.isEmpty || key.utf8.count>4096 || !key.utf8.allSatisfy{ (33...126).contains($0) }); Button("Delete API key",role:.destructive) { if Keys.save(provider,"") { message="Removed"; key=""; onDelete() } else { message="Keychain error" } } }.buttonStyle(.borderless)
+            HStack { Button("Save") { if Keys.save(provider,key) { message="Saved"; key=""; onSave() } else { message="Keychain error" } }.disabled(key.isEmpty || key.utf8.count>4096 || !key.utf8.allSatisfy{ (33...126).contains($0) }); Button("Delete API key",role:.destructive) { if Keys.save(provider,"") { message="Removed"; key=""; onDelete() } else { message="Keychain error" } }.tint(.red) }.buttonStyle(.borderless)
             if !message.isEmpty { Text(LocalizedStringKey(message)).font(.caption) }
         }
     }
@@ -35,7 +35,7 @@ struct CustomProviderEditor: View {
             TextField("https://server.example/transcript",text:$profile.endpoint).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
             Picker("Method",selection:$profile.method) { Text("GET").tag("GET"); Text("POST").tag("POST") }
             TextField("Parameter name",text:$profile.parameter).textInputAutocapitalization(.never).autocorrectionDisabled()
-            Toggle("Send video ID instead of URL",isOn:$profile.sendID)
+            NativeSwitch("Send video ID instead of URL",isOn:$profile.sendID)
             Text("HTTPS recommended. HTTP is limited to local addresses without credentials.").font(.caption).foregroundStyle(.secondary)
         }
     }
@@ -56,11 +56,11 @@ struct CustomProviderEditor: View {
         Section("Authentication") {
             TextField("Header (empty = no authentication)",text:$profile.authHeader).textInputAutocapitalization(.never).autocorrectionDisabled()
             if profile.requiresKey {
-                Toggle("Bearer token",isOn:$profile.bearer)
+                NativeSwitch("Bearer token",isOn:$profile.bearer)
                 SecureField(Keys.read(profile.provider).isEmpty ? LocalizedStringKey("Enter API key") : LocalizedStringKey("Replace saved key"),text:$token).textInputAutocapitalization(.never).autocorrectionDisabled()
             }
             if existing && !Keys.read(profile.provider).isEmpty {
-                Button("Delete API key",role:.destructive) { if Keys.save(profile.provider,"") { token=""; testStatus="Removed"; model.keyRevision += 1 } else { testStatus="Keychain error" } }.disabled(testing)
+                Button("Delete API key",role:.destructive) { if Keys.save(profile.provider,"") { token=""; testStatus="Removed"; model.keyRevision += 1 } else { testStatus="Keychain error" } }.tint(.red).disabled(testing)
             }
         }
     }
@@ -86,7 +86,7 @@ struct CustomProviderEditor: View {
     }
 
     @ViewBuilder private var deleteSection: some View {
-        if existing { Section { Button("Delete provider",role:.destructive) { deleteConfirm=true } } }
+        if existing { Section { Button("Delete provider",role:.destructive) { deleteConfirm=true }.tint(.red) } }
     }
 
     var body: some View {

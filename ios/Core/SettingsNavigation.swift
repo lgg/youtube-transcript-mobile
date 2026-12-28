@@ -11,12 +11,37 @@ enum MainDestination: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+enum MainBarPresentation: Equatable {
+    case hidden, nativeLabels, customLabels, customIcons
+    var usesNativeTabs: Bool { self == .nativeLabels }
+    var showsCustomBar: Bool { self == .customLabels || self == .customIcons }
+}
+
+struct MainBarItem: Identifiable, Equatable {
+    let destination: MainDestination
+    let visibleLabelKey: String?
+    let isSelected: Bool
+    var id: MainDestination { destination }
+    var accessibilityLabelKey: String { destination.titleKey }
+}
+
 struct MainNavigationPreferences: Codable, Equatable {
     var order: [MainDestination] = MainDestination.allCases
     var visible: Set<MainDestination> = Set(MainDestination.allCases)
     var showBar = true
     var showLabels = true
     var visibleOrder: [MainDestination] { order.filter { visible.contains($0) } }
+    func barPresentation(for destination: MainDestination) -> MainBarPresentation {
+        guard showBar else { return .hidden }
+        guard showLabels else { return .customIcons }
+        return visible.contains(destination) ? .nativeLabels : .customLabels
+    }
+    func barItems(for destination: MainDestination) -> [MainBarItem] {
+        guard showBar else { return [] }
+        return visibleOrder.map {
+            MainBarItem(destination:$0,visibleLabelKey:showLabels ? $0.titleKey : nil,isSelected:$0 == destination)
+        }
+    }
     mutating func normalize() {
         var seen=Set<MainDestination>()
         order=(order+MainDestination.allCases).filter { seen.insert($0).inserted }

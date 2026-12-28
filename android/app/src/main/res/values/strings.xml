@@ -54,7 +54,7 @@
     <string name="copy_error">Copy failed. Use Save text file for long transcripts.</string>
     <string name="add_tile">Add Quick Settings tile</string>
     <string name="add_widget">Add home screen widget</string>
-    <string name="input_help">Paste a link or share a video from YouTube.</string>
+    <string name="input_help">Paste a link or share a video from YouTube</string>
     <string name="choose_provider">Change</string>
     <string name="saved">Saved</string>
     <string name="export">Save text file</string>

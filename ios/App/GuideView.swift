@@ -113,9 +113,9 @@ struct GuideView: View {
 
     @ViewBuilder private var shortcutSection: some View {
         Section("Ready-made shortcuts") {
-            Toggle("Automatically process shared video",isOn:$autoProcess).disabled(signing)
+            NativeSwitch("Automatically process shared video",isOn:$autoProcess).disabled(signing)
             Text("Enable automatic deep links in Settings first. The shortcut does not force the app to close.").font(.caption).foregroundStyle(.secondary)
-            Toggle("Include app icon (experimental)",isOn:$includeIcon).tint(.green).disabled(signing)
+            NativeSwitch("Include app icon (experimental)",isOn:$includeIcon).disabled(signing)
             Text("The icon is embedded in the shortcut before signing. iOS may ignore custom shortcut images for Home Screen icons. If signing or importing fails, turn this option off and regenerate.").font(.caption).foregroundStyle(.secondary)
             Button { shareShortcut=false; confirmSigning=true } label: { Label("Generate Home Screen shortcut",systemImage:"plus.app") }
                 .disabled(signing || (method=="container" && launchURL==nil))
@@ -135,9 +135,9 @@ struct GuideView: View {
     @ViewBuilder private var testSection: some View {
         Section("Test link forwarding") {
             TextField("YouTube link or video ID",text:$example).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-            Toggle("Automatically process test link",isOn:$testAuto)
-            Toggle("Copy test result",isOn:$testCopy)
-            Toggle("Return to completion shortcut",isOn:$testReturn)
+            NativeSwitch("Automatically process test link",isOn:$testAuto)
+            NativeSwitch("Copy test result",isOn:$testCopy)
+            NativeSwitch("Return to completion shortcut",isOn:$testReturn)
             TextField("Success callback URL (optional)",text:$testCallback).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
             if let url=testURL {
                 Button { copy(url.absoluteString) } label: { Label("Copy test URL",systemImage:"doc.on.doc") }
