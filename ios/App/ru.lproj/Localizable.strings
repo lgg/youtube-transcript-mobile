@@ -234,3 +234,23 @@
 "Could not share transcript." = "Не удалось поделиться транскрипцией.";
 "Timestamps are unavailable for this transcript." = "Таймкоды для этой транскрипции недоступны.";
 "Timestamp availability could not be verified." = "Не удалось подтвердить наличие таймкодов.";
+
+"General" = "Основные";
+"Features" = "Возможности";
+"Open guide" = "Открыть гайд";
+"Privacy" = "Конфиденциальность";
+"Navigation" = "Навигация";
+"Show tab bar" = "Показывать панель вкладок";
+"Show tab labels" = "Показывать подписи вкладок";
+"Reset navigation" = "Сбросить навигацию";
+"Keep at least two tabs visible, or hide the entire tab bar." = "Оставьте как минимум две вкладки или отключите всю панель.";
+"Search settings" = "Поиск по настройкам";
+"No matching settings" = "Ничего не найдено";
+"Language locale localization" = "Язык локализация перевод";
+"Instructions setup installation" = "Инструкция настройка установка";
+"History trash retention" = "История корзина хранение удаление";
+"About license" = "О приложении лицензия";
+"Theme colors" = "Тема цвета оформление";
+"Reorder hide tabs" = "Порядок скрыть вкладки панель";
+"Clipboard paste copy auto fetch" = "Буфер обмена вставить копировать автовставка автополучение";
+"Shortcuts Siri Share automation callbacks" = "Команды Siri поделиться автоматизация обратные вызовы";

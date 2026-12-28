@@ -450,9 +450,21 @@ private struct TranscriptFormatPicker: UIViewRepresentable {
         picker.selectedSegmentIndex=timed && availability != .unavailable ? 1 : 0
     }
 }
+private struct DestinationActions: View {
+    let destinations:[MainDestination]
+    let open:(MainDestination)->Void
+    var body: some View {
+        ForEach(destinations) { destination in
+            Button { open(destination) } label: { Image(systemName:destination.icon) }
+                .accessibilityLabel(LocalizedStringKey(destination.titleKey))
+        }
+    }
+}
 struct Home: View {
     @ObservedObject var model: Model
     let isSelected: Bool
+    var links: [MainDestination] = []
+    var navigate: (MainDestination)->Void = {_ in}
     @State private var timed = false
     @State private var page = 0
     @State private var export = false
@@ -531,7 +543,10 @@ struct Home: View {
                 .background(Color.clear.contentShape(Rectangle()).onTapGesture { inputFocused=false })
             }.scrollDismissesKeyboard(.interactively)
             }.navigationTitle("Transcript").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItemGroup(placement:.keyboard) { Spacer(); Button("Done") { inputFocused=false } } }
+            .toolbar {
+                ToolbarItemGroup(placement:.navigationBarTrailing) { DestinationActions(destinations:links,open:navigate) }
+                ToolbarItemGroup(placement:.keyboard) { Spacer(); Button("Done") { inputFocused=false } }
+            }
         }.fileExporter(isPresented:$export,document:TextDocument(exportSnapshot?.text ?? ""),contentType:.plainText,defaultFilename:exportSnapshot?.filename ?? "YouTube-transcript.txt") { r in
             if case .failure(let e) = r { model.status=e.localizedDescription }
             exportSnapshot=nil
@@ -555,6 +570,8 @@ struct Home: View {
 struct HistoryView: View {
     @ObservedObject var model: Model
     var open: () -> Void
+    var links: [MainDestination] = []
+    var navigate: (MainDestination)->Void = {_ in}
     @State private var search = ""
     @State private var confirmClear = false
     @State private var copiedID: String?
@@ -609,6 +626,7 @@ struct HistoryView: View {
             }.searchable(text:$search,prompt:Text("Search history")).navigationTitle("History")
             .toolbar {
                 ToolbarItemGroup(placement:.navigationBarTrailing) {
+                    DestinationActions(destinations:links,open:navigate)
                     NavigationLink { TrashView(model:model) } label: {
                         Image(systemName:model.trash.isEmpty ? "trash" : "trash.fill")
                     }.accessibilityLabel("Trash")
@@ -733,27 +751,83 @@ struct GitHubMark: Shape {
 }
 struct SettingsView: View {
     @ObservedObject var model: Model
-    @State private var keyProvider: Provider?
-    @State private var addAfterKey=false
-    @State private var editMode: EditMode = .inactive
-    @State private var customEditor: CustomProvider?
-    @State private var profileName = ""
-    @State private var editingProfile = false
-    @State private var renamingProfile = false
-    @State private var profileError = false
-    @State private var confirmProfileDelete = false
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section("Appearance") {
-                    Picker("Theme",selection:$model.theme) { Text("System").tag("system"); Text("Light").tag("light"); Text("Dark").tag("dark") }
+    @Binding var navigation: MainNavigationPreferences
+    var openGuide: () -> Void
+    var links: [MainDestination] = []
+    var navigate: (MainDestination)->Void = {_ in}
+    @State private var activeTab:SettingsTab = .general
+    @State private var query=""
+    @State private var index=SettingsSearchIndex()
+    @State private var indexedLocales:[String]=[]
+    @Environment(\.scenePhase) private var scenePhase
+    private func refreshSearch() {
+        let active=model.locale == "system" ? (Bundle.main.preferredLocalizations.first ?? "en") : model.locale
+        let languages=SettingsSearchIndex.eligibleLocales(available:Bundle.main.localizations,preferred:Locale.preferredLanguages,active:active)
+        guard languages != indexedLocales else { return }
+        indexedLocales=languages
+        index=SettingsSearchIndex(locales:languages) { key,language in
+            guard let path=Bundle.main.path(forResource:language,ofType:"lproj"),let bundle=Bundle(path:path) else { return key }
+            return bundle.localizedString(forKey:key,value:key,table:nil)
+        }
+    }
+    @ViewBuilder private func settingsSection(_ group:SettingsGroup) -> some View {
+        switch group {
+        case .language:
+                Section("Language") {
                     Picker("Language",selection:$model.locale) { Text("System").tag("system"); Text("English").tag("en"); Text("Русский").tag("ru") }
                 }
+        case .guide:
+                Section("Guide") { Button(action:openGuide) { Label("Open guide",systemImage:"book") } }
+        case .retention:
+                Section("History") {
+                    Picker("Automatically empty Trash",selection:$model.trashRetention) {
+                        Text("7 days").tag(TrashRetention.seven); Text("30 days").tag(TrashRetention.thirty); Text("90 days").tag(TrashRetention.ninety); Text("Never").tag(TrashRetention.never)
+                    }
+                    Text("Each item expires based on when it was deleted, not when the Trash was last emptied. Cleanup runs while the app is open.").font(.caption).foregroundStyle(.secondary)
+                }
+        case .about:
+                Section("About") {
+                    HStack { Text("Version"); Spacer(); Text(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—").foregroundStyle(.secondary) }
+                    Link(destination:URL(string:"https://github.com/lgg/youtube-transcript-mobile")!) {
+                        HStack(spacing:10) {
+                            GitHubMark().fill(Color.primary).frame(width:23,height:23)
+                            Text("Star Project on GitHub").fontWeight(.medium)
+                            Spacer()
+                            Image(systemName:"star").foregroundStyle(.secondary)
+                            Image(systemName:"chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                        }.foregroundStyle(.primary)
+                    }
+                    Link("Privacy",destination:URL(string:"https://lgg.github.io/youtube-transcript-mobile/privacy")!)
+                }
+        case .theme:
+                Section("Appearance") {
+                    Picker("Theme",selection:$model.theme) { Text("System").tag("system"); Text("Light").tag("light"); Text("Dark").tag("dark") }
+                }
+        case .navigation:
+                Section("Navigation") {
+                    Toggle("Show tab bar",isOn:$navigation.showBar)
+                    Toggle("Show tab labels",isOn:$navigation.showLabels)
+                    ForEach(navigation.order) { destination in
+                        HStack(spacing:8) {
+                            Toggle(isOn:Binding(get:{navigation.visible.contains(destination)},set:{navigation.setVisible(destination,$0)})) {
+                                Label(model.translate(destination.titleKey),systemImage:destination.icon)
+                            }.disabled(navigation.visible.contains(destination) && navigation.visible.count<=2)
+                            Button { navigation.move(destination,by:-1) } label: { Image(systemName:"chevron.up") }
+                                .buttonStyle(.borderless).disabled(navigation.order.first==destination).accessibilityLabel("Move up")
+                            Button { navigation.move(destination,by:1) } label: { Image(systemName:"chevron.down") }
+                                .buttonStyle(.borderless).disabled(navigation.order.last==destination).accessibilityLabel("Move down")
+                        }
+                    }.onMove { navigation.reorder(from:$0,to:$1) }
+                    Text("Keep at least two tabs visible, or hide the entire tab bar.").font(.caption).foregroundStyle(.secondary)
+                    Button("Reset navigation") { navigation=MainNavigationPreferences() }
+                }
+        case .clipboard:
                 Section("Quick access") {
                     Toggle("Automatically paste YouTube links",isOn:$model.autoPaste).tint(.green)
                     Toggle("Automatically get transcript after pasting",isOn:$model.autoFetch).tint(.green).disabled(!model.autoPaste)
                     Text("New clipboard links replace the current link. When automatic retrieval is enabled, the detected link is sent to your configured providers after you allow paste.").font(.caption).foregroundStyle(.secondary)
                 }
+        case .automation:
                 Section("Automation") {
                     Toggle("Allow native Shortcuts actions",isOn:$model.automationIntents)
                     Toggle("Automatically process deep links",isOn:$model.automationLinks)
@@ -770,15 +844,7 @@ struct SettingsView: View {
                         Text("One exact destination per line, including its query parameters. Only authorize apps and workflows you trust with transcript text.").font(.caption).foregroundStyle(.secondary)
                     }
                 }
-                Section("Providers") {
-                    Toggle("Sequential fallback",isOn:$model.chain).tint(.green)
-                    if model.chain {
-                        HStack { Text("Timeout per provider"); Spacer(); Text("\(Int(model.timeout)) s").foregroundStyle(.secondary).monospacedDigit() }
-                        Slider(value:$model.timeout,in:10...90,step:5) { Text("Timeout per provider") }
-                    } else {
-                        HStack { Text("Single-provider timeout"); Spacer(); Text("90 s").foregroundStyle(.secondary) }
-                    }
-                }
+        case .profile:
                 Section("Preset") {
                     Picker("Fallback profile",selection:Binding(get:{model.activeProfile},set:{if let id=$0 {model.selectProfile(id)}})) {
                         ForEach(model.profiles) { p in Text(p.name.isEmpty ? model.translate("Default profile") : p.name).tag(Optional(p.id)) }
@@ -788,6 +854,17 @@ struct SettingsView: View {
                     Button("Delete profile",role:.destructive) { confirmProfileDelete=true }.disabled(model.profiles.count<=1)
                     Button { model.useRecommendedProfile() } label: { Label("Apply recommended chain",systemImage:"arrow.counterclockwise") }.disabled(model.profiles.count>=20 && !model.profiles.contains{$0.order==Provider.recommended})
                 }
+        case .providerMode:
+                Section("Providers") {
+                    Toggle("Sequential fallback",isOn:$model.chain).tint(.green)
+                    if model.chain {
+                        HStack { Text("Timeout per provider"); Spacer(); Text("\(Int(model.timeout)) s").foregroundStyle(.secondary).monospacedDigit() }
+                        Slider(value:$model.timeout,in:10...90,step:5) { Text("Timeout per provider") }
+                    } else {
+                        HStack { Text("Single-provider timeout"); Spacer(); Text("90 s").foregroundStyle(.secondary) }
+                    }
+                }
+        case .chain:
                 Section {
                     ForEach(Array(model.order.enumerated()),id:\.element.id) { index,p in
                         HStack(spacing:10) {
@@ -803,6 +880,7 @@ struct SettingsView: View {
                 } header: {
                     HStack { Text("Active chain"); Spacer(); Text("\(model.order.count)/10").monospacedDigit() }
                 } footer: { Text("Providers are tried in order. Use Edit to drag and reorder.") }
+        case .availableProviders:
                 Section("Available providers") {
                     ForEach(model.catalog.filter{!model.order.contains($0)}) { p in
                         HStack {
@@ -823,6 +901,7 @@ struct SettingsView: View {
                         }
                     }
                 }
+        case .customProviders:
                 Section("Custom providers") {
                     ForEach(model.customProviders) { p in
                         Button { customEditor=p } label: {
@@ -831,25 +910,73 @@ struct SettingsView: View {
                     }
                     Button { customEditor=CustomProvider() } label: { Label("Add custom provider",systemImage:"plus.circle") }.disabled(model.customProviders.count>=30)
                 }
-                Section("History") {
-                    Picker("Automatically empty Trash",selection:$model.trashRetention) {
-                        Text("7 days").tag(TrashRetention.seven); Text("30 days").tag(TrashRetention.thirty); Text("90 days").tag(TrashRetention.ninety); Text("Never").tag(TrashRetention.never)
+        }
+    }
+    @State private var keyProvider: Provider?
+    @State private var addAfterKey=false
+    @State private var editMode: EditMode = .inactive
+    @State private var customEditor: CustomProvider?
+    @State private var profileName = ""
+    @State private var editingProfile = false
+    @State private var renamingProfile = false
+    @State private var profileError = false
+    @State private var confirmProfileDelete = false
+    var body: some View {
+        NavigationStack {
+            VStack(spacing:0) {
+                HStack(spacing:8) {
+                    Image(systemName:"magnifyingglass").foregroundStyle(.secondary)
+                    TextField("Search settings",text:$query).autocorrectionDisabled()
+                    if !query.isEmpty {
+                        Button { query="" } label: { Image(systemName:"xmark.circle.fill").foregroundStyle(.secondary) }.accessibilityLabel("Clear")
                     }
-                    Text("Each item expires based on when it was deleted, not when the Trash was last emptied. Cleanup runs while the app is open.").font(.caption).foregroundStyle(.secondary)
-                }
-                Section("About") {
-                    HStack { Text("Version"); Spacer(); Text(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—").foregroundStyle(.secondary) }
-                    Link(destination:URL(string:"https://github.com/lgg/youtube-transcript-mobile")!) {
-                        HStack(spacing:10) {
-                            GitHubMark().fill(Color.primary).frame(width:23,height:23)
-                            Text("Star Project on GitHub").fontWeight(.medium)
-                            Spacer()
-                            Image(systemName:"star").foregroundStyle(.secondary)
-                            Image(systemName:"chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
-                        }.foregroundStyle(.primary)
+                }.padding(10).background(Color(uiColor:.secondarySystemBackground),in:RoundedRectangle(cornerRadius:12)).padding(.horizontal).padding(.top,8)
+                ScrollView(.horizontal,showsIndicators:false) {
+                    HStack(spacing:6) {
+                        ForEach(SettingsTab.allCases) { tab in
+                            Button {
+                                activeTab=tab
+                                editMode = .inactive
+                            } label: {
+                                Text(model.translate(tab.titleKey)).font(.subheadline.weight(.medium))
+                                    .fixedSize().padding(.horizontal,12).padding(.vertical,9)
+                                    .background(activeTab==tab ? Color(uiColor:.tertiarySystemFill) : Color.clear,in:Capsule())
+                            }.buttonStyle(.plain)
+                             .accessibilityAddTraits(activeTab==tab ? .isSelected : [])
+                        }
+                    }.padding(.horizontal)
+                }.padding(.vertical,8)
+                ZStack {
+                    ForEach(SettingsTab.allCases) { tab in
+                        Form { ForEach(SettingsGroup.allCases.filter{$0.tab==tab}) { settingsSection($0) } }
+                            .opacity(query.isEmpty && tab==activeTab ? 1 : 0)
+                            .allowsHitTesting(query.isEmpty && tab==activeTab)
+                            .accessibilityHidden(!query.isEmpty || tab != activeTab)
+                    }
+                    if !query.isEmpty {
+                        let results=index.results(query:query,preferred:activeTab)
+                        Form {
+                            if results.isEmpty { Text("No matching settings").foregroundStyle(.secondary) }
+                            ForEach(results) { group in
+                                Text(model.translate(group.tab.titleKey)+" · "+model.translate(group.titleKey))
+                                    .font(.caption).foregroundStyle(.secondary)
+                                settingsSection(group)
+                            }
+                        }
                     }
                 }
-            }.navigationTitle("Settings").toolbar { Button { withAnimation { editMode = editMode == .active ? .inactive : .active } } label: { Text(editMode == .active ? LocalizedStringKey("Done") : LocalizedStringKey("Edit")) } }.environment(\.editMode,$editMode)
+            }.navigationTitle("Settings").toolbar {
+                ToolbarItemGroup(placement:.navigationBarTrailing) {
+                    DestinationActions(destinations:links,open:navigate)
+                    if activeTab == .providers || activeTab == .appearance || !query.isEmpty {
+                        Button { withAnimation { editMode = editMode == .active ? .inactive : .active } } label: {
+                            Text(editMode == .active ? LocalizedStringKey("Done") : LocalizedStringKey("Edit"))
+                        }
+                    }
+                }
+            }.environment(\.editMode,$editMode)
+            .onAppear { refreshSearch() }
+            .onChange(of:scenePhase) { value in if value == .active { refreshSearch() } }
             .sheet(item:$keyProvider) { p in NavigationStack { Form { Section { KeyEditor(provider:p,onSave:{ model.keyRevision += 1; if addAfterKey && model.order.count<10 && !model.order.contains(p) { model.order.append(p); keyProvider=nil } },onDelete:{ model.keyRevision += 1 }) } }.navigationTitle(model.name(p)).toolbar { ToolbarItem(placement:.cancellationAction) { Button("Cancel") { keyProvider=nil } } } } }
             .sheet(item:$customEditor) { p in CustomProviderEditor(profile:p,model:model) }
             .alert(renamingProfile ? LocalizedStringKey("Rename profile") : LocalizedStringKey("New profile"),isPresented:$editingProfile) {
@@ -1000,6 +1127,8 @@ enum ShortcutSigner {
 }
 
 struct GuideView: View {
+    var links: [MainDestination] = []
+    var navigate: (MainDestination)->Void = {_ in}
     @AppStorage("guideMethod") private var method="direct"
     @AppStorage("containerLaunchURL") private var launch=""
     @State private var example=""
@@ -1132,7 +1261,9 @@ struct GuideView: View {
                         ShareLink(item:imageURL) { Label("Export app icon",systemImage:"square.and.arrow.up") }
                     } else { Text("For LiveContainer, use Save App Icon in its app menu.") }
                 }
-            }.navigationTitle("Guide")
+            }.navigationTitle("Guide").toolbar {
+                ToolbarItemGroup(placement:.navigationBarTrailing) { DestinationActions(destinations:links,open:navigate) }
+            }
             .onChange(of:includeIcon) { _ in signedURL=nil }
             .onChange(of:autoProcess) { _ in signedURL=nil }
             .onChange(of:method) { _ in signedURL=nil }
@@ -1148,21 +1279,59 @@ struct GuideView: View {
 }
 @main struct TranscriptApp: App {
     @StateObject private var model = Model.shared
-    @State private var tab = 0
+    @State private var destination:MainDestination = .transcript
+    @State private var navigation=MainNavigationPreferences.decode(UserDefaults.standard.data(forKey:"navigationPreferencesV1"))
+    @ViewBuilder private func destinationView(_ value:MainDestination) -> some View {
+        let links=navigation.fallbacks(from:value)
+        switch value {
+        case .guide: GuideView(links:links,navigate:{destination=$0})
+        case .transcript: Home(model:model,isSelected:destination == .transcript,links:links,navigate:{destination=$0})
+        case .history: HistoryView(model:model,open:{destination = .transcript},links:links,navigate:{destination=$0})
+        case .settings: SettingsView(model:model,navigation:$navigation,openGuide:{destination = .guide},links:links,navigate:{destination=$0})
+        }
+    }
     @Environment(\.scenePhase) private var scenePhase
     var body: some Scene {
         WindowGroup {
-            TabView(selection:$tab) {
-                GuideView().tabItem { Label("Guide",systemImage:"book") }.tag(3)
-                Home(model:model,isSelected:tab==0).tabItem { Label("Transcript",systemImage:"text.bubble") }.tag(0)
-                HistoryView(model:model,open:{tab=0}).tabItem { Label("History",systemImage:"clock") }.tag(1)
-                SettingsView(model:model).tabItem { Label("Settings",systemImage:"gearshape") }.tag(2)
-            }.tint(.primary)
+            Group {
+                if navigation.showBar && navigation.visible.contains(destination) {
+                    TabView(selection:$destination) {
+                        ForEach(navigation.visibleOrder) { value in
+                            destinationView(value).tabItem {
+                                if navigation.showLabels { Label(LocalizedStringKey(value.titleKey),systemImage:value.icon) }
+                                else { Image(systemName:value.icon).accessibilityLabel(LocalizedStringKey(value.titleKey)) }
+                            }.tag(value)
+                        }
+                    }.tint(.primary)
+                } else {
+                    destinationView(destination).safeAreaInset(edge:.bottom,spacing:0) {
+                        if navigation.showBar {
+                            VStack(spacing:0) {
+                                Divider()
+                                HStack {
+                                    ForEach(navigation.visibleOrder) { value in
+                                        Button { destination=value } label: {
+                                            VStack(spacing:4) {
+                                                Image(systemName:value.icon).font(.system(size:22))
+                                                if navigation.showLabels { Text(LocalizedStringKey(value.titleKey)).font(.caption2) }
+                                            }.frame(maxWidth:.infinity).padding(.vertical,7)
+                                        }.buttonStyle(.plain).accessibilityLabel(LocalizedStringKey(value.titleKey))
+                                    }
+                                }.background(.bar)
+                            }
+                        }
+                    }
+                }
+            }
+            .onChange(of:navigation) { value in
+                if let data=try? JSONEncoder().encode(value) { UserDefaults.standard.set(data,forKey:"navigationPreferencesV1") }
+            }
+            .onChange(of:navigation.showBar) { enabled in if !enabled { destination = .transcript } }
             .onOpenURL { url in
                 if url.absoluteString=="youtubetranscript://launch" {
-                    tab=0
+                    destination = .transcript
                     if scenePhase == .active { model.inspectClipboard() }
-                } else if model.acceptURL(url) { tab=0 }
+                } else if model.acceptURL(url) { destination = .transcript }
             }
             .onChange(of:model.completion) { _ in model.deliverCompletion() }
             .onChange(of:scenePhase) { phase in if phase == .active { model.expireTrash(); model.deliverCompletion() } }
