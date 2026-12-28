@@ -102,6 +102,7 @@ class MainActivity: AppCompatActivity() {
         super.onResume()
         resumed=true
         clipboard.addPrimaryClipChangedListener(clipboardListener)
+        model.refreshHistory()
         model.expireTrash()
         scheduleClipboard()
     }

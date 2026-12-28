@@ -30,3 +30,37 @@ internal data class HistoryArchive(val history: List<Transcript> = emptyList(), 
     fun expire(days: Int, now: Long): HistoryArchive = if (days == 0) this else
         copy(trash=trash.filter { now-it.deletedAt < days*86_400_000L })
 }
+
+
+/** Apply only the changes made by one window against its last observed durable archive.
+ * Never overwrite entries added by another window with a stale full snapshot.
+ */
+internal fun reconcileHistoryArchive(base: HistoryArchive, local: HistoryArchive, durable: HistoryArchive): HistoryArchive {
+    fun key(item: Transcript) = item.id to item.provider
+    val before = base.history.associateBy(::key)
+    val after = local.history.associateBy(::key)
+    val active = durable.history.associateBy(::key).toMutableMap()
+    for ((id, old) in before) {
+        if (id !in after && active[id]?.created?.let { it <= old.created } == true) active.remove(id)
+    }
+    for ((id, item) in after) {
+        val old = before[id]
+        if (item == old) continue
+        val current = active[id]
+        // A metadata-only edit in a stale window must not resurrect a deleted entry.
+        if (current == null && old != null && item.created <= old.created) continue
+        if (current == null || item.created > current.created) {
+            active[id] = item
+        } else if (item.created == current.created) {
+            // Preserve a title discovered by either window, without replacing newer captions.
+            val title = normalizedVideoTitle(current.title,current.id) ?: normalizedVideoTitle(item.title,item.id)
+            active[id] = if (title == null) current else current.copy(title=title)
+        }
+    }
+    val oldTrash = base.trash.associateBy { it.id }
+    val newTrash = local.trash.associateBy { it.id }
+    val deleted = durable.trash.associateBy { it.id }.toMutableMap()
+    for (id in oldTrash.keys - newTrash.keys) deleted.remove(id)
+    for ((id, entry) in newTrash) if (oldTrash[id] != entry) deleted[id] = entry
+    return HistoryArchive(mergeHistory(active.values.toList(),emptyList()),deleted.values.sortedByDescending { it.deletedAt })
+}
