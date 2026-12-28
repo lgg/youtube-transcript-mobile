@@ -1,0 +1,65 @@
+import XCTest
+@testable import TranscriptCore
+import Foundation
+
+final class TranscriptWorkHistoryTests:XCTestCase {
+    let a="dQw4w9WgXcQ", b="abcdefghijk"
+    func job(_ video:String,request:AutomationRequest?=nil)->TranscriptWork {
+        TranscriptWork(video:video,selection:FetchSelection(sources:[.free],perProviderTimeout:30),custom:[],request:request,channel:request==nil ? .manual : .link)
+    }
+    func item(_ video:String,date:Date=Date())->Transcript {
+        Transcript(video:video,provider:.free,title:"Video",plain:"Captions",timed:nil,language:nil,date:date)
+    }
+    func testNewestForegroundAndBothCompletionOrders() {
+        let first=job(a),second=job(b)
+        for order in [[first,second],[second,first]] {
+            var ledger=TranscriptWorkLedger()
+            XCTAssertTrue(ledger.enqueue(first,foreground:true))
+            XCTAssertTrue(ledger.enqueue(second,foreground:true))
+            XCTAssertEqual(ledger.foreground,second.id)
+            XCTAssertEqual(ledger.runnable(executing:[first.id]).map(\.id),[second.id])
+            for work in order { XCTAssertEqual(ledger.remove(work.id),work.id==second.id) }
+            XCTAssertTrue(ledger.pending.isEmpty)
+        }
+    }
+    func testBoundedQueueRestorationAndPrivateRequests() throws {
+        var ledger=TranscriptWorkLedger()
+        for _ in 0..<TranscriptWorkLedger.maximumPending { XCTAssertTrue(ledger.enqueue(job(a),foreground:true)) }
+        XCTAssertFalse(ledger.enqueue(job(b),foreground:true))
+        XCTAssertEqual(ledger.runnable(executing:[]).count,3)
+        XCTAssertEqual(ledger.runnable(executing:[]).first?.id,ledger.foreground)
+        let encoded=try JSONEncoder().encode(ledger.persistent())
+        var decoded=try JSONDecoder().decode(TranscriptWorkLedger.self,from:encoded)
+        decoded.normalize(); XCTAssertEqual(ledger,decoded)
+        var privateLedger=TranscriptWorkLedger()
+        XCTAssertTrue(privateLedger.enqueue(job(a,request:AutomationRequest(video:a,saveHistory:false)),foreground:true))
+        XCTAssertTrue(privateLedger.persistent().pending.isEmpty)
+        XCTAssertNil(privateLedger.persistent().foreground)
+    }
+    func testCoordinatedArchiveAndIdempotentTransfer() throws {
+        let directory=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:directory) }
+        let path=directory.appendingPathComponent("history.json")
+        let empty=HistoryArchive()
+        let first=item(a),second=item(b)
+        let written=try HistoryRepository.commit(path:path,base:empty,local:HistoryArchive(history:[first]))
+        let combined=try HistoryRepository.commit(path:path,base:empty,local:HistoryArchive(history:[second]))
+        XCTAssertEqual(Set(combined.history.map(\.video)),Set([a,b]))
+        let transfer=HistoryTransfer(transcript:second)
+        let inbox=directory.appendingPathComponent("inbox")
+        try SharedHistoryInbox.deposit(transfer,root:inbox)
+        XCTAssertEqual(try HistoryTransfer.read(XCTUnwrap(SharedHistoryInbox.files(root:inbox).first)),transfer)
+        let imported=try HistoryRepository.commit(path:path,base:written,local:written,transfers:[transfer])
+        var deleted=imported; deleted.moveToTrash(second.id)
+        let saved=try HistoryRepository.commit(path:path,base:imported,local:deleted)
+        let replay=try HistoryRepository.commit(path:path,base:saved,local:saved,transfers:[transfer])
+        XCTAssertEqual(replay.history.map(\.video),[a])
+        XCTAssertEqual(replay.trash.count,1)
+        XCTAssertEqual(replay.importedTransfers,[transfer.id])
+    }
+    func testMalformedTransferAndGroupCandidates() throws {
+        XCTAssertThrowsError(try HistoryTransfer.decode(Data("{}".utf8)))
+        XCTAssertEqual(SharedHistoryInbox.groupCandidates(remapped:["unrelated","group.io.github.lgg.youtubetranscript.ios.TEAM"]),["group.io.github.lgg.youtubetranscript.ios.TEAM",SharedHistoryInbox.canonicalGroup])
+        XCTAssertNil(ClipboardObservation.newVideo(in:Video.url(b),replacing:Video.url(a),manualDraft:true))
+    }
+}

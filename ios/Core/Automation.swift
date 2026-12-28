@@ -1,10 +1,10 @@
 import Foundation
 
-enum AutomationFormat: String { case text, timed, json }
-enum AutomationStatus: String { case success, error, cancel }
+enum AutomationFormat: String, Codable { case text, timed, json }
+enum AutomationStatus: String, Codable { case success, error, cancel }
 
 /// Parsing and formatting are pure. Callers must separately authorize execution and destinations.
-struct AutomationRequest: Equatable {
+struct AutomationRequest: Codable, Equatable {
     let video: String
     var auto: Bool? = nil
     var copy: Bool? = nil

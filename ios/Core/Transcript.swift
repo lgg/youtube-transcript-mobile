@@ -620,8 +620,8 @@ struct ClipboardObservation {
         return true
     }
     mutating func suppress(change: Int) { lastChange=change }
-    static func newVideo(in text: String, replacing input: String) -> String? {
-        guard let id=Video.parse(text), Video.parse(input) != id else { return nil }
+    static func newVideo(in text: String, replacing input: String, manualDraft: Bool = false) -> String? {
+        guard !manualDraft, let id=Video.parse(text), Video.parse(input) != id else { return nil }
         return id
     }
 }
@@ -644,6 +644,7 @@ struct DeletedTranscript: Codable, Identifiable, Equatable {
 struct HistoryArchive: Codable, Equatable {
     var history: [Transcript] = []
     var trash: [DeletedTranscript] = []
+    var importedTransfers: [UUID]? = nil
     static func decode(_ data: Data) throws -> Self {
         let decoder=JSONDecoder()
         if let archive=try? decoder.decode(Self.self,from:data) { return archive }
@@ -683,5 +684,8 @@ struct HistoryArchive: Codable, Equatable {
         history=(history+saved.history).sorted{$0.date>$1.date}.filter{seen.insert($0.id).inserted}
         var deleted=Set<UUID>()
         trash=(trash+saved.trash).sorted{$0.deletedAt>$1.deletedAt}.filter{deleted.insert($0.id).inserted}
+        var receipts=Set<UUID>()
+        let combined=((importedTransfers ?? [])+(saved.importedTransfers ?? [])).filter{receipts.insert($0).inserted}
+        importedTransfers=combined.isEmpty ? nil : Array(combined.suffix(512))
     }
 }
