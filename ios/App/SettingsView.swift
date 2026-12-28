@@ -45,8 +45,8 @@ struct SettingsView: View {
     var openGuide: () -> Void
     var links: [MainDestination] = []
     var navigate: (MainDestination)->Void = {_ in}
-    @State private var activeTab:SettingsTab = .general
-    @State private var query=""
+    @Binding var activeTab:SettingsTab
+    @Binding var query:String
     @State private var index=SettingsSearchIndex()
     @State private var indexedLocales:[String]=[]
     @Environment(\.scenePhase) private var scenePhase
@@ -121,11 +121,11 @@ struct SettingsView: View {
 
     private var navigationSection: some View {
         Section("Navigation") {
-            Toggle("Show tab bar",isOn:$navigation.showBar)
-            Toggle("Show tab labels",isOn:$navigation.showLabels)
+            NativeSwitch("Show tab bar",isOn:$navigation.showBar)
+            NativeSwitch("Show tab labels",isOn:$navigation.showLabels)
             ForEach(navigation.order) { destination in
                 HStack(spacing:8) {
-                    Toggle(isOn:Binding(get:{navigation.visible.contains(destination)},set:{navigation.setVisible(destination,$0)})) {
+                    NativeSwitch(isOn:Binding(get:{navigation.visible.contains(destination)},set:{navigation.setVisible(destination,$0)})) {
                         Label(model.translate(destination.titleKey),systemImage:destination.icon)
                     }.disabled(navigation.visible.contains(destination) && navigation.visible.count<=2)
                     Button { navigation.move(destination,by:-1) } label: { Image(systemName:"chevron.up") }
@@ -141,21 +141,21 @@ struct SettingsView: View {
 
     private var clipboardSection: some View {
         Section("Quick access") {
-            Toggle("Automatically paste YouTube links",isOn:$model.autoPaste).tint(.green)
-            Toggle("Automatically get transcript after pasting",isOn:$model.autoFetch).tint(.green).disabled(!model.autoPaste)
+            NativeSwitch("Automatically paste YouTube links",isOn:$model.autoPaste)
+            NativeSwitch("Automatically get transcript after pasting",isOn:$model.autoFetch).disabled(!model.autoPaste)
             Text("New clipboard links replace the current link. When automatic retrieval is enabled, the detected link is sent to your configured providers after you allow paste.").font(.caption).foregroundStyle(.secondary)
         }
     }
 
     private var automationSection: some View {
         Section("Automation") {
-            Toggle("Allow native Shortcuts actions",isOn:$model.automationIntents)
-            Toggle("Automatically process deep links",isOn:$model.automationLinks)
-            Toggle("Automatically process shared links",isOn:$model.automationShares)
-            Toggle("Allow automatic result copy",isOn:$model.automationCopy)
-            Toggle("Allow trusted result callbacks",isOn:$model.automationCallbacks)
+            NativeSwitch("Allow native Shortcuts actions",isOn:$model.automationIntents)
+            NativeSwitch("Automatically process deep links",isOn:$model.automationLinks)
+            NativeSwitch("Automatically process shared links",isOn:$model.automationShares)
+            NativeSwitch("Allow automatic result copy",isOn:$model.automationCopy)
+            NativeSwitch("Allow trusted result callbacks",isOn:$model.automationCallbacks)
             if model.automationCallbacks {
-                Toggle("Allow system Shortcuts callbacks",isOn:$model.automationSystemCallbacks)
+                NativeSwitch("Allow system Shortcuts callbacks",isOn:$model.automationSystemCallbacks)
                 TextField("Completion shortcut name (optional)",text:$model.completionShortcutName)
                 Text("A completion shortcut receives status metadata. Enable automatic copy to pass the full text through the clipboard. Configure Open App in that shortcut to return to a chosen app.").font(.caption).foregroundStyle(.secondary)
                 TextEditor(text:$model.trustedCallbacks).frame(minHeight:70)
@@ -173,14 +173,14 @@ struct SettingsView: View {
             }
             Button("New profile") { profileName=""; renamingProfile=false; editingProfile=true }.disabled(model.profiles.count>=20)
             Button("Rename profile") { profileName=model.profiles.first{$0.id==model.activeProfile}?.name ?? ""; renamingProfile=true; editingProfile=true }
-            Button("Delete profile",role:.destructive) { confirmProfileDelete=true }.disabled(model.profiles.count<=1)
+            Button("Delete profile",role:.destructive) { confirmProfileDelete=true }.tint(.red).disabled(model.profiles.count<=1)
             Button { model.useRecommendedProfile() } label: { Label("Apply recommended chain",systemImage:"arrow.counterclockwise") }.disabled(model.profiles.count>=20 && !model.profiles.contains{$0.order==Provider.recommended})
         }
     }
 
     private var providerModeSection: some View {
         Section("Providers") {
-            Toggle("Sequential fallback",isOn:$model.chain).tint(.green)
+            NativeSwitch("Sequential fallback",isOn:$model.chain)
             if model.chain {
                 HStack { Text("Timeout per provider"); Spacer(); Text("\(Int(model.timeout)) s").foregroundStyle(.secondary).monospacedDigit() }
                 Slider(value:$model.timeout,in:10...90,step:5) { Text("Timeout per provider") }
@@ -318,8 +318,8 @@ struct SettingsView: View {
         }.environment(\.editMode,$editMode)
         .onAppear { refreshSearch() }
         .onChange(of:scenePhase) { value in if value == .active { refreshSearch() } }
-        .sheet(item:$keyProvider) { p in NavigationStack { Form { Section { KeyEditor(provider:p,onSave:{ model.keyRevision += 1; if addAfterKey && model.order.count<10 && !model.order.contains(p) { model.order.append(p); keyProvider=nil } },onDelete:{ model.keyRevision += 1 }) } }.navigationTitle(model.name(p)).toolbar { ToolbarItem(placement:.cancellationAction) { Button("Cancel") { keyProvider=nil } } } } }
-        .sheet(item:$customEditor) { p in CustomProviderEditor(profile:p,model:model) }
+        .sheet(item:$keyProvider) { p in NavigationStack { Form { Section { KeyEditor(provider:p,onSave:{ model.keyRevision += 1; if addAfterKey && model.order.count<10 && !model.order.contains(p) { model.order.append(p); keyProvider=nil } },onDelete:{ model.keyRevision += 1 }) } }.navigationTitle(model.name(p)).toolbar { ToolbarItem(placement:.cancellationAction) { Button("Cancel") { keyProvider=nil } } } }.tint(.primary) }
+        .sheet(item:$customEditor) { p in CustomProviderEditor(profile:p,model:model).tint(.primary) }
         .alert(renamingProfile ? LocalizedStringKey("Rename profile") : LocalizedStringKey("New profile"),isPresented:$editingProfile) {
             TextField("Profile name",text:$profileName)
             Button("Save") { profileError = !(renamingProfile ? model.renameProfile(profileName) : model.saveProfile(profileName)) }

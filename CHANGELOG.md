@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.9.1 — Android and iOS
+
+- Android: compact icon-only Paste action with localized accessibility label; remove the empty-state subtitle's trailing period without moving the controls vertically (#49).
+- iOS: consistent monochrome actions in both navigation modes and native green switches throughout the app; icon-only navigation bar hides all visible tab labels while retaining accessibility labels and preferences (#50).
+
 ## 1.9.0 — Android and iOS
 
 - Synchronize stable platform versions; Android version code 18 and iOS build 7.

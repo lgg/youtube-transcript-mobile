@@ -68,8 +68,8 @@ internal fun MainScreen(
                 trailingIcon={ Row(verticalAlignment=Alignment.CenterVertically) {
                     if(model.input.isNotEmpty()) IconButton(onClick={clearInput(); focus.clearFocus(); keyboard?.hide()}) { Icon(painterResource(R.drawable.ic_clear),stringResource(R.string.clear_input)) }
                     VerticalDivider(Modifier.height(28.dp),color=MaterialTheme.colorScheme.outlineVariant)
-                    TextButton(onClick={paste();focus.clearFocus();keyboard?.hide()},contentPadding=PaddingValues(horizontal=10.dp)) {
-                        Icon(painterResource(R.drawable.ic_paste),null,modifier=Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(stringResource(R.string.paste))
+                    IconButton(onClick={paste();focus.clearFocus();keyboard?.hide()},modifier=Modifier.size(48.dp)) {
+                        Icon(painterResource(R.drawable.ic_paste),stringResource(R.string.paste),modifier=Modifier.size(24.dp))
                     }
                 } },
                 keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Uri,imeAction=ImeAction.Go),

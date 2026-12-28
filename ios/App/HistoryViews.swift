@@ -77,7 +77,7 @@ struct HistoryView: View {
                         HStack {
                             Button("Retry") { model.retryFailedWork(failure.id) }.buttonStyle(.borderless)
                             Spacer()
-                            Button("Dismiss",role:.destructive) { model.removeFailedWork(failure.id) }.buttonStyle(.borderless)
+                            Button("Dismiss",role:.destructive) { model.removeFailedWork(failure.id) }.buttonStyle(.borderless).tint(.red)
                         }
                     }
                 }
@@ -93,7 +93,7 @@ struct HistoryView: View {
                         Text(callback.event.request.video).font(.caption)
                         Spacer()
                         Button("Deliver result") { model.deliverDeferred(callback.id) }.buttonStyle(.borderless)
-                        Button("Dismiss",role:.destructive) { model.dismissDeferred(callback.id) }.buttonStyle(.borderless)
+                        Button("Dismiss",role:.destructive) { model.dismissDeferred(callback.id) }.buttonStyle(.borderless).tint(.red)
                     }
                 }
             }
@@ -159,7 +159,7 @@ struct HistoryView: View {
                     }.accessibilityLabel("Trash")
                     Menu {
                         Button { importFile=true } label: { Label("Import shared transcript",systemImage:"square.and.arrow.down") }
-                        Button(role:.destructive) { confirmClear=true } label: { Label("Move all to Trash",systemImage:"trash") }
+                        Button(role:.destructive) { confirmClear=true } label: { Label("Move all to Trash",systemImage:"trash") }.tint(.red)
                             .disabled(model.history.isEmpty || model.historyReadFailed)
                     } label: { Image(systemName:"ellipsis.circle") }
                 }
