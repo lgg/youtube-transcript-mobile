@@ -10,6 +10,17 @@ class TranscriptSharingTest {
         assertEquals("YouTube-$id-timed.txt",transcriptFileName(id,true))
         assertThrows(IllegalArgumentException::class.java) { transcriptFileName("../unsafe",false) }
     }
+    @Test fun normalizedTitleFileNames() {
+        assertEquals("YouTube-my_video_title-$id.txt",transcriptFileName(id,false,"My Video TITLE"))
+        assertEquals("YouTube-привет_мир-$id-timed.txt",transcriptFileName(id,true,"ПРИВЕТ МИР"))
+        assertEquals("YouTube-a_b-$id.txt",transcriptFileName(id,false,"A :/?* B"))
+        assertEquals("YouTube-$id.txt",transcriptFileName(id,false,id))
+        assertEquals("YouTube-$id.txt",transcriptFileName(id,false," /?* "))
+        val long = transcriptFileName(id,false,"😀".repeat(300))
+        assertTrue(long.toByteArray(Charsets.UTF_8).size <= 200)
+        assertTrue(long.endsWith("-$id.txt"))
+        assertFalse(long.contains('\uFFFD'))
+    }
     @Test fun historySearchMatchesTitleTextAndProvider() {
         val first = Transcript(id,Provider.AI,"Music","A short transcript",null)
         val second = Transcript("abcdefghijk",Provider.TUBE,"Новости","Привет мир",null)

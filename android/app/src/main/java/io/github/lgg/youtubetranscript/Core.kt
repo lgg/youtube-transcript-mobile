@@ -93,9 +93,34 @@ object Video {
     }
 }
 
-internal fun transcriptFileName(id: String, timed: Boolean): String {
+internal fun transcriptFileName(id: String, timed: Boolean, title: String? = null): String {
     require(Video.parse(id) == id)
-    return "YouTube-$id" + (if (timed) "-timed" else "") + ".txt"
+    val raw = title?.trim()?.takeUnless { it.equals(id, ignoreCase = true) }.orEmpty()
+    val lower = raw.lowercase(Locale.ROOT)
+    val sanitized = StringBuilder()
+    var bytes = 0
+    var pendingSpace = false
+    var offset = 0
+    while (offset < lower.length) {
+        val cp = lower.codePointAt(offset)
+        offset += Character.charCount(cp)
+        if (Character.isWhitespace(cp) || Character.isSpaceChar(cp) || cp == 0x85) {
+            pendingSpace = sanitized.isNotEmpty()
+            continue
+        }
+        if (Character.isISOControl(cp) || Character.getType(cp) == Character.FORMAT.toInt() ||
+            cp in 0xD800..0xDFFF || cp in listOf(34, 42, 47, 58, 60, 62, 63, 92, 124)) continue
+        val part = String(Character.toChars(cp))
+        val size = part.toByteArray(Charsets.UTF_8).size + if (pendingSpace) 1 else 0
+        if (bytes + size > 160) break
+        if (pendingSpace) sanitized.append('_')
+        sanitized.append(part)
+        bytes += size
+        pendingSpace = false
+    }
+    val safe = sanitized.toString().trim('_', '.')
+    val prefix = if (safe.isNotEmpty()) "YouTube-$safe-" else "YouTube-"
+    return prefix + id + (if (timed) "-timed" else "") + ".txt"
 }
 
 internal fun filterHistory(items: List<Transcript>, query: String): List<Transcript> {

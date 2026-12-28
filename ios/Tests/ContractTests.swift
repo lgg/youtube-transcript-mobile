@@ -2,6 +2,17 @@ import XCTest
 @testable import TranscriptCore
 final class ContractTests: XCTestCase {
     let id = "dQw4w9WgXcQ"
+    func testTranscriptFileNames() {
+        XCTAssertEqual(TranscriptFileName.make(video:id,title:"My Video TITLE",timed:false),"YouTube-my_video_title-\(id).txt")
+        XCTAssertEqual(TranscriptFileName.make(video:id,title:"ПРИВЕТ МИР",timed:true),"YouTube-привет_мир-\(id)-timed.txt")
+        XCTAssertEqual(TranscriptFileName.make(video:id,title:"A :/?* B",timed:false),"YouTube-a_b-\(id).txt")
+        XCTAssertEqual(TranscriptFileName.make(video:id,title:id,timed:false),"YouTube-\(id).txt")
+        XCTAssertEqual(TranscriptFileName.make(video:id,title:" /?* ",timed:false),"YouTube-\(id).txt")
+        let long = TranscriptFileName.make(video:id,title:String(repeating:"😀",count:300),timed:false)
+        XCTAssertLessThanOrEqual(long.utf8.count,200)
+        XCTAssertTrue(long.hasSuffix("-\(id).txt"))
+        XCTAssertFalse(long.contains("\u{FFFD}"))
+    }
     func testURL() {
         XCTAssertEqual(Video.parse("https://youtu.be/"+id),id)
         XCTAssertEqual(Video.parse("https://www.youtube.com/shorts/"+id),id)

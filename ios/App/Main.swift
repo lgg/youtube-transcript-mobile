@@ -451,7 +451,7 @@ struct Home: View {
             }.scrollDismissesKeyboard(.interactively)
             }.navigationTitle("Transcript").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItemGroup(placement:.keyboard) { Spacer(); Button("Done") { inputFocused=false } } }
-        }.fileExporter(isPresented:$export,document:TextDocument(output),contentType:.plainText,defaultFilename:"YouTube-\(model.result?.video ?? "transcript")\(timed ? "-timed" : "").txt") { r in if case .failure(let e) = r { model.status=e.localizedDescription } }
+        }.fileExporter(isPresented:$export,document:TextDocument(output),contentType:.plainText,defaultFilename:model.result.map { TranscriptFileName.make(video:$0.video,title:$0.title,timed:timed) } ?? "YouTube-transcript.txt") { r in if case .failure(let e) = r { model.status=e.localizedDescription } }
         .alert("Copied",isPresented:$copied) { Button("OK",role:.cancel) {} }
         .onChange(of:model.result) { _ in page=0; timed=false; inputFocused=false }
         .onChange(of:model.busy) { active in if active { inputFocused=false; page=0; timed=false } }
