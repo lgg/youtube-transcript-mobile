@@ -35,13 +35,19 @@ struct TextDocument: FileDocument {
 }
 @MainActor final class Model: ObservableObject {
     static let shared = Model()
-    @Published var input = "" {
+    @Published private(set) var input = "" {
         didSet {
-            if oldValue != input { cancel(); result = nil; clipboardInspection = UUID() }
+            if oldValue != input { detachCurrent(); result = nil; clipboardInspection = UUID() }
         }
+    }
+    private var manualDraft=false
+    func setManualInput(_ value:String) {
+        manualDraft = !value.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty
+        input=value
     }
     @Published var result: Transcript?
     @Published private(set) var archive = HistoryArchive()
+    private var durableArchive=HistoryArchive()
     var history: [Transcript] { archive.history }
     var trash: [DeletedTranscript] { archive.trash }
     @Published var historyReadFailed = false
@@ -65,12 +71,20 @@ struct TextDocument: FileDocument {
     @Published var completionShortcutName = ""
     @Published private(set) var completion: AutomationCompletion?
     private var pendingAutomation: AutomationRequest?
-    private var activeAutomation: AutomationRequest?
     private var pendingFromShare=false
-    private func cancelChannel(fromShare: Bool) {
-        if pendingFromShare==fromShare && (pendingAutomation != nil || activeAutomation != nil) { cancel() }
-    }
+    @Published private(set) var workLedger=TranscriptWorkLedger()
+    @Published private(set) var workStatuses:[UUID:String]=[:]
+    @Published private(set) var workReadFailed=false
+    @Published private(set) var workWriteFailed=false
+    @Published private(set) var historyTransferMessage=""
+    private var tasks:[UUID:Task<Void,Never>]=[:]
     private var intentBusy=false
+    private func cancelChannel(fromShare: Bool) {
+        if pendingFromShare==fromShare { pendingAutomation=nil }
+        let channel:TranscriptWorkChannel=fromShare ? .share : .link
+        for work in workLedger.pending.filter({$0.channel==channel}) { cancelJob(work.id,pumpAfter:false) }
+        pump()
+    }
     @Published var trashRetention = TrashRetention.thirty
     private var switchingProfile = false
     func selectProfile(_ id: UUID) {
@@ -141,9 +155,14 @@ struct TextDocument: FileDocument {
         } else if let scheme=url.scheme?.lowercased(), ["https","http"].contains(scheme), let id=Video.parse(url.absoluteString) {
             request=AutomationRequest(video:id); fromShare=true
         } else { return false }
-        guard !busy, !intentBusy, completion==nil else { return true }
         suspendClipboardInspection(); clipboardObservation.suppress(change:UIPasteboard.general.changeCount)
-        cancel(); result=nil; input=Video.url(request.video)
+        if let current=workLedger.current,current.video==request.video,
+           current.channel==(fromShare ? .share : .link) {
+            var normalized=request
+            normalized.copy=automationCopy && (request.copy ?? true)
+            if current.request==normalized { return true }
+        }
+        detachCurrent(); manualDraft=false; result=nil; input=Video.url(request.video)
         guard fromShare ? automationShares : automationLinks else { return true }
         guard !request.hasCallbacks || [request.success,request.error,request.cancel].compactMap({$0}).allSatisfy({isAllowedCallback($0)}) else {
             status=translate("Untrusted callback destination."); return true
@@ -196,25 +215,23 @@ struct TextDocument: FileDocument {
     @Published var timeout = 30.0
     @Published var theme = "system"
     @Published var locale = "system"
-    private var task: Task<Void,Never>?
-    private var generation = UUID()
     private var clipboardObservation = ClipboardObservation()
     private var clipboardInspection=UUID()
     func suspendClipboardInspection() { clipboardInspection=UUID() }
     func inspectClipboard() {
         let board = UIPasteboard.general
         let change = board.changeCount
-        guard !busy, !intentBusy, completion==nil, clipboardObservation.begin(change:change,enabled:autoPaste) else { return }
+        guard clipboardObservation.begin(change:change,enabled:autoPaste),!manualDraft else { return }
         clipboardInspection=UUID()
         let inspection=clipboardInspection
         board.detectPatterns(for: [.probableWebURL]) { result in
             Task { @MainActor in
                 guard self.clipboardInspection == inspection, case .success(let patterns) = result, patterns.contains(.probableWebURL),
-                      self.autoPaste, !self.busy, !self.intentBusy, self.completion==nil, board.changeCount == change,
+                      self.autoPaste, !self.manualDraft, board.changeCount == change,
                       let text = board.string, self.clipboardInspection == inspection,
                       board.changeCount == change,
-                      let id = ClipboardObservation.newVideo(in:text,replacing:self.input) else { return }
-                self.input = Video.url(id)
+                      let id = ClipboardObservation.newVideo(in:text,replacing:self.input,manualDraft:self.manualDraft) else { return }
+                self.manualDraft=false; self.input = Video.url(id)
                 if self.autoFetch { self.run() }
             }
         }
@@ -224,6 +241,7 @@ struct TextDocument: FileDocument {
         let board=UIPasteboard.general
         clipboardObservation.suppress(change:board.changeCount)
         if let value=board.string, let id=Video.parse(value) {
+            manualDraft=false
             guard Video.parse(input) != id else { return }
             input=Video.url(id)
             if autoPaste && autoFetch { run() }
@@ -232,7 +250,7 @@ struct TextDocument: FileDocument {
     func openHistory(_ item: Transcript) {
         suspendClipboardInspection()
         clipboardObservation.suppress(change:UIPasteboard.general.changeCount)
-        cancel(); input=Video.url(item.video); result=item
+        detachCurrent(); manualDraft=false; input=Video.url(item.video); result=item
     }
     func copyText(_ text: String) {
         suspendClipboardInspection()
@@ -243,17 +261,16 @@ struct TextDocument: FileDocument {
     func clearInput() {
         suspendClipboardInspection()
         clipboardObservation.suppress(change:UIPasteboard.general.changeCount)
-        input = ""
-        cancel()
+        manualDraft=false; input = ""
+        detachCurrent()
         result = nil
     }
     private let store = UserDefaults.standard
     private let path = FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0].appendingPathComponent("history.json")
+    private let workPath=FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0].appendingPathComponent("transcript-work-v1.json")
     init() {
-        if FileManager.default.fileExists(atPath:path.path) {
-            do { archive = try HistoryArchive.decode(Data(contentsOf:path)) }
-            catch { historyReadFailed=true }
-        }
+        do { durableArchive=try HistoryRepository.read(path); archive=durableArchive }
+        catch { historyReadFailed=true }
         if let d=store.data(forKey:"customProviders"),let saved=try? JSONDecoder().decode([CustomProvider].self,from:d) { customProviders=saved }
         if let p = store.string(forKey:"provider").flatMap(Provider.init(rawValue:)), catalog.contains(p) { selected = p }
         if store.object(forKey:"chain") != nil { chain = store.bool(forKey:"chain") }
@@ -277,6 +294,7 @@ struct TextDocument: FileDocument {
         let p=profiles.first(where:{$0.id==chosen}) ?? profiles[0]
         activeProfile=p.id; order=p.order; timeout=p.timeout
         expireTrash()
+        loadWork()
     }
     func preferences() {
         guard !switchingProfile else { return }
@@ -293,11 +311,13 @@ struct TextDocument: FileDocument {
     func retryHistory() {
         guard historyReadFailed else { persist(); return }
         do {
-            let saved=try HistoryArchive.decode(Data(contentsOf:path))
+            let saved=try HistoryRepository.read(path)
+            durableArchive=saved
             archive.mergeRecovered(saved)
             historyReadFailed=false
             _=archive.expire(retention:trashRetention)
             persist()
+            importSharedHistory()
         } catch { historyReadFailed=true }
     }
     func trashItem(_ id: String) {
@@ -324,18 +344,150 @@ struct TextDocument: FileDocument {
         guard !historyReadFailed else { return }
         if archive.expire(retention:trashRetention) { persist() }
     }
-    func persist() {
-        guard !historyReadFailed else { return }
+    @discardableResult func persist(transfers:[HistoryTransfer]=[]) -> Bool {
+        guard !historyReadFailed else { return false }
         do {
-            try FileManager.default.createDirectory(at:path.deletingLastPathComponent(),withIntermediateDirectories:true)
-            try JSONEncoder().encode(archive).write(to:path,options:[.atomic,.completeFileProtectionUntilFirstUserAuthentication])
-            historyWriteFailed=false
-        } catch { historyWriteFailed=true }
+            let committed=try HistoryRepository.commit(path:path,base:durableArchive,local:archive,transfers:transfers)
+            durableArchive=committed; archive=committed; historyWriteFailed=false
+            return true
+        } catch { historyWriteFailed=true; return false }
+    }
+    func importSharedHistory() {
+        guard !historyReadFailed,let root=SharedHistoryInbox.root() else { return }
+        do {
+            let files=try SharedHistoryInbox.files(root:root)
+            var transfers:[HistoryTransfer]=[],accepted:[URL]=[]
+            var invalid=false
+            for file in files.prefix(64) {
+                do {
+                    let transfer=try HistoryTransfer.read(file)
+                    guard transfer.id.uuidString.caseInsensitiveCompare(file.deletingPathExtension().lastPathComponent) == .orderedSame else { throw TranscriptError.malformed }
+                    transfers.append(transfer); accepted.append(file)
+                } catch { invalid=true }
+            }
+            if !transfers.isEmpty && persist(transfers:transfers) {
+                for file in accepted { try? FileManager.default.removeItem(at:file) }
+            }
+            if invalid { historyTransferMessage=translate("Some shared transcripts could not be imported.") }
+        } catch { historyTransferMessage=translate("Some shared transcripts could not be imported.") }
+    }
+    func importHistoryFile(_ url:URL) {
+        let scoped=url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let transfer=try HistoryTransfer.read(url)
+            guard persist(transfers:[transfer]) else { throw CocoaError(.fileWriteUnknown) }
+            historyTransferMessage=translate("Shared transcript imported.")
+        } catch { historyTransferMessage=translate("Could not import shared transcript.") }
+    }
+    func reportHistoryImportError() { historyTransferMessage=translate("Could not import shared transcript.") }
+
+    private func loadWork() {
+        guard FileManager.default.fileExists(atPath:workPath.path) else { workReadFailed=false; return }
+        do {
+            let data=try Data(contentsOf:workPath)
+            var saved=try JSONDecoder().decode(TranscriptWorkLedger.self,from:data)
+            saved.normalize()
+            if let current=saved.current { input=Video.url(current.video); manualDraft=false }
+            workLedger=saved; workReadFailed=false
+            busy=saved.current != nil
+            if busy { status=translate("Queued") }
+        } catch { workReadFailed=true }
+    }
+    @discardableResult private func persistWork() -> Bool {
+        guard !workReadFailed else { return false }
+        do {
+            try HistoryFiles.write(JSONEncoder().encode(workLedger.persistent()),to:workPath)
+            workWriteFailed=false; return true
+        } catch { workWriteFailed=true; return false }
+    }
+    func retryWorkStorage() {
+        if workReadFailed { loadWork() }
+        else { persistWork() }
+        if !workReadFailed { pump() }
+    }
+    private func detachCurrent() {
+        let hadForeground=workLedger.foreground != nil
+        let hadCompletion=completion != nil
+        if let event=completion {
+            workLedger.deferCompletion(event); completion=nil
+        }
+        workLedger.detachForeground(); pendingAutomation=nil; busy=false; status=""
+        if hadForeground || hadCompletion { persistWork() }
+    }
+    private func channelAllowed(_ work:TranscriptWork) -> Bool {
+        switch work.channel {
+        case .manual:return true
+        case .share:return automationShares
+        case .link:return automationLinks
+        }
+    }
+    private func callbackAllowed(_ work:TranscriptWork) -> Bool {
+        guard let request=work.request, request.hasCallbacks else { return true }
+        return [request.success,request.error,request.cancel].compactMap{$0}.allSatisfy{isAllowedCallback($0)}
+    }
+    func resumeWork() {
+        if !historyReadFailed { persist(); importSharedHistory() }
+        for work in workLedger.pending.filter({!channelAllowed($0) || !callbackAllowed($0)}) {
+            cancelJob(work.id,pumpAfter:false,notify:false)
+        }
+        pump()
     }
     func cancel() {
-        if let request=activeAutomation { completion=AutomationCompletion(request:request,status:.cancel) }
-        activeAutomation=nil; pendingAutomation=nil
-        generation=UUID(); task?.cancel(); task=nil; busy=false; status=""
+        if let work=workLedger.current { cancelJob(work.id) }
+        pendingAutomation=nil; busy=false; status=""
+    }
+    func cancelJob(_ id:UUID,pumpAfter:Bool=true,notify:Bool=true) {
+        guard let work=workLedger.pending.first(where:{$0.id==id}) else { return }
+        let visible=workLedger.remove(id)
+        tasks.removeValue(forKey:id)?.cancel()
+        workStatuses.removeValue(forKey:id)
+        if visible { busy=false; status="" }
+        if notify,let request=work.request {
+            let event=AutomationCompletion(request:request,status:.cancel)
+            if visible { completion=event } else { workLedger.deferCompletion(event) }
+        }
+        persistWork()
+        if pumpAfter { pump() }
+    }
+    func removeFailedWork(_ id:UUID) {
+        workLedger.failed.removeAll{$0.id==id}; persistWork()
+    }
+    func retryFailedWork(_ id:UUID) {
+        guard let failed=workLedger.failed.first(where:{$0.id==id}),channelAllowed(failed.work),callbackAllowed(failed.work) else {
+            historyTransferMessage=translate("Automation is disabled in Settings."); return
+        }
+        var work=failed.work; work.id=UUID(); work.created=Date()
+        let previous=workLedger
+        guard workLedger.enqueue(work,foreground:false) else {
+            historyTransferMessage=translate("Too many pending transcriptions."); return
+        }
+        workLedger.failed.removeAll{$0.id==id}
+        guard persistWork() else { workLedger=previous; return }
+        pump()
+    }
+    func dismissDeferred(_ id:UUID) {
+        workLedger.deferred.removeAll{$0.id==id}; persistWork()
+    }
+    func deliverDeferred(_ id:UUID) {
+        guard let value=workLedger.deferred.first(where:{$0.id==id}) else { return }
+        let event=value.event,request=event.request
+        let destination:URL?
+        switch event.status { case .success:destination=request.success;case .error:destination=request.error;case .cancel:destination=request.cancel }
+        guard let destination,isAllowedCallback(destination) else {
+            historyTransferMessage=translate("Untrusted callback destination."); return
+        }
+        var url=request.callbackURL(event.status,payload:event.payload)
+        if url==nil && event.status == .success && request.copy==true && automationCopy {
+            copyText(event.payload); url=request.callbackURL(event.status,clipboard:true)
+        }
+        guard let url else { historyTransferMessage=translate("Result is too large for a URL callback. Copy or export the full result."); return }
+        UIApplication.shared.open(url) { success in
+            Task { @MainActor in
+                if success { self.dismissDeferred(id) }
+                else { self.historyTransferMessage=self.translate("Could not open the callback destination.") }
+            }
+        }
     }
 
     private func selection(_ request: AutomationRequest?) throws -> FetchSelection {
@@ -343,45 +495,96 @@ struct TextDocument: FileDocument {
     }
 
     func run() {
-        guard !intentBusy,completion==nil else { status=translate("Another transcript request is in progress."); return }
         let request=pendingAutomation
-        cancel()
+        let channel:TranscriptWorkChannel=request==nil ? .manual : (pendingFromShare ? .share : .link)
         guard let id=Video.parse(input) else { status=translate("Invalid YouTube link or video ID."); return }
-        let plan: FetchSelection
+        if workLedger.current?.video==id { return }
+        detachCurrent()
+        let plan:FetchSelection
         do { plan=try selection(request) }
         catch {
             status=translate("Invalid provider or profile.")
             if let request { completion=AutomationCompletion(request:request,status:.error,payload:"invalid_selection") }
             return
         }
-        result=nil; busy=true; activeAutomation=request
-        let token=generation, configs=customProviders
-        task=Task {
-            do {
-                let item=try await fetchTranscript(id:id,selection:plan,custom:configs,totalTimeout:request?.timeout,
-                    key:Keys.read,onAttempt:{ p in self.status=self.name(p)+"…" },accepts:{ item in request?.format != .timed || item.usableTimedText != nil })
-                try Task.checkCancellation()
-                guard generation==token else { return }
-                result=item
-                if request?.saveHistory != false { archive.insert(item); persist() }
-                status=""
-                if let request { completion=AutomationCompletion(request:request,status:.success,payload:try request.render(item)) }
-            } catch {
-                guard !Task.isCancelled, generation==token else { return }
-                status=describe(error)
-                if let request { completion=AutomationCompletion(request:request,status:.error,payload:automationErrorCode(error)) }
-            }
-            guard generation==token else { return }
-            activeAutomation=nil; busy=false; task=nil
+        let work=TranscriptWork(video:id,selection:plan,custom:customProviders,request:request,channel:channel)
+        let previous=workLedger
+        guard workLedger.enqueue(work,foreground:true) else {
+            status=translate("Too many pending transcriptions.")
+            if let request { completion=AutomationCompletion(request:request,status:.error,payload:"busy") }
+            return
         }
+        guard persistWork() else {
+            workLedger=previous; status=translate("Could not save pending transcriptions.")
+            if let request { completion=AutomationCompletion(request:request,status:.error,payload:"storage") }
+            return
+        }
+        manualDraft=false; result=nil; busy=true; status=translate("Queued")
+        pump()
+    }
+    private func pump() {
+        guard !workReadFailed else { return }
+        let limit=TranscriptWorkLedger.maximumRunning-(intentBusy ? 1 : 0)
+        for work in workLedger.runnable(executing:Set(tasks.keys),limit:limit) {
+            guard channelAllowed(work),callbackAllowed(work) else {
+                cancelJob(work.id,pumpAfter:false,notify:false); continue
+            }
+            workStatuses[work.id]=translate("Processing")
+            let token=work.id
+            tasks[token]=Task {
+                do {
+                    let item=try await fetchTranscript(id:work.video,selection:work.selection,custom:work.custom,totalTimeout:work.request?.timeout,
+                        key:Keys.read,onAttempt:{ provider in
+                            let message=self.name(provider)+"…"
+                            self.workStatuses[token]=message
+                            if self.workLedger.foreground==token { self.status=message }
+                        },accepts:{ item in work.request?.format != .timed || item.usableTimedText != nil })
+                    try Task.checkCancellation()
+                    guard self.workLedger.pending.contains(where:{$0.id==token}) else { return }
+                    self.finishWork(work,item:item,error:nil)
+                } catch {
+                    guard !Task.isCancelled,self.workLedger.pending.contains(where:{$0.id==token}) else { return }
+                    self.finishWork(work,item:nil,error:error)
+                }
+            }
+        }
+    }
+    private func finishWork(_ work:TranscriptWork,item:Transcript?,error:Error?) {
+        guard workLedger.pending.contains(where:{$0.id==work.id}) else { return }
+        let visible=workLedger.foreground==work.id
+        var event:AutomationCompletion?
+        if let item {
+            if work.saveHistory {
+                archive.insert(item)
+                if !persist() { workLedger.recordFailure(work,message:"Could not save history.") }
+            }
+            if visible { result=item; status="" }
+            if let request=work.request {
+                do { event=AutomationCompletion(request:request,status:.success,payload:try request.render(item)) }
+                catch { event=AutomationCompletion(request:request,status:.error,payload:automationErrorCode(error)) }
+            }
+        } else if let error {
+            let message=describe(error)
+            if visible { status=message }
+            workLedger.recordFailure(work,message:message)
+            if let request=work.request { event=AutomationCompletion(request:request,status:.error,payload:automationErrorCode(error)) }
+        }
+        workLedger.remove(work.id)
+        tasks.removeValue(forKey:work.id); workStatuses.removeValue(forKey:work.id)
+        if visible {
+            busy=false
+            if let event { completion=event }
+        } else if let event { workLedger.deferCompletion(event) }
+        persistWork()
+        pump()
     }
 
     func performIntent(_ request: AutomationRequest) async throws -> String {
         guard automationIntents else { throw AutomationExecutionError.disabled }
-        guard !busy, !intentBusy else { throw AutomationExecutionError.busy }
+        guard !intentBusy,tasks.count<TranscriptWorkLedger.maximumRunning else { throw AutomationExecutionError.busy }
         let plan=try selection(request)
         intentBusy=true
-        defer { intentBusy=false }
+        defer { intentBusy=false; pump() }
         let item=try await fetchTranscript(id:request.video,selection:plan,custom:customProviders,
             totalTimeout:request.timeout,key:Keys.read,onAttempt:{ _ in },accepts:{ item in request.format != .timed || item.usableTimedText != nil })
         try Task.checkCancellation()
@@ -489,7 +692,7 @@ struct Home: View {
                     HStack(spacing: 10) { Image(systemName:"text.bubble.fill").font(.title2); Text("YouTube Transcript").font(.title2.bold()) }.frame(maxWidth:.infinity).onTapGesture { inputFocused=false }
                     Text("Turn YouTube captions into text").foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth:.infinity)
                     HStack {
-                        TextField("YouTube link or video ID",text:$model.input)
+                        TextField("YouTube link or video ID",text:Binding(get:{model.input},set:model.setManualInput))
                             .textInputAutocapitalization(.never).autocorrectionDisabled()
                             .keyboardType(.URL).submitLabel(.go).focused($inputFocused)
                             .onSubmit { inputFocused=false; model.run() }
@@ -554,7 +757,10 @@ struct Home: View {
         .sheet(item:$sharedFile) { file in TranscriptShareSheet(file:file) }
         .alert("Copied",isPresented:$copied) { Button("OK",role:.cancel) {} }
         .onChange(of:model.result) { _ in page=0; timed=false; inputFocused=false }
-        .onChange(of:model.busy) { active in if active { inputFocused=false; page=0; timed=false } }
+        .onChange(of:model.busy) { active in
+            if active { inputFocused=false; page=0; timed=false }
+            else if isSelected && scenePhase == .active { model.inspectClipboard() }
+        }
         .onAppear { if isSelected && scenePhase == .active { model.inspectClipboard() } }
         .onDisappear { model.suspendClipboardInspection() }
         .onChange(of:isSelected) { selected in
@@ -574,6 +780,7 @@ struct HistoryView: View {
     var navigate: (MainDestination)->Void = {_ in}
     @State private var search = ""
     @State private var confirmClear = false
+    @State private var importFile=false
     @State private var copiedID: String?
     @State private var copyTask: Task<Void,Never>?
     private var filtered: [Transcript] {
@@ -588,7 +795,59 @@ struct HistoryView: View {
                         Button("Retry") { model.retryHistory() }
                     }
                 }
-                if filtered.isEmpty { Text(search.isEmpty ? LocalizedStringKey("No transcripts yet") : LocalizedStringKey("No matching transcripts")).foregroundStyle(.secondary) }
+                if model.workReadFailed || model.workWriteFailed {
+                    Section {
+                        Text("Could not save pending transcriptions.").foregroundStyle(.secondary)
+                        Button("Retry") { model.retryWorkStorage() }
+                    }
+                }
+                if !model.historyTransferMessage.isEmpty { Text(model.historyTransferMessage).font(.footnote).foregroundStyle(.secondary) }
+                let pending=model.workLedger.pending.filter{$0.saveHistory && (search.isEmpty || $0.video.localizedCaseInsensitiveContains(search))}
+                if !pending.isEmpty {
+                    Section("In progress") {
+                        ForEach(pending) { work in
+                            HStack {
+                                ProgressView()
+                                VStack(alignment:.leading) {
+                                    Text(work.video).font(.headline)
+                                    Text(model.workStatuses[work.id] ?? model.translate("Queued")).font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Button("Cancel") { model.cancelJob(work.id) }.buttonStyle(.borderless)
+                            }
+                        }
+                    }
+                }
+                let failed=model.workLedger.failed.filter{search.isEmpty || $0.work.video.localizedCaseInsensitiveContains(search)}
+                if !failed.isEmpty {
+                    Section("Interrupted or failed") {
+                        ForEach(failed) { failure in
+                            VStack(alignment:.leading,spacing:6) {
+                                Text(failure.work.video).font(.headline)
+                                Text(model.translate(failure.message)).font(.caption).foregroundStyle(.secondary)
+                                HStack {
+                                    Button("Retry") { model.retryFailedWork(failure.id) }.buttonStyle(.borderless)
+                                    Spacer()
+                                    Button("Dismiss",role:.destructive) { model.removeFailedWork(failure.id) }.buttonStyle(.borderless)
+                                }
+                            }
+                        }
+                    }
+                }
+                let callbacks=model.workLedger.deferred.filter{search.isEmpty || $0.event.request.video.localizedCaseInsensitiveContains(search)}
+                if !callbacks.isEmpty {
+                    Section("Deferred callbacks") {
+                        ForEach(callbacks) { callback in
+                            HStack {
+                                Text(callback.event.request.video).font(.caption)
+                                Spacer()
+                                Button("Deliver result") { model.deliverDeferred(callback.id) }.buttonStyle(.borderless)
+                                Button("Dismiss",role:.destructive) { model.dismissDeferred(callback.id) }.buttonStyle(.borderless)
+                            }
+                        }
+                    }
+                }
+                if filtered.isEmpty && pending.isEmpty && failed.isEmpty { Text(search.isEmpty ? LocalizedStringKey("No transcripts yet") : LocalizedStringKey("No matching transcripts")).foregroundStyle(.secondary) }
                 ForEach(filtered) { t in
                     HStack(alignment:.center,spacing:12) {
                         Button {
@@ -631,6 +890,7 @@ struct HistoryView: View {
                         Image(systemName:model.trash.isEmpty ? "trash" : "trash.fill")
                     }.accessibilityLabel("Trash")
                     Menu {
+                        Button { importFile=true } label: { Label("Import shared transcript",systemImage:"square.and.arrow.down") }
                         Button(role:.destructive) { confirmClear=true } label: { Label("Move all to Trash",systemImage:"trash") }
                             .disabled(model.history.isEmpty || model.historyReadFailed)
                     } label: { Image(systemName:"ellipsis.circle") }
@@ -639,7 +899,10 @@ struct HistoryView: View {
             .confirmationDialog("Move all history to Trash?",isPresented:$confirmClear,titleVisibility:.visible) {
                 Button("Move all to Trash",role:.destructive) {withAnimation{model.clearHistory()}}
             } message: { Text("You can restore deleted transcripts from Trash.") }
-            .onAppear { model.expireTrash() }
+            .fileImporter(isPresented:$importFile,allowedContentTypes:[.json]) { result in
+                switch result { case .success(let url):model.importHistoryFile(url); case .failure:model.reportHistoryImportError() }
+            }
+            .onAppear { model.expireTrash(); model.importSharedHistory() }
             .onDisappear { copyTask?.cancel(); copiedID=nil }
         }
     }
@@ -1334,9 +1597,10 @@ struct GuideView: View {
                 } else if model.acceptURL(url) { destination = .transcript }
             }
             .onChange(of:model.completion) { _ in model.deliverCompletion() }
-            .onChange(of:scenePhase) { phase in if phase == .active { model.expireTrash(); model.deliverCompletion() } }
+            .onChange(of:scenePhase) { phase in if phase == .active { model.resumeWork(); model.expireTrash(); model.deliverCompletion() } }
             .task(id:scenePhase) {
                 guard scenePhase == .active else { return }
+                model.resumeWork()
                 model.expireTrash()
                 while !Task.isCancelled {
                     do { try await Task.sleep(nanoseconds:60_000_000_000) } catch { return }

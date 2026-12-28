@@ -254,3 +254,17 @@
 "Reorder hide tabs" = "Порядок скрыть вкладки панель";
 "Clipboard paste copy auto fetch" = "Буфер обмена вставить копировать автовставка автополучение";
 "Shortcuts Siri Share automation callbacks" = "Команды Siri поделиться автоматизация обратные вызовы";
+
+"Queued" = "В очереди";
+"Processing" = "Обрабатывается";
+"In progress" = "В процессе";
+"Interrupted or failed" = "Прервано или не удалось";
+"Deferred callbacks" = "Отложенные обратные вызовы";
+"Deliver result" = "Передать результат";
+"Dismiss" = "Убрать";
+"Too many pending transcriptions." = "Слишком много незавершённых транскрипций.";
+"Could not save pending transcriptions." = "Не удалось сохранить незавершённые транскрипции.";
+"Import shared transcript" = "Импорт транскрипции";
+"Some shared transcripts could not be imported." = "Не удалось импортировать некоторые транскрипции.";
+"Shared transcript imported." = "Транскрипция импортирована.";
+"Could not import shared transcript." = "Не удалось импортировать транскрипцию.";
