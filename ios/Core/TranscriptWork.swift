@@ -40,6 +40,7 @@ struct TranscriptWorkLedger: Codable, Equatable {
     var current:TranscriptWork? { pending.first{$0.id==foreground} }
     mutating func enqueue(_ work:TranscriptWork,foreground:Bool) -> Bool {
         guard work.isValid,pending.count<Self.maximumPending,!pending.contains(where:{$0.id==work.id}) else { return false }
+        if work.request?.hasCallbacks==true && deferred.count+pending.filter({$0.request?.hasCallbacks==true}).count>=Self.maximumPending { return false }
         pending.append(work)
         if foreground { self.foreground=work.id }
         return true
@@ -66,7 +67,7 @@ struct TranscriptWorkLedger: Codable, Equatable {
     mutating func deferCompletion(_ event:AutomationCompletion) {
         guard event.request.hasCallbacks else { return }
         deferred.append(DeferredTranscriptCompletion(event:event))
-        deferred=Array(deferred.suffix(Self.maximumPending))
+        // Never silently evict an undelivered callback.
     }
     func persistent() -> Self {
         var copy=self
@@ -81,6 +82,6 @@ struct TranscriptWorkLedger: Codable, Equatable {
         pending=Array(pending.filter{$0.isValid && $0.saveHistory && ids.insert($0.id).inserted}.prefix(Self.maximumPending))
         if current == nil { foreground=nil }
         failed=Array(failed.filter{$0.work.isValid && $0.work.saveHistory}.suffix(Self.maximumPending))
-        deferred=Array(deferred.filter{$0.event.request.saveHistory != false && $0.event.request.url() != nil && $0.event.payload.utf8.count<=8_000_000}.suffix(Self.maximumPending))
+        deferred=deferred.filter{$0.event.request.saveHistory != false && $0.event.request.url() != nil && $0.event.payload.utf8.count<=8_000_000}
     }
 }

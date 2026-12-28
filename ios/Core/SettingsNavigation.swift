@@ -106,8 +106,15 @@ struct SettingsSearchIndex {
         func resolve(_ candidate:String) -> String? {
             let tag=candidate.replacingOccurrences(of:"_",with:"-").lowercased()
             if let exact=supported.first(where:{$0.replacingOccurrences(of:"_",with:"-").lowercased()==tag}) { return exact }
-            guard let language=Locale(identifier:candidate).languageCode else { return nil }
-            return supported.first { Locale(identifier:$0).languageCode==language }
+            let requested=Locale(identifier:candidate)
+            guard let language=requested.languageCode else { return nil }
+            let matches=supported.filter { Locale(identifier:$0).languageCode==language }
+            if let script=requested.scriptCode {
+                if let exactScript=matches.first(where:{Locale(identifier:$0).scriptCode==script}) { return exactScript }
+                return matches.first(where:{Locale(identifier:$0).scriptCode==nil && Locale(identifier:$0).regionCode==nil})
+            }
+            if let region=requested.regionCode,let sameRegion=matches.first(where:{Locale(identifier:$0).regionCode==region}) { return sameRegion }
+            return matches.first(where:{Locale(identifier:$0).scriptCode==nil && Locale(identifier:$0).regionCode==nil}) ?? matches.first
         }
         var seen=Set<String>()
         let result=(preferred+[active]).compactMap(resolve).filter { seen.insert($0).inserted }

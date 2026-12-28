@@ -80,6 +80,7 @@ struct TextDocument: FileDocument {
     private var tasks:[UUID:Task<Void,Never>]=[:]
     private var intentBusy=false
     private var workActivated=false
+    private var interactionEpoch=UUID()
     private func cancelChannel(fromShare: Bool) {
         if pendingFromShare==fromShare { pendingAutomation=nil }
         let channel:TranscriptWorkChannel=fromShare ? .share : .link
@@ -184,6 +185,7 @@ struct TextDocument: FileDocument {
     func deliverCompletion() {
         guard UIApplication.shared.applicationState == .active, let event=completion else { return }
         completion=nil
+        let epoch=interactionEpoch
         let request=event.request
         let copied=event.status == .success && request.copy==true && automationCopy
         if copied { copyText(event.payload) }
@@ -194,15 +196,16 @@ struct TextDocument: FileDocument {
                 ?? (copied ? request.callbackURL(event.status,clipboard:true) : nil)
             if let url {
                 UIApplication.shared.open(url) { ok in
-                    if !ok { Task { @MainActor in self.runCompletionShortcut(event,copied:copied) } }
+                    if !ok { Task { @MainActor in self.runCompletionShortcut(event,copied:copied,epoch:epoch) } }
                 }
                 return
             }
             status=translate("Result is too large for a URL callback. Copy or export the full result.")
         }
-        runCompletionShortcut(event,copied:copied)
+        runCompletionShortcut(event,copied:copied,epoch:epoch)
     }
-    private func runCompletionShortcut(_ event: AutomationCompletion,copied: Bool) {
+    private func runCompletionShortcut(_ event: AutomationCompletion,copied: Bool,epoch:UUID) {
+        guard interactionEpoch==epoch else { workLedger.deferCompletion(event); persistWork(); return }
         guard automationCallbacks,event.request.returnFocus != false,
               let url=AutomationRequest.completionShortcut(completionShortcutName,status:event.status,
                   requestID:event.request.requestID,transport:copied ? "clipboard" : "none") else {
@@ -210,7 +213,10 @@ struct TextDocument: FileDocument {
             return
         }
         UIApplication.shared.open(url) { ok in
-            if !ok { Task { @MainActor in self.status=self.translate("Could not open the callback destination.") } }
+            if !ok { Task { @MainActor in
+                if self.interactionEpoch==epoch { self.status=self.translate("Could not open the callback destination.") }
+                self.workLedger.deferCompletion(event); self.persistWork()
+            } }
         }
     }
     @Published var timeout = 30.0
@@ -310,7 +316,7 @@ struct TextDocument: FileDocument {
         store.set(selected.rawValue,forKey:"provider"); store.set(chain,forKey:"chain"); store.set(order.map(\.rawValue),forKey:"order"); store.set(timeout,forKey:"timeout"); store.set(theme,forKey:"theme"); store.set(locale,forKey:"locale")
     }
     func retryHistory() {
-        guard historyReadFailed else { persist(); return }
+        guard historyReadFailed else { if persist() { importSharedHistory() }; return }
         do {
             let saved=try HistoryRepository.read(path)
             durableArchive=saved
@@ -408,6 +414,7 @@ struct TextDocument: FileDocument {
         if !workReadFailed { pump() }
     }
     private func detachCurrent() {
+        interactionEpoch=UUID()
         let hadForeground=workLedger.foreground != nil
         let hadCompletion=completion != nil
         if let event=completion {
@@ -496,7 +503,7 @@ struct TextDocument: FileDocument {
         try FetchSelection.resolve(request,selected:selected,chain:chain,order:order,timeout:timeout,profiles:profiles,catalog:catalog,custom:customProviders)
     }
 
-    func run() {
+    func run(refresh:Bool=false) {
         workActivated=true
         let request=pendingAutomation
         let channel:TranscriptWorkChannel=request==nil ? .manual : (pendingFromShare ? .share : .link)
@@ -522,7 +529,7 @@ struct TextDocument: FileDocument {
             if let request { completion=AutomationCompletion(request:request,status:.error,payload:"storage") }
             return
         }
-        manualDraft=false; result=nil; busy=true; status=translate("Queued")
+        manualDraft=false; if !refresh { result=nil }; busy=true; status=translate("Queued")
         pump()
     }
     private func pump() {
@@ -538,6 +545,7 @@ struct TextDocument: FileDocument {
                 do {
                     let item=try await fetchTranscript(id:work.video,selection:work.selection,custom:work.custom,totalTimeout:work.request?.timeout,
                         key:Keys.read,onAttempt:{ provider in
+                            guard self.workLedger.pending.contains(where:{$0.id==token}) else { return }
                             let message=self.name(provider)+"…"
                             self.workStatuses[token]=message
                             if self.workLedger.foreground==token { self.status=message }
@@ -707,7 +715,7 @@ struct Home: View {
                     if !model.chain { Picker("Provider",selection:$model.selected) { ForEach(model.catalog) { Text(model.name($0)).tag($0) } }.onChange(of:model.selected) { _ in model.cancel(); model.result=nil; model.preferences() } }
                     else { Text("Fallback · \(model.order.count) providers").font(.footnote).foregroundStyle(.secondary).frame(maxWidth:.infinity) }
                     if model.busy { HStack { ProgressView(); Text(model.status); Spacer(); Button("Cancel") { model.cancel() } } }
-                    else { Button { inputFocused=false; model.run(); page=0; timed=false } label: {
+                    else if model.result == nil { Button { inputFocused=false; model.run(); page=0; timed=false } label: {
                         Label("Get transcript",systemImage:"text.bubble").font(.headline).padding(.horizontal,18).padding(.vertical,4)
                     }.buttonStyle(.borderedProminent).tint(.primary).foregroundColor(Color(uiColor:.systemBackground)).disabled(model.input.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty).frame(maxWidth:.infinity) }
                     if !model.busy && !model.status.isEmpty { Text(model.status).foregroundStyle(.secondary).font(.footnote) }
@@ -719,7 +727,7 @@ struct Home: View {
                                 Text((t.providerName ?? model.name(t.provider)) + (t.language.map { " · "+$0 } ?? "")).font(.subheadline).foregroundStyle(.secondary)
                             }
                             Spacer(minLength:8)
-                            Button { inputFocused=false; model.run() } label: { Label("Refresh",systemImage:"arrow.clockwise") }
+                            Button { inputFocused=false; model.run(refresh:true) } label: { Label("Refresh",systemImage:"arrow.clockwise") }
                                 .buttonStyle(.bordered).disabled(model.busy)
                         }
                         TranscriptFormatPicker(timed:$timed,availability:t.timingAvailability,plainTitle:model.translate("Plain"),timedTitle:model.translate("Timestamps"))
@@ -1063,7 +1071,7 @@ struct SettingsView: View {
                             Image(systemName:"chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
                         }.foregroundStyle(.primary)
                     }
-                    Link("Privacy",destination:URL(string:"https://lgg.github.io/youtube-transcript-mobile/privacy")!)
+                    Link("Privacy",destination:URL(string:"https://github.com/lgg/youtube-transcript-mobile/blob/master/docs/privacy.md")!)
                 }
         case .theme:
                 Section("Appearance") {
@@ -1600,7 +1608,7 @@ struct GuideView: View {
                 } else if model.acceptURL(url) { destination = .transcript }
             }
             .onChange(of:model.completion) { _ in model.deliverCompletion() }
-            .onChange(of:scenePhase) { phase in if phase == .active { model.resumeWork(); model.expireTrash(); model.deliverCompletion() } }
+            .onChange(of:scenePhase) { phase in if phase == .active { model.deliverCompletion() } }
             .task(id:scenePhase) {
                 guard scenePhase == .active else { return }
                 model.resumeWork()
