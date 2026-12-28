@@ -58,6 +58,16 @@ struct TranscriptWorkLedger: Codable, Equatable {
         let preferred=queued.filter{$0.id==foreground}
         return Array((preferred+queued.filter{$0.id != foreground}).prefix(capacity))
     }
+    /// Prune work that is no longer authorized before allocating the available slots.
+    /// The caller cancels its tasks before launching the returned runnable work.
+    func schedule(executing:Set<UUID>,limit:Int=Self.maximumRunning,allows:(TranscriptWork)->Bool)
+        -> (rejected:[UUID],runnable:[TranscriptWork]) {
+        let rejected=pending.filter{!allows($0)}.map(\.id)
+        let rejectedIDs=Set(rejected)
+        var permitted=self
+        permitted.pending.removeAll{rejectedIDs.contains($0.id)}
+        return (rejected,permitted.runnable(executing:executing.subtracting(rejectedIDs),limit:limit))
+    }
     mutating func recordFailure(_ work:TranscriptWork,message:String) {
         guard work.saveHistory else { return }
         failed.removeAll{$0.id==work.id}

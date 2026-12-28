@@ -61,7 +61,9 @@ common = dict(SDKROOT="iphoneos", IPHONEOS_DEPLOYMENT_TARGET="16.0", SWIFT_VERSI
               MARKETING_VERSION=info["CFBundleShortVersionString"], CURRENT_PROJECT_VERSION=info["CFBundleVersion"],
               CLANG_ENABLE_MODULES="YES")
 core = [source(p, "sourcecode.swift") for p in sorted((root / "ios/Core").glob("*.swift"))]
-app_sources = core + [source(root / "ios/App" / p, "sourcecode.swift") for p in ("Main.swift", "AutomationIntents.swift")]
+# Top-level app sources only: MakeIcons is a standalone build script and Share is its own target.
+app_sources = core + [source(p, "sourcecode.swift") for p in sorted((root / "ios/App").glob("*.swift"))
+                      if p.name != "MakeIcons.swift"]
 ext_sources = core + [source(root / "ios/App/Share/ShareViewController.swift", "sourcecode.swift")]
 app_resources = [source(root / "ios/App/ru.lproj", "folder"),
                  source(root / "ios/App/ThirdPartyNotices.txt", "text")]

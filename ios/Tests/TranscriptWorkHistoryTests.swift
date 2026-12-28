@@ -22,6 +22,25 @@ final class TranscriptWorkHistoryTests:XCTestCase {
             XCTAssertTrue(ledger.pending.isEmpty)
         }
     }
+    func testRevokedWorkDoesNotConsumeAvailableExecutionSlots() {
+        var ledger=TranscriptWorkLedger()
+        let revokedRunning=job(a,request:AutomationRequest(video:a))
+        let allowedRunning=job(b)
+        let allowedNext=job(a)
+        let allowedAfter=job(b)
+        let revokedForeground=job(b,request:AutomationRequest(video:b))
+        for work in [revokedRunning,allowedRunning,allowedNext,allowedAfter,revokedForeground] {
+            XCTAssertTrue(ledger.enqueue(work,foreground:true))
+        }
+        let plan=ledger.schedule(executing:[revokedRunning.id,allowedRunning.id]) { $0.channel == .manual }
+        XCTAssertEqual(plan.rejected,[revokedRunning.id,revokedForeground.id])
+        XCTAssertEqual(plan.runnable.map(\.id),[allowedNext.id,allowedAfter.id])
+
+        // When an App Intent reserves one slot, only one new task may start.
+        let reduced=ledger.schedule(executing:[revokedRunning.id,allowedRunning.id],limit:2) { $0.channel == .manual }
+        XCTAssertEqual(reduced.runnable.map(\.id),[allowedNext.id])
+        XCTAssertEqual(ledger.foreground,revokedForeground.id)
+    }
     func testBoundedQueueRestorationAndPrivateRequests() throws {
         var ledger=TranscriptWorkLedger()
         for _ in 0..<TranscriptWorkLedger.maximumPending { XCTAssertTrue(ledger.enqueue(job(a),foreground:true)) }
