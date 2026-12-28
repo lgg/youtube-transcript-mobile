@@ -1,0 +1,275 @@
+import SwiftUI
+import UIKit
+import UniformTypeIdentifiers
+import Combine
+
+private struct TextDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.plainText] }
+    var text = ""
+    init(_ text: String) { self.text = text }
+    init(configuration: ReadConfiguration) throws { text = String(data:configuration.file.regularFileContents ?? Data(),encoding:.utf8) ?? "" }
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents:Data(text.utf8)) }
+}
+
+private struct TranscriptOutput {
+    let text: String
+    let filename: String
+    init(transcript:Transcript,timed:Bool,text:String) {
+        self.text=text
+        filename=TranscriptFileName.make(video:transcript.video,title:transcript.title,timed:timed)
+    }
+}
+private struct SharedTranscriptFile: Identifiable {
+    let id=UUID()
+    let url: URL
+    static func make(_ output:TranscriptOutput) throws -> Self {
+        let fm=FileManager.default
+        let root=fm.temporaryDirectory.appendingPathComponent("transcript-share",isDirectory:true)
+        try fm.createDirectory(at:root,withIntermediateDirectories:true)
+        let cutoff=Date().addingTimeInterval(-86400)
+        if let directories=try? fm.contentsOfDirectory(at:root,includingPropertiesForKeys:[.contentModificationDateKey]) {
+            for directory in directories {
+                if let date=try? directory.resourceValues(forKeys:[.contentModificationDateKey]).contentModificationDate,date<cutoff { try? fm.removeItem(at:directory) }
+            }
+        }
+        let directory=root.appendingPathComponent(UUID().uuidString,isDirectory:true)
+        try fm.createDirectory(at:directory,withIntermediateDirectories:false)
+        let url=directory.appendingPathComponent(output.filename)
+        do { try Data(output.text.utf8).write(to:url,options:[.atomic,.completeFileProtectionUntilFirstUserAuthentication]) }
+        catch { try? fm.removeItem(at:directory); throw error }
+        return Self(url:url)
+    }
+}
+private struct TranscriptShareSheet: UIViewControllerRepresentable {
+    let file:SharedTranscriptFile
+    func makeUIViewController(context:Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems:[file.url],applicationActivities:nil)
+    }
+    func updateUIViewController(_ controller:UIActivityViewController,context:Context) {}
+}
+private struct TranscriptFormatPicker: UIViewRepresentable {
+    @Binding var timed:Bool
+    let availability:TimingAvailability
+    let plainTitle:String
+    let timedTitle:String
+    final class Coordinator:NSObject {
+        var selection:Binding<Bool>
+        init(_ selection:Binding<Bool>) { self.selection=selection }
+        @objc func changed(_ sender:UISegmentedControl) { selection.wrappedValue=sender.selectedSegmentIndex==1 }
+    }
+    func makeCoordinator() -> Coordinator { Coordinator($timed) }
+    func makeUIView(context:Context) -> UISegmentedControl {
+        let picker=UISegmentedControl(items:[plainTitle,timedTitle])
+        picker.addTarget(context.coordinator,action:#selector(Coordinator.changed(_:)),for:.valueChanged)
+        return picker
+    }
+    func updateUIView(_ picker:UISegmentedControl,context:Context) {
+        context.coordinator.selection=$timed
+        picker.setTitle(plainTitle,forSegmentAt:0); picker.setTitle(timedTitle,forSegmentAt:1)
+        picker.setEnabled(availability != .unavailable,forSegmentAt:1)
+        picker.selectedSegmentIndex=timed && availability != .unavailable ? 1 : 0
+    }
+}
+
+struct Home: View {
+    @ObservedObject var model: Model
+    let isSelected: Bool
+    var links: [MainDestination] = []
+    var navigate: (MainDestination)->Void = {_ in}
+    @State private var timed = false
+    @State private var page = 0
+    @State private var export = false
+    @State private var exportSnapshot: TranscriptOutput?
+    @State private var sharedFile: SharedTranscriptFile?
+    @State private var copied = false
+    @FocusState private var inputFocused: Bool
+    @Environment(\.scenePhase) private var scenePhase
+    private var output: String { guard let t = model.result else { return "" }; return timed ? t.usableTimedText ?? "" : t.plain }
+    private var canOutput: Bool { !output.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty }
+    private var chunks: [String] {
+        let text = output
+        var pages:[String] = []; var start = text.startIndex
+        while start < text.endIndex { let end = text.index(start,offsetBy:12000,limitedBy:text.endIndex) ?? text.endIndex; pages.append(String(text[start..<end])); start=end }
+        return pages
+    }
+    private var empty: Bool { model.result == nil && !model.busy }
+
+    private var emptySpace: some View {
+        Spacer(minLength: 0).contentShape(Rectangle()).onTapGesture { inputFocused=false }
+    }
+
+    @ViewBuilder private var heading: some View {
+        HStack(spacing: 10) {
+            Image(systemName:"text.bubble.fill").font(.title2)
+            Text("YouTube Transcript").font(.title2.bold())
+        }.frame(maxWidth:.infinity).onTapGesture { inputFocused=false }
+        Text("Turn YouTube captions into text")
+            .foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth:.infinity)
+    }
+
+    private var inputField: some View {
+        HStack {
+            TextField("YouTube link or video ID",text:Binding(get:{model.input},set:model.setManualInput))
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                .keyboardType(.URL).submitLabel(.go).focused($inputFocused)
+                .onSubmit { inputFocused=false; model.run() }
+            if !model.input.isEmpty {
+                Button { model.clearInput(); inputFocused=false } label: {
+                    Image(systemName:"xmark.circle.fill").foregroundStyle(.secondary)
+                }.accessibilityLabel("Clear")
+            }
+            Button { model.manualPaste(); inputFocused=false } label: {
+                Image(systemName:"clipboard")
+            }.accessibilityLabel("Paste")
+        }.padding(12).background(Color(uiColor:.secondarySystemBackground),in:RoundedRectangle(cornerRadius:14))
+    }
+
+    @ViewBuilder private var providerSelection: some View {
+        if !model.chain {
+            Picker("Provider",selection:$model.selected) {
+                ForEach(model.catalog) { Text(model.name($0)).tag($0) }
+            }.onChange(of:model.selected) { _ in
+                model.cancel(); model.result=nil; model.preferences()
+            }
+        } else {
+            Text("Fallback · \(model.order.count) providers")
+                .font(.footnote).foregroundStyle(.secondary).frame(maxWidth:.infinity)
+        }
+    }
+
+    @ViewBuilder private var requestControls: some View {
+        if model.busy {
+            HStack { ProgressView(); Text(model.status); Spacer(); Button("Cancel") { model.cancel() } }
+        } else if model.result == nil {
+            Button { inputFocused=false; model.run(); page=0; timed=false } label: {
+                Label("Get transcript",systemImage:"text.bubble").font(.headline).padding(.horizontal,18).padding(.vertical,4)
+            }.buttonStyle(.borderedProminent).tint(.primary).foregroundColor(Color(uiColor:.systemBackground))
+                .disabled(model.input.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
+                .frame(maxWidth:.infinity)
+        }
+        if !model.busy && !model.status.isEmpty {
+            Text(model.status).foregroundStyle(.secondary).font(.footnote)
+        }
+    }
+
+    private func resultHeader(_ transcript: Transcript) -> some View {
+        let source = transcript.providerName ?? model.name(transcript.provider)
+        let language = transcript.language.map { " · " + $0 } ?? ""
+        return HStack(alignment:.top) {
+            VStack(alignment:.leading,spacing:4) {
+                Text(transcript.title).font(.title3.bold())
+                Text(source + language).font(.subheadline).foregroundStyle(.secondary)
+            }
+            Spacer(minLength:8)
+            Button { inputFocused=false; model.run(refresh:true) } label: {
+                Label("Refresh",systemImage:"arrow.clockwise")
+            }.buttonStyle(.bordered).disabled(model.busy)
+        }
+    }
+
+    @ViewBuilder private func formatControls(_ transcript: Transcript) -> some View {
+        TranscriptFormatPicker(timed:$timed,availability:transcript.timingAvailability,
+                               plainTitle:model.translate("Plain"),timedTitle:model.translate("Timestamps"))
+            .frame(height:34).onChange(of:timed) { _ in page=0 }
+        if transcript.timingAvailability == .unavailable {
+            Text("Timestamps are unavailable for this transcript.").font(.footnote).foregroundStyle(.secondary)
+        } else if transcript.timingAvailability == .unknown && timed {
+            Text("Timestamp availability could not be verified.").font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+
+    private func resultActions(_ transcript: Transcript) -> some View {
+        HStack(spacing:8) {
+            Button { model.copyText(output); copied=true } label: {
+                Label("Copy",systemImage:"doc.on.doc").frame(maxWidth:.infinity)
+            }
+            Button {
+                exportSnapshot=TranscriptOutput(transcript:transcript,timed:timed,text:output); export=true
+            } label: { Label("Save",systemImage:"square.and.arrow.down").frame(maxWidth:.infinity) }
+            Button {
+                do { sharedFile=try SharedTranscriptFile.make(TranscriptOutput(transcript:transcript,timed:timed,text:output)) }
+                catch { model.status=model.translate("Could not share transcript.") }
+            } label: { Label("Share",systemImage:"square.and.arrow.up").frame(maxWidth:.infinity) }
+        }.buttonStyle(.bordered).controlSize(.regular).disabled(!canOutput)
+    }
+
+    @ViewBuilder private var resultPages: some View {
+        let pages = chunks
+        if !pages.isEmpty {
+            Text(pages[min(page,pages.count-1)]).font(.body).lineSpacing(5).textSelection(.enabled)
+                .frame(maxWidth:.infinity,alignment:.leading).padding(14)
+                .background(Color(uiColor:.secondarySystemBackground),in:RoundedRectangle(cornerRadius:16))
+            if pages.count > 1 {
+                HStack {
+                    Button("Previous") { page=max(0,page-1) }.disabled(page==0)
+                    Spacer()
+                    Text("\(page+1) / \(pages.count)").font(.caption)
+                    Spacer()
+                    Button("Next") { page=min(pages.count-1,page+1) }.disabled(page+1>=pages.count)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func resultSection(_ transcript: Transcript) -> some View {
+        Divider()
+        resultHeader(transcript)
+        formatControls(transcript)
+        resultActions(transcript)
+        resultPages
+    }
+
+    private func scrollContent(height: CGFloat) -> some View {
+        VStack(alignment:.leading,spacing:18) {
+            if empty { emptySpace }
+            heading
+            inputField
+            providerSelection
+            requestControls
+            if let transcript = model.result { resultSection(transcript) }
+            if empty { emptySpace }
+        }.frame(minHeight:max(0,height-32)).padding()
+            .background(Color.clear.contentShape(Rectangle()).onTapGesture { inputFocused=false })
+    }
+
+    private var navigationContent: some View {
+        NavigationStack {
+            GeometryReader { geometry in
+                ScrollView { scrollContent(height:geometry.size.height) }
+                    .scrollDismissesKeyboard(.interactively)
+            }.navigationTitle("Transcript").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItemGroup(placement:.navigationBarTrailing) { DestinationActions(destinations:links,open:navigate) }
+                ToolbarItemGroup(placement:.keyboard) { Spacer(); Button("Done") { inputFocused=false } }
+            }
+        }
+    }
+
+    private var exportContent: some View {
+        navigationContent.fileExporter(isPresented:$export,document:TextDocument(exportSnapshot?.text ?? ""),contentType:.plainText,defaultFilename:exportSnapshot?.filename ?? "YouTube-transcript.txt") { r in
+            if case .failure(let e) = r { model.status=e.localizedDescription }
+            exportSnapshot=nil
+        }
+        .sheet(item:$sharedFile) { file in TranscriptShareSheet(file:file) }
+        .alert("Copied",isPresented:$copied) { Button("OK",role:.cancel) {} }
+    }
+
+    var body: some View {
+        exportContent
+        .onChange(of:model.result) { _ in page=0; timed=false; inputFocused=false }
+        .onChange(of:model.busy) { active in
+            if active { inputFocused=false; page=0; timed=false }
+            else if isSelected && scenePhase == .active { model.inspectClipboard() }
+        }
+        .onAppear { if isSelected && scenePhase == .active { model.inspectClipboard() } }
+        .onDisappear { model.suspendClipboardInspection() }
+        .onChange(of:isSelected) { selected in
+            if selected && scenePhase == .active { model.inspectClipboard() }
+            else { model.suspendClipboardInspection() }
+        }
+        .onChange(of:scenePhase) { phase in if phase == .active && isSelected { model.inspectClipboard() } }
+        .onReceive(NotificationCenter.default.publisher(for:UIPasteboard.changedNotification)) { _ in
+            if isSelected && scenePhase == .active { model.inspectClipboard() }
+        }
+    }
+}

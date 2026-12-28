@@ -4,11 +4,13 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 
 internal object AutomationRuntime {
     val client by lazy { ProviderClient() }
     val fetchLock=Mutex()
     val historyRevision=MutableStateFlow(0L)
+    fun notifyHistoryChanged() { historyRevision.update { it+1 } }
 }
 
 internal data class AutomationCompletion(val request: AutomationRequest,val status: AutomationStatus,val payload: String="")
@@ -68,6 +70,6 @@ internal suspend fun executeBackground(storage: Storage,request: AutomationReque
     currentCoroutineContext().ensureActive()
     if(!authorized()) throw SecurityException("unauthorized")
     val saved=if(request.saveHistory!=false) withContext(Dispatchers.IO) { storage.appendExternal(item) } else null
-    if(saved==true) AutomationRuntime.historyRevision.value=AutomationRuntime.historyRevision.value+1
+    if(saved==true) AutomationRuntime.notifyHistoryChanged()
     return output to saved
 }

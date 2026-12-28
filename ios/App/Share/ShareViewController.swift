@@ -53,6 +53,16 @@ final class ShareViewController: UIViewController {
     }
 }
 
+private struct HistoryTransferDocument:FileDocument {
+    static var readableContentTypes:[UTType] { [.json] }
+    let bytes:Data
+    init(_ bytes:Data) { self.bytes=bytes }
+    init(configuration:ReadConfiguration) throws {
+        guard let bytes=configuration.file.regularFileContents else { throw TranscriptError.malformed }
+        _=try HistoryTransfer.decode(bytes); self.bytes=bytes
+    }
+    func fileWrapper(configuration:WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents:bytes) }
+}
 private struct ShareTranscriptView: View {
     let video: String?
     let finish: (String?)->Void
@@ -64,24 +74,41 @@ private struct ShareTranscriptView: View {
     @AppStorage("shareAutoFetch") private var autoFetch=false
     @AppStorage("shareEnabled") private var enabled=true
     @State private var autoStarted=false
+    @State private var transfer:HistoryTransfer?
+    @State private var deliveredToInbox=false
+    @State private var exportHistory=false
+    @State private var historyDocument:HistoryTransferDocument?
+    @State private var historyMessage=""
 
-    private var text: String { timed ? result?.timed ?? "" : result?.plain ?? "" }
+    private var text: String { timed ? result?.usableTimedText ?? "" : result?.plain ?? "" }
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment:.leading,spacing:16) {
                     if let video {
                         Text(Video.url(video)).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-                        Text("Share extension uses public, keyless providers. For your saved provider profile and history, use the app or its Shortcuts action.").font(.caption)
+                        Text("Share extension uses public, keyless providers. For your saved provider profile, use the app or its Shortcuts action.").font(.caption)
                         Toggle("Allow retrieval in share extension",isOn:$enabled)
                         Toggle("Automatically retrieve on share",isOn:$autoFetch).disabled(!enabled)
                         if busy { ProgressView(); Text(status).font(.caption) }
                         else if let result {
-                            if result.timed != nil { Toggle("Include timestamps",isOn:$timed) }
+                            Toggle("Include timestamps",isOn:$timed).disabled(result.timingAvailability == .unavailable)
+                            if result.timingAvailability == .unavailable { Text("Timestamps are unavailable for this transcript.").font(.caption).foregroundStyle(.secondary) }
+                            if result.timingAvailability == .unknown && timed { Text("Timestamp availability could not be verified.").font(.caption).foregroundStyle(.secondary) }
                             Text(String(text.prefix(12_000))).textSelection(.enabled)
                             if text.count>12_000 { Text("Preview only. Copy returns the complete text.").font(.caption).foregroundStyle(.secondary) }
-                            Button("Copy full transcript") { UIPasteboard.general.string=text; finish(text) }.buttonStyle(.borderedProminent)
-                            Button("Return text") { finish(text) }
+                            Button("Copy full transcript") { UIPasteboard.general.string=text; finish(text) }.buttonStyle(.borderedProminent).disabled(text.isEmpty)
+                            Button("Return text") { finish(text) }.disabled(text.isEmpty)
+                            if deliveredToInbox {
+                                Label("Saved for import into app history.",systemImage:"checkmark.circle").font(.caption).foregroundStyle(.secondary)
+                            } else if let transfer {
+                                Text("Shared history is unavailable with this installation. Save a history file and import it from History in the app.").font(.caption).foregroundStyle(.secondary)
+                                Button {
+                                    do { historyDocument=HistoryTransferDocument(try transfer.encoded()); exportHistory=true }
+                                    catch { historyMessage=String(localized:"Could not export history file.") }
+                                } label: { Label("Save history file",systemImage:"square.and.arrow.down") }.buttonStyle(.bordered)
+                            }
+                            if !historyMessage.isEmpty { Text(historyMessage).font(.caption).foregroundStyle(.secondary) }
                         } else {
                             Button("Get YouTube Transcript") { fetch(video) }.buttonStyle(.borderedProminent).disabled(!enabled)
                             if !status.isEmpty { Text(status).foregroundStyle(.secondary) }
@@ -91,21 +118,37 @@ private struct ShareTranscriptView: View {
             }
             .navigationTitle("YT Transcript")
             .toolbar { ToolbarItem(placement:.cancellationAction) { Button("Close") { task?.cancel(); finish(nil) } } }
+        }.fileExporter(isPresented:$exportHistory,document:historyDocument,contentType:.json,
+                       defaultFilename:transfer.map { String(TranscriptFileName.make(video:$0.transcript.video,title:$0.transcript.title,timed:false).dropLast(4))+"-history.json" } ?? "YouTube-history.json") { result in
+            if case .failure = result { historyMessage=String(localized:"Could not export history file.") }
+            else { historyMessage=String(localized:"Import the saved file from History in the app.") }
+            historyDocument=nil
         }.onAppear {
             if !autoStarted, enabled, autoFetch, let video { autoStarted=true; fetch(video) }
-        }.onChange(of:enabled) { value in if !value { task?.cancel(); result=nil } }
+        }.onChange(of:enabled) { value in
+            if !value { task?.cancel(); result=nil; transfer=nil; timed=false }
+        }
          .onDisappear { task?.cancel() }
     }
 
     private func fetch(_ video: String) {
         guard enabled,!busy else { return }
-        busy=true; status=""
+        busy=true; status=""; transfer=nil; deliveredToInbox=false; historyMessage=""; timed=false
         task=Task { @MainActor in
             defer { busy=false; task=nil }
             do {
-                result=try await fetchTranscript(id:video,
+                let item=try await fetchTranscript(id:video,
                     selection:FetchSelection(sources:Provider.recommended,perProviderTimeout:15),
                     custom:[],totalTimeout:60,key:{_ in ""},onAttempt:{ status=$0.rawValue+"…" })
+                try Task.checkCancellation()
+                guard enabled else { return }
+                let handoff=HistoryTransfer(transcript:item)
+                transfer=handoff
+                if let root=SharedHistoryInbox.root() {
+                    do { try SharedHistoryInbox.deposit(handoff,root:root); deliveredToInbox=true }
+                    catch { deliveredToInbox=false }
+                }
+                result=item
             } catch {
                 if !Task.isCancelled { status=error.localizedDescription }
             }

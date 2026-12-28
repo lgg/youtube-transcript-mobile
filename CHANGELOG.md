@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.9.0 — Android and iOS
+
+- Synchronize stable platform versions; Android version code 18 and iOS build 7.
+- Both platforms normalize video titles in saved/shared TXT filenames; preserve the case-sensitive video ID, missing-title fallback and timed-file suffix.
+- Android reconciles individual history mutations across windows and native automation, refreshes other windows and preserves concurrent entries and trash operations.
+- iOS has four native settings tabs, localized global search, customizable bottom navigation, explicit Refresh and grouped Copy, Save and Share TXT actions; the existing icon-only Paste and centered empty state are retained.
+- iOS displays actual timestamp availability and never copies or exports plain text in place of timestamps.
+- iOS keeps displaced transcription jobs independent of the current screen, displays progress and failed jobs in History, bounds concurrency and restores saved pending work after relaunch. Detached callbacks require explicit delivery so old jobs cannot unexpectedly change clipboard or focus.
+- iOS native Share Extension writes local history envelopes when a signer-authorized group is available. The default IPA adds no required App Group entitlement; when unavailable, export a history JSON file and import it from History. No paid developer account is required for basic use.
+- Device-specific integration and visual acceptance remain in #32. Background execution is subject to iOS suspension and signing/extension support.
+
 ## Android 1.8.3
 
 - Configure single-provider timeout independently from chain presets; apply it to foreground and authorized background requests.

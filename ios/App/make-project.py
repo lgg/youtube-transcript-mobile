@@ -4,6 +4,7 @@ No external project generator or signing credentials required.
 """
 import hashlib
 import json
+import os
 import plistlib
 import sys
 from pathlib import Path
@@ -60,7 +61,9 @@ common = dict(SDKROOT="iphoneos", IPHONEOS_DEPLOYMENT_TARGET="16.0", SWIFT_VERSI
               MARKETING_VERSION=info["CFBundleShortVersionString"], CURRENT_PROJECT_VERSION=info["CFBundleVersion"],
               CLANG_ENABLE_MODULES="YES")
 core = [source(p, "sourcecode.swift") for p in sorted((root / "ios/Core").glob("*.swift"))]
-app_sources = core + [source(root / "ios/App" / p, "sourcecode.swift") for p in ("Main.swift", "AutomationIntents.swift")]
+# Top-level app sources only: MakeIcons is a standalone build script and Share is its own target.
+app_sources = core + [source(p, "sourcecode.swift") for p in sorted((root / "ios/App").glob("*.swift"))
+                      if p.name != "MakeIcons.swift"]
 ext_sources = core + [source(root / "ios/App/Share/ShareViewController.swift", "sourcecode.swift")]
 app_resources = [source(root / "ios/App/ru.lproj", "folder"),
                  source(root / "ios/App/ThirdPartyNotices.txt", "text")]
@@ -75,6 +78,8 @@ main_group = obj("group", "PBXGroup", children=refs(list(dict.fromkeys(app_sourc
 def target(label, name, product, sources, resources, plist, bundle, extension=False, dependencies=(), extra_phases=()):
     flags = dict(common, PRODUCT_NAME=name, PRODUCT_BUNDLE_IDENTIFIER=bundle, INFOPLIST_FILE=str(root/plist),
                  SKIP_INSTALL="YES" if extension else "NO")
+    if os.environ.get("YT_TRANSCRIPT_ENABLE_APP_GROUP") == "1":
+        flags["CODE_SIGN_ENTITLEMENTS"] = str(root / "ios/App/HistorySharing.entitlements")
     if extension:
         flags["APPLICATION_EXTENSION_API_ONLY"] = "YES"
     phases = [

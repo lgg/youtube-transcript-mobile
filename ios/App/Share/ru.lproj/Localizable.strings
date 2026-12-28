@@ -9,3 +9,13 @@
 
 "Allow retrieval in share extension" = "Разрешить получение в расширении";
 "Automatically retrieve on share" = "Автоматически получать при отправке";
+
+"Timestamps are unavailable for this transcript." = "Таймкоды для этой транскрипции недоступны.";
+"Timestamp availability could not be verified." = "Не удалось подтвердить наличие таймкодов.";
+
+"Share extension uses public, keyless providers. For your saved provider profile, use the app or its Shortcuts action." = "Расширение использует общедоступные провайдеры без ключей. Для сохранённого профиля используйте приложение или его действие Команд.";
+"Saved for import into app history." = "Сохранено для добавления в историю приложения.";
+"Shared history is unavailable with this installation. Save a history file and import it from History in the app." = "В этой установке общая история недоступна. Сохраните файл истории и импортируйте его из раздела «История» в приложении.";
+"Save history file" = "Сохранить файл истории";
+"Could not export history file." = "Не удалось сохранить файл истории.";
+"Import the saved file from History in the app." = "Импортируйте сохранённый файл из раздела «История» в приложении.";

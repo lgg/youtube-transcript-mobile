@@ -161,7 +161,7 @@ class Storage(context: Context) {
             require(Video.parse(item.id) == item.id && item.plain.isNotBlank() && item.plain.length <= 1_000_000 && (item.timed?.length ?: 0) <= 1_000_000)
         }
     private fun encodeItem(item: Transcript) = JSONObject().put("id",item.id).put("provider",item.provider.name).put("providerLabel",item.provider.label).put("title",item.title).put("plain",item.plain).put("timed",item.timed ?: JSONObject.NULL).put("created",item.created).put("language",item.language ?: JSONObject.NULL).put("timingAbsent",item.timingAbsent)
-    internal fun archive(): Result<HistoryArchive> = runCatching {
+    internal fun archive(): Result<HistoryArchive> = synchronized(historyLock) { runCatching {
         val array=JSONArray(records.getString("items","[]"))
         val deleted=JSONArray(records.getString("trashV1","[]"))
         HistoryArchive(
@@ -171,7 +171,7 @@ class Storage(context: Context) {
                 DeletedTranscript(decodeItem(row.getJSONObject("transcript")),row.getLong("deletedAt"),row.getString("id"))
             }
         )
-    }
+    } }
     fun history(): Result<List<Transcript>> = archive().map { it.history }
     internal fun pendingExternal(): Result<List<Transcript>> = synchronized(historyLock) { runCatching {
         val array=JSONArray(records.getString("automationPending","[]"))
@@ -184,7 +184,21 @@ class Storage(context: Context) {
             records.edit().putString("automationPending",JSONArray().apply { pending.forEach { put(encodeItem(it)) } }.toString()).commit()
         }.getOrDefault(false)
     }
-    internal fun saveArchive(archive: HistoryArchive, acknowledged: List<Transcript> = emptyList()): Boolean = synchronized(historyLock) { runCatching {
+    /** Read, reconcile and acknowledge automation results as one process-wide transaction. */
+    internal fun reconcileArchive(base: HistoryArchive, local: HistoryArchive): Result<HistoryArchive> = synchronized(historyLock) { runCatching {
+        val durable = archive().getOrThrow()
+        val pending = pendingExternal().getOrThrow()
+        val next = reconcileHistoryArchive(base,local,durable)
+        val merged = if (pending.isEmpty()) next else next.copy(
+            history=mergeHistory((next.history+pending).sortedByDescending { it.created },emptyList())
+        )
+        if (merged != durable || pending.isNotEmpty()) {
+            check(saveArchive(merged,pending))
+            AutomationRuntime.notifyHistoryChanged()
+        }
+        merged
+    } }
+    private fun saveArchive(archive: HistoryArchive, acknowledged: List<Transcript> = emptyList()): Boolean = synchronized(historyLock) { runCatching {
         val active=JSONArray().apply { archive.history.forEach { put(encodeItem(it)) } }
         val deleted=JSONArray().apply { archive.trash.forEach { put(JSONObject().put("id",it.id).put("deletedAt",it.deletedAt).put("transcript",encodeItem(it.transcript))) } }
         val editor=records.edit().putString("items",active.toString()).putString("trashV1",deleted.toString())

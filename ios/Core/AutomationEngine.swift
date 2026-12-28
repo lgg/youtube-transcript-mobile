@@ -1,6 +1,6 @@
 import Foundation
 
-struct AutomationCompletion: Equatable {
+struct AutomationCompletion: Codable, Equatable {
     let request: AutomationRequest
     let status: AutomationStatus
     var payload: String = ""
@@ -35,7 +35,7 @@ func automationErrorCode(_ error: Error) -> String {
     return "network"
 }
 
-struct FetchSelection: Equatable {
+struct FetchSelection: Codable, Equatable {
     let sources: [Provider]
     let perProviderTimeout: Double
     static func resolve(_ request: AutomationRequest?,selected: Provider,chain: Bool,order: [Provider],

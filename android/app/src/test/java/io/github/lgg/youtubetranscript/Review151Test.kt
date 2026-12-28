@@ -8,6 +8,43 @@ class Review151Test {
     private val second="abcdefghijk"
     private fun item(id: String, created: Long)=Transcript(id,Provider.FREE,id,"captions",null,created)
 
+    @Test fun overlappingWindowSnapshotsKeepBothResultsInEitherOrder() {
+        val a=item(first,1).copy(title="First")
+        val b=item(second,2).copy(title="Second")
+        val empty=HistoryArchive()
+        for ((one,two) in listOf(a to b,b to a)) {
+            val firstWrite=reconcileHistoryArchive(empty,HistoryArchive(listOf(one)),empty)
+            val secondWrite=reconcileHistoryArchive(empty,HistoryArchive(listOf(two)),firstWrite)
+            assertEquals(listOf(b,a),secondWrite.history)
+            assertEquals(secondWrite,reconcileHistoryArchive(firstWrite,firstWrite,secondWrite))
+        }
+    }
+    @Test fun staleWindowCannotResurrectDeletedOrReplaceNewerResult() {
+        val a=item(first,1).copy(title="First")
+        val b=item(second,2).copy(title="Second")
+        val base=HistoryArchive(listOf(a))
+        val trashed=base.moveToTrash(a,5)
+        val enriched=base.copy(history=listOf(a.copy(title="Title")))
+        assertEquals(trashed,reconcileHistoryArchive(base,enriched,trashed))
+        val newest=a.copy(created=10,plain="new captions")
+        val durable=HistoryArchive(listOf(newest,b))
+        val result=reconcileHistoryArchive(base,trashed,durable)
+        assertEquals(listOf(newest,b),result.history)
+        assertEquals(trashed.trash,result.trash)
+    }
+    @Test fun independentTrashMutationsAndRestoreArePreserved() {
+        val a=item(first,1).copy(title="First")
+        val b=item(second,2).copy(title="Second")
+        val base=HistoryArchive(listOf(a,b))
+        val ta=base.moveToTrash(a,3)
+        val tb=base.moveToTrash(b,4)
+        val combined=reconcileHistoryArchive(base,tb,ta)
+        assertTrue(combined.history.isEmpty())
+        assertEquals(setOf(a,b),combined.trash.map { it.transcript }.toSet())
+        val restored=reconcileHistoryArchive(ta,ta.restore(ta.trash.single().id),combined)
+        assertEquals(listOf(a),restored.history)
+        assertEquals(listOf(b),restored.trash.map { it.transcript })
+    }
     @Test fun clipboardRevisionAndNewVideoReplaceCurrentInput() {
         val observation=ClipboardObservation()
         assertNull(observation.observe(ClipRevision(1,first),Video.url(first)))
@@ -32,8 +69,8 @@ class Review151Test {
         assertTrue(expired.expire(30,now+29*day).trash.isEmpty())
     }
     @Test fun restoreDoesNotReplaceNewerTranscriptAndMoveAllIsRecoverable() {
-        val a=item(first,1)
-        val b=item(second,2)
+        val a=item(first,1).copy(title="First")
+        val b=item(second,2).copy(title="Second")
         val archived=HistoryArchive(listOf(a,b)).moveToTrash(a,10)
         val newer=a.copy(plain="new",created=20)
         val recovered=archived.copy(history=listOf(newer,b)).restore(archived.trash.single().id)

@@ -147,6 +147,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     private var job: Job? = null
     private var titleJob: Job? = null
     private val writes = Mutex()
+    private var durableArchive = HistoryArchive()
     private val brandingWrites = Mutex()
 
     init {
@@ -157,8 +158,9 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
                 storage.brandIcon = BrandIcon.DARK
             }
             val loaded = withContext(Dispatchers.IO) { storage.archive() }
-            history = mergeHistory(emptyList(),loaded.getOrDefault(HistoryArchive()).history)
-            trash = loaded.getOrDefault(HistoryArchive()).trash
+            durableArchive = loaded.getOrDefault(HistoryArchive())
+            history = mergeHistory(emptyList(),durableArchive.history)
+            trash = durableArchive.trash
             historyReadFailed = loaded.isFailure
             historyError = loaded.isFailure
             storedKeys = catalog.associateWith(storage::hasKey)
@@ -180,14 +182,25 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     private suspend fun importExternalHistory() {
         writes.withLock {
             if(historyReadFailed) return@withLock
-            val pending=withContext(Dispatchers.IO) { storage.pendingExternal() }
-            if(pending.isFailure) { historyError=true; return@withLock }
-            val items=pending.getOrThrow()
-            if(items.isEmpty()) return@withLock
-            history=mergeHistory((history+items).sortedByDescending { it.created },emptyList())
-            val snapshot=HistoryArchive(history,trash)
-            historyError=!withContext(Dispatchers.IO) { storage.saveArchive(snapshot,items) }
+            reconcileHistoryLocked()
         }
+    }
+
+    private suspend fun reconcileHistoryLocked() {
+        val snapshot = HistoryArchive(history,trash)
+        val saved = withContext(Dispatchers.IO) { storage.reconcileArchive(durableArchive,snapshot) }
+        historyError = saved.isFailure
+        saved.getOrNull()?.let { durable ->
+            // The UI can have changed while the IO transaction was in flight.
+            val remaining = reconcileHistoryArchive(snapshot,HistoryArchive(history,trash),durable)
+            durableArchive = durable
+            history = remaining.history
+            trash = remaining.trash
+        }
+    }
+
+    fun refreshHistory() {
+        if(ready) viewModelScope.launch { importExternalHistory() }
     }
 
     private fun updateTranscriptResult(value: Transcript?) {
@@ -199,13 +212,10 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     private fun persistHistory() {
         // Never replace an unreadable on-disk history with an empty/session-only snapshot.
         if (historyReadFailed) { historyError = true; return }
-        viewModelScope.launch {
+        viewModelScope.launch(start=CoroutineStart.UNDISPATCHED) {
             withContext(NonCancellable) {
                 writes.withLock {
-                    if (!historyReadFailed) {
-                        val snapshot = HistoryArchive(history,trash)
-                        historyError = !withContext(Dispatchers.IO) { storage.saveArchive(snapshot) }
-                    }
+                    if (!historyReadFailed) reconcileHistoryLocked()
                 }
             }
         }
@@ -220,7 +230,8 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
                 val loaded = withContext(Dispatchers.IO) { storage.archive() }
                 if (loaded.isSuccess) {
                     val saved=loaded.getOrThrow()
-                    history=mergeHistory(history,saved.history)
+                    durableArchive=saved
+                    history=mergeHistory((history+saved.history).sortedByDescending { it.created },emptyList())
                     trash=(trash+saved.trash).distinctBy { it.id }
                     historyReadFailed = false
                     expireTrash()

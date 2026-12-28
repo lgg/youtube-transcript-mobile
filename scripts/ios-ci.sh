@@ -20,8 +20,15 @@ test -n "$metadata"
 test -n "$(find "$metadata" -type f -size +0c -print -quit)"
 xcrun vtool -show-build "$app/YouTubeTranscript"
 # An ad-hoc signature is deliberately replaced by the selected personal signer.
-codesign --force --sign - "$extension"
-codesign --force --sign - "$app"
+# Default stable IPA requires no new provisioning capability. Signers which support
+# app groups can opt in to the matching entitlement for both targets.
+if [[ "${YT_TRANSCRIPT_ENABLE_APP_GROUP:-0}" == 1 ]]; then
+  codesign --force --sign - --entitlements ios/App/HistorySharing.entitlements "$extension"
+  codesign --force --sign - --entitlements ios/App/HistorySharing.entitlements "$app"
+else
+  codesign --force --sign - "$extension"
+  codesign --force --sign - "$app"
+fi
 codesign --verify --strict "$extension"
 codesign --verify --strict "$app"
 version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")

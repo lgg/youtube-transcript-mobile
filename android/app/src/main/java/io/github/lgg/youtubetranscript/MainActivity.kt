@@ -102,6 +102,7 @@ class MainActivity: AppCompatActivity() {
         super.onResume()
         resumed=true
         clipboard.addPrimaryClipChangedListener(clipboardListener)
+        model.refreshHistory()
         model.expireTrash()
         scheduleClipboard()
     }
@@ -173,7 +174,7 @@ class MainActivity: AppCompatActivity() {
     }
     private fun export(item: Transcript, timed: Boolean) {
         if (!model.beginExport(item, timed)) return
-        val name = transcriptFileName(item.id,timed)
+        val name = transcriptFileName(item.id,timed,item.title)
         try {
             saveTranscript.launch(name)
         } catch (_: Exception) {
@@ -197,7 +198,7 @@ class MainActivity: AppCompatActivity() {
                     pruneSharedFiles()
                     val directory = File(cacheDir, "transcript-share/" + UUID.randomUUID())
                     check(directory.mkdirs())
-                    val file = File(directory, transcriptFileName(item.id,timed))
+                    val file = File(directory, transcriptFileName(item.id,timed,item.title))
                     file.writeText(text, Charsets.UTF_8)
                     FileProvider.getUriForFile(this@MainActivity, packageName + ".files", file)
                 }
