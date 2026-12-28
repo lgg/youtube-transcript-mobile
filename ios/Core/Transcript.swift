@@ -114,6 +114,7 @@ struct CustomProvider: Codable, Equatable, Identifiable {
     func parse(id: String, body: Data, mimeType: String?) throws -> Transcript {
         guard body.count <= 8*1024*1024 else { throw TranscriptError.tooLarge }
         var title = id, language: String?, plain: String, timed: String?
+        var timingAbsent = true
         if format == "text" {
             guard mimeType?.lowercased() == "text/plain", let raw=String(data:body,encoding:.utf8) else { throw TranscriptError.malformed }
             plain=try Contracts.text(raw)
@@ -134,6 +135,7 @@ struct CustomProvider: Codable, Equatable, Identifiable {
                 var lines=[String](), stamps=[String](), count=0, timedCount=0, previous = -1.0, complete=true
                 for row in rows {
                     try Task.checkCancellation()
+                    if let start = row[startField], !(start is NSNull) { timingAbsent=false }
                     guard let raw=row[textField] as? String else { throw TranscriptError.malformed }
                     let t=try Contracts.text(raw); count += t.utf16.count+1
                     guard count<=1_000_001 else { throw TranscriptError.tooLarge }; lines.append(t)
@@ -146,7 +148,7 @@ struct CustomProvider: Codable, Equatable, Identifiable {
                 if complete { timed=try Contracts.text(stamps.joined(separator:"\n")) }
             } else { throw TranscriptError.malformed }
         }
-        return Transcript(video:id,provider:provider,title:title.isEmpty ? id : title,plain:plain,timed:timed,language:language,date:Date(),providerName:name)
+        return Transcript(video:id,provider:provider,title:title.isEmpty ? id : title,plain:plain,timed:timed,language:language,date:Date(),providerName:name,timingAbsent:timingAbsent)
     }
 }
 enum LaunchLink {
@@ -258,8 +260,19 @@ struct Transcript: Codable, Identifiable, Equatable {
     let language: String?
     let date: Date
     var providerName: String? = nil
+    var timingAbsent: Bool? = nil
     var id: String { video + "|" + provider.rawValue }
+    var usableTimedText: String? {
+        guard let timed, !timed.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty,
+              timed.range(of:#"^\[\d+:\d{2}:\d{2}\.\d{3}\]\s+\S"#,options:.regularExpression) != nil else { return nil }
+        return timed
+    }
+    var timingAvailability: TimingAvailability {
+        if usableTimedText != nil { return .available }
+        return timingAbsent == true && timed == nil ? .unavailable : .unknown
+    }
 }
+enum TimingAvailability: Equatable { case available, unavailable, unknown }
 enum Video {
     static func parse(_ input: String) -> String? { parse(input,depth:0) }
     private static func parse(_ input: String, depth: Int) -> String? {
@@ -385,9 +398,11 @@ enum Contracts {
         let s = raw.trimmingCharacters(in: CharacterSet(charactersIn:"\u{FEFF}"))
         var title = "", lang: String?, plain: [String] = [], timed: [String] = []
         var timing = true, previous = -1.0, count = 0, timedCount = 0
+        var timingFieldsSeen = false
         func add(_ value: String, _ start: Double?, _ end: Double? = nil, strict: Bool = true, needsEnd: Bool = false) throws {
             try Task.checkCancellation()
             let v = value.trimmingCharacters(in:.whitespacesAndNewlines)
+            if start != nil { timingFieldsSeen=true }
             let valid = start.map { validTime($0) && $0 >= previous && (!needsEnd || end != nil) && (end.map { validTime($0) } ?? true) && (end.map { $0 >= (start ?? 0) } ?? true) } ?? false
             if !valid { if strict { throw TranscriptError.malformed }; timing = false }
             if let start = start, valid { previous = start }
@@ -411,6 +426,7 @@ enum Contracts {
         func segments(_ a: [Object], start: String, value: String = "text", duration: String? = nil, end: String? = nil, scale: Double = 1, strict: Bool = true, strings: Bool = false) throws {
             for o in a {
                 guard let v = o[value] as? String else { throw TranscriptError.malformed }
+                if let value=o[start], !(value is NSNull) { timingFieldsSeen=true }
                 let t = time(o[start],divisor:scale,allowString:strings)
                 var finish: Double?
                 if let e = end { finish = time(o[e],divisor:scale,allowString:strings) }
@@ -552,7 +568,7 @@ enum Contracts {
         let output = try text(plain.joined(separator:p == .tube ? " " : "\n"))
         if let aggregate = aggregate, normalized(try text(aggregate)) != normalized(output) { throw TranscriptError.malformed }
         let cleanTitle = String(title.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) }.prefix(500))
-        return Transcript(video:id,provider:p,title:cleanTitle.isEmpty ? id : cleanTitle,plain:output,timed:timing ? try text(timed.joined(separator:"\n")) : nil,language:lang,date:Date())
+        return Transcript(video:id,provider:p,title:cleanTitle.isEmpty ? id : cleanTitle,plain:output,timed:timing ? try text(timed.joined(separator:"\n")) : nil,language:lang,date:Date(),timingAbsent:!timingFieldsSeen)
     }
 }
 final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
@@ -634,6 +650,7 @@ struct HistoryArchive: Codable, Equatable {
         return Self(history:try decoder.decode([Transcript].self,from:data))
     }
     mutating func insert(_ item: Transcript) {
+        guard !history.contains(where:{$0.id==item.id && $0.date>item.date}) else { return }
         history.removeAll{$0.id==item.id}
         history.append(item)
         history.sort{$0.date>$1.date}

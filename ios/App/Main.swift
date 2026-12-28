@@ -359,7 +359,7 @@ struct TextDocument: FileDocument {
         task=Task {
             do {
                 let item=try await fetchTranscript(id:id,selection:plan,custom:configs,totalTimeout:request?.timeout,
-                    key:Keys.read,onAttempt:{ p in self.status=self.name(p)+"…" },accepts:{ item in request?.format != .timed || item.timed?.isEmpty == false })
+                    key:Keys.read,onAttempt:{ p in self.status=self.name(p)+"…" },accepts:{ item in request?.format != .timed || item.usableTimedText != nil })
                 try Task.checkCancellation()
                 guard generation==token else { return }
                 result=item
@@ -383,12 +383,71 @@ struct TextDocument: FileDocument {
         intentBusy=true
         defer { intentBusy=false }
         let item=try await fetchTranscript(id:request.video,selection:plan,custom:customProviders,
-            totalTimeout:request.timeout,key:Keys.read,onAttempt:{ _ in },accepts:{ item in request.format != .timed || item.timed?.isEmpty == false })
+            totalTimeout:request.timeout,key:Keys.read,onAttempt:{ _ in },accepts:{ item in request.format != .timed || item.usableTimedText != nil })
         try Task.checkCancellation()
         guard automationIntents else { throw AutomationExecutionError.disabled }
         let output=try request.render(item)
         if request.saveHistory != false { archive.insert(item); persist() }
         return output
+    }
+}
+private struct TranscriptOutput {
+    let text: String
+    let filename: String
+    init(transcript:Transcript,timed:Bool,text:String) {
+        self.text=text
+        filename=TranscriptFileName.make(video:transcript.video,title:transcript.title,timed:timed)
+    }
+}
+private struct SharedTranscriptFile: Identifiable {
+    let id=UUID()
+    let url: URL
+    static func make(_ output:TranscriptOutput) throws -> Self {
+        let fm=FileManager.default
+        let root=fm.temporaryDirectory.appendingPathComponent("transcript-share",isDirectory:true)
+        try fm.createDirectory(at:root,withIntermediateDirectories:true)
+        let cutoff=Date().addingTimeInterval(-86400)
+        if let directories=try? fm.contentsOfDirectory(at:root,includingPropertiesForKeys:[.contentModificationDateKey]) {
+            for directory in directories {
+                if let date=try? directory.resourceValues(forKeys:[.contentModificationDateKey]).contentModificationDate,date<cutoff { try? fm.removeItem(at:directory) }
+            }
+        }
+        let directory=root.appendingPathComponent(UUID().uuidString,isDirectory:true)
+        try fm.createDirectory(at:directory,withIntermediateDirectories:false)
+        let url=directory.appendingPathComponent(output.filename)
+        do { try Data(output.text.utf8).write(to:url,options:[.atomic,.completeFileProtectionUntilFirstUserAuthentication]) }
+        catch { try? fm.removeItem(at:directory); throw error }
+        return Self(url:url)
+    }
+}
+private struct TranscriptShareSheet: UIViewControllerRepresentable {
+    let file:SharedTranscriptFile
+    func makeUIViewController(context:Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems:[file.url],applicationActivities:nil)
+    }
+    func updateUIViewController(_ controller:UIActivityViewController,context:Context) {}
+}
+private struct TranscriptFormatPicker: UIViewRepresentable {
+    @Binding var timed:Bool
+    let availability:TimingAvailability
+    let plainTitle:String
+    let timedTitle:String
+    final class Coordinator:NSObject {
+        var selection:Binding<Bool>
+        init(_ selection:Binding<Bool>) { self.selection=selection }
+        @objc func changed(_ sender:UISegmentedControl) { selection.wrappedValue=sender.selectedSegmentIndex==1 }
+    }
+    func makeCoordinator() -> Coordinator { Coordinator($timed) }
+    func makeUIView(context:Context) -> UISegmentedControl {
+        let picker=UISegmentedControl(items:[plainTitle,timedTitle])
+        picker.addTarget(context.coordinator,action:#selector(Coordinator.changed(_:)),for:.valueChanged)
+        return picker
+    }
+    func updateUIView(_ picker:UISegmentedControl,context:Context) {
+        context.coordinator.selection=$timed
+        picker.setTitle(plainTitle,forSegmentAt:0); picker.setTitle(timedTitle,forSegmentAt:1)
+        picker.setEnabled(availability != .unavailable,forSegmentAt:1)
+        picker.selectedSegmentIndex=timed && availability != .unavailable ? 1 : 0
     }
 }
 struct Home: View {
@@ -397,10 +456,13 @@ struct Home: View {
     @State private var timed = false
     @State private var page = 0
     @State private var export = false
+    @State private var exportSnapshot: TranscriptOutput?
+    @State private var sharedFile: SharedTranscriptFile?
     @State private var copied = false
     @FocusState private var inputFocused: Bool
     @Environment(\.scenePhase) private var scenePhase
-    private var output: String { guard let t = model.result else { return "" }; return timed ? t.timed ?? t.plain : t.plain }
+    private var output: String { guard let t = model.result else { return "" }; return timed ? t.usableTimedText ?? "" : t.plain }
+    private var canOutput: Bool { !output.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty }
     private var chunks: [String] {
         var pages:[String] = []; var start = output.startIndex
         while start < output.endIndex { let end = output.index(start,offsetBy:12000,limitedBy:output.endIndex) ?? output.endIndex; pages.append(String(output[start..<end])); start=end }
@@ -433,13 +495,32 @@ struct Home: View {
                     if !model.busy && !model.status.isEmpty { Text(model.status).foregroundStyle(.secondary).font(.footnote) }
                     if let t = model.result {
                         Divider()
-                        Text(t.title).font(.title3.bold())
-                        Text((t.providerName ?? model.name(t.provider)) + (t.language.map { " · "+$0 } ?? "")).font(.subheadline).foregroundStyle(.secondary)
-                        if t.timed != nil { Picker("Format",selection:$timed) { Text("Plain").tag(false); Text("Timestamps").tag(true) }.pickerStyle(.segmented).onChange(of:timed) { _ in page=0 } }
-                        HStack {
-                            Button { model.copyText(output); copied=true } label: { Label("Copy all",systemImage:"doc.on.doc").frame(maxWidth:.infinity) }
-                            Button { export=true } label: { Label("Export TXT",systemImage:"square.and.arrow.up").frame(maxWidth:.infinity) }
-                        }.buttonStyle(.bordered).controlSize(.large)
+                        HStack(alignment:.top) {
+                            VStack(alignment:.leading,spacing:4) {
+                                Text(t.title).font(.title3.bold())
+                                Text((t.providerName ?? model.name(t.provider)) + (t.language.map { " · "+$0 } ?? "")).font(.subheadline).foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength:8)
+                            Button { inputFocused=false; model.run() } label: { Label("Refresh",systemImage:"arrow.clockwise") }
+                                .buttonStyle(.bordered).disabled(model.busy)
+                        }
+                        TranscriptFormatPicker(timed:$timed,availability:t.timingAvailability,plainTitle:model.translate("Plain"),timedTitle:model.translate("Timestamps"))
+                            .frame(height:34).onChange(of:timed) { _ in page=0 }
+                        if t.timingAvailability == .unavailable {
+                            Text("Timestamps are unavailable for this transcript.").font(.footnote).foregroundStyle(.secondary)
+                        } else if t.timingAvailability == .unknown && timed {
+                            Text("Timestamp availability could not be verified.").font(.footnote).foregroundStyle(.secondary)
+                        }
+                        HStack(spacing:8) {
+                            Button { model.copyText(output); copied=true } label: { Label("Copy",systemImage:"doc.on.doc").frame(maxWidth:.infinity) }
+                            Button {
+                                exportSnapshot=TranscriptOutput(transcript:t,timed:timed,text:output); export=true
+                            } label: { Label("Save",systemImage:"square.and.arrow.down").frame(maxWidth:.infinity) }
+                            Button {
+                                do { sharedFile=try SharedTranscriptFile.make(TranscriptOutput(transcript:t,timed:timed,text:output)) }
+                                catch { model.status=model.translate("Could not share transcript.") }
+                            } label: { Label("Share",systemImage:"square.and.arrow.up").frame(maxWidth:.infinity) }
+                        }.buttonStyle(.bordered).controlSize(.regular).disabled(!canOutput)
                         if !chunks.isEmpty {
                             Text(chunks[min(page,chunks.count-1)]).font(.body).lineSpacing(5).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading).padding(14).background(Color(uiColor:.secondarySystemBackground),in:RoundedRectangle(cornerRadius:16))
                             if chunks.count > 1 { HStack { Button("Previous") { page=max(0,page-1) }.disabled(page==0); Spacer(); Text("\(page+1) / \(chunks.count)").font(.caption); Spacer(); Button("Next") { page=min(chunks.count-1,page+1) }.disabled(page+1>=chunks.count) } }
@@ -451,7 +532,11 @@ struct Home: View {
             }.scrollDismissesKeyboard(.interactively)
             }.navigationTitle("Transcript").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItemGroup(placement:.keyboard) { Spacer(); Button("Done") { inputFocused=false } } }
-        }.fileExporter(isPresented:$export,document:TextDocument(output),contentType:.plainText,defaultFilename:model.result.map { TranscriptFileName.make(video:$0.video,title:$0.title,timed:timed) } ?? "YouTube-transcript.txt") { r in if case .failure(let e) = r { model.status=e.localizedDescription } }
+        }.fileExporter(isPresented:$export,document:TextDocument(exportSnapshot?.text ?? ""),contentType:.plainText,defaultFilename:exportSnapshot?.filename ?? "YouTube-transcript.txt") { r in
+            if case .failure(let e) = r { model.status=e.localizedDescription }
+            exportSnapshot=nil
+        }
+        .sheet(item:$sharedFile) { file in TranscriptShareSheet(file:file) }
         .alert("Copied",isPresented:$copied) { Button("OK",role:.cancel) {} }
         .onChange(of:model.result) { _ in page=0; timed=false; inputFocused=false }
         .onChange(of:model.busy) { active in if active { inputFocused=false; page=0; timed=false } }

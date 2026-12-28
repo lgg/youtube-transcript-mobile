@@ -227,3 +227,10 @@
 "Output format" = "Формат результата";
 "Timestamped text" = "Текст с таймкодами";
 "Get transcript for %@" = "Получить транскрипцию для %@";
+
+"Refresh" = "Обновить";
+"Copy" = "Копировать";
+"Share" = "Поделиться";
+"Could not share transcript." = "Не удалось поделиться транскрипцией.";
+"Timestamps are unavailable for this transcript." = "Таймкоды для этой транскрипции недоступны.";
+"Timestamp availability could not be verified." = "Не удалось подтвердить наличие таймкодов.";

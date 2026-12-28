@@ -13,6 +13,20 @@ final class ContractTests: XCTestCase {
         XCTAssertTrue(long.hasSuffix("-\(id).txt"))
         XCTAssertFalse(long.contains("\u{FFFD}"))
     }
+    func testTimingAvailabilityUsesActualNormalizedContent() throws {
+        let plain=Data(#"{"language":"en","transcript":[{"text":"Hello"}]}"#.utf8)
+        let absent=try Contracts.parse(.free,id:id,body:plain)
+        XCTAssertEqual(absent.timingAvailability,.unavailable)
+        let partial=Data(#"{"language":"en","transcript":[{"text":"Hello","start":0,"duration":2},{"text":"World"}]}"#.utf8)
+        let unknown=try Contracts.parse(.free,id:id,body:partial)
+        XCTAssertEqual(unknown.timingAvailability,.unknown)
+        XCTAssertNil(unknown.usableTimedText)
+        let complete=Data(#"{"language":"en","transcript":[{"text":"Hello","start":0,"duration":2}]}"#.utf8)
+        let available=try Contracts.parse(.free,id:id,body:complete)
+        XCTAssertEqual(available.timingAvailability,.available)
+        XCTAssertEqual(available.usableTimedText,"[00:00:00.000] Hello")
+        XCTAssertThrowsError(try AutomationRequest(video:id,format:.timed).render(unknown))
+    }
     func testURL() {
         XCTAssertEqual(Video.parse("https://youtu.be/"+id),id)
         XCTAssertEqual(Video.parse("https://www.youtube.com/shorts/"+id),id)

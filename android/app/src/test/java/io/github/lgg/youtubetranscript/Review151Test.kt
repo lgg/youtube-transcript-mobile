@@ -9,8 +9,8 @@ class Review151Test {
     private fun item(id: String, created: Long)=Transcript(id,Provider.FREE,id,"captions",null,created)
 
     @Test fun overlappingWindowSnapshotsKeepBothResultsInEitherOrder() {
-        val a=item(first,1)
-        val b=item(second,2)
+        val a=item(first,1).copy(title="First")
+        val b=item(second,2).copy(title="Second")
         val empty=HistoryArchive()
         for ((one,two) in listOf(a to b,b to a)) {
             val firstWrite=reconcileHistoryArchive(empty,HistoryArchive(listOf(one)),empty)
@@ -20,8 +20,8 @@ class Review151Test {
         }
     }
     @Test fun staleWindowCannotResurrectDeletedOrReplaceNewerResult() {
-        val a=item(first,1)
-        val b=item(second,2)
+        val a=item(first,1).copy(title="First")
+        val b=item(second,2).copy(title="Second")
         val base=HistoryArchive(listOf(a))
         val trashed=base.moveToTrash(a,5)
         val enriched=base.copy(history=listOf(a.copy(title="Title")))
@@ -33,8 +33,8 @@ class Review151Test {
         assertEquals(trashed.trash,result.trash)
     }
     @Test fun independentTrashMutationsAndRestoreArePreserved() {
-        val a=item(first,1)
-        val b=item(second,2)
+        val a=item(first,1).copy(title="First")
+        val b=item(second,2).copy(title="Second")
         val base=HistoryArchive(listOf(a,b))
         val ta=base.moveToTrash(a,3)
         val tb=base.moveToTrash(b,4)
@@ -69,8 +69,8 @@ class Review151Test {
         assertTrue(expired.expire(30,now+29*day).trash.isEmpty())
     }
     @Test fun restoreDoesNotReplaceNewerTranscriptAndMoveAllIsRecoverable() {
-        val a=item(first,1)
-        val b=item(second,2)
+        val a=item(first,1).copy(title="First")
+        val b=item(second,2).copy(title="Second")
         val archived=HistoryArchive(listOf(a,b)).moveToTrash(a,10)
         val newer=a.copy(plain="new",created=20)
         val recovered=archived.copy(history=listOf(newer,b)).restore(archived.trash.single().id)

@@ -9,3 +9,6 @@
 
 "Allow retrieval in share extension" = "Разрешить получение в расширении";
 "Automatically retrieve on share" = "Автоматически получать при отправке";
+
+"Timestamps are unavailable for this transcript." = "Таймкоды для этой транскрипции недоступны.";
+"Timestamp availability could not be verified." = "Не удалось подтвердить наличие таймкодов.";

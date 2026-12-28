@@ -65,7 +65,7 @@ private struct ShareTranscriptView: View {
     @AppStorage("shareEnabled") private var enabled=true
     @State private var autoStarted=false
 
-    private var text: String { timed ? result?.timed ?? "" : result?.plain ?? "" }
+    private var text: String { timed ? result?.usableTimedText ?? "" : result?.plain ?? "" }
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -77,11 +77,13 @@ private struct ShareTranscriptView: View {
                         Toggle("Automatically retrieve on share",isOn:$autoFetch).disabled(!enabled)
                         if busy { ProgressView(); Text(status).font(.caption) }
                         else if let result {
-                            if result.timed != nil { Toggle("Include timestamps",isOn:$timed) }
+                            Toggle("Include timestamps",isOn:$timed).disabled(result.timingAvailability == .unavailable)
+                            if result.timingAvailability == .unavailable { Text("Timestamps are unavailable for this transcript.").font(.caption).foregroundStyle(.secondary) }
+                            if result.timingAvailability == .unknown && timed { Text("Timestamp availability could not be verified.").font(.caption).foregroundStyle(.secondary) }
                             Text(String(text.prefix(12_000))).textSelection(.enabled)
                             if text.count>12_000 { Text("Preview only. Copy returns the complete text.").font(.caption).foregroundStyle(.secondary) }
-                            Button("Copy full transcript") { UIPasteboard.general.string=text; finish(text) }.buttonStyle(.borderedProminent)
-                            Button("Return text") { finish(text) }
+                            Button("Copy full transcript") { UIPasteboard.general.string=text; finish(text) }.buttonStyle(.borderedProminent).disabled(text.isEmpty)
+                            Button("Return text") { finish(text) }.disabled(text.isEmpty)
                         } else {
                             Button("Get YouTube Transcript") { fetch(video) }.buttonStyle(.borderedProminent).disabled(!enabled)
                             if !status.isEmpty { Text(status).foregroundStyle(.secondary) }
