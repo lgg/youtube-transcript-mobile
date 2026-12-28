@@ -79,6 +79,7 @@ struct TextDocument: FileDocument {
     @Published private(set) var historyTransferMessage=""
     private var tasks:[UUID:Task<Void,Never>]=[:]
     private var intentBusy=false
+    private var workActivated=false
     private func cancelChannel(fromShare: Bool) {
         if pendingFromShare==fromShare { pendingAutomation=nil }
         let channel:TranscriptWorkChannel=fromShare ? .share : .link
@@ -427,6 +428,7 @@ struct TextDocument: FileDocument {
         return [request.success,request.error,request.cancel].compactMap{$0}.allSatisfy{isAllowedCallback($0)}
     }
     func resumeWork() {
+        workActivated=true
         if !historyReadFailed { persist(); importSharedHistory() }
         for work in workLedger.pending.filter({!channelAllowed($0) || !callbackAllowed($0)}) {
             cancelJob(work.id,pumpAfter:false,notify:false)
@@ -495,6 +497,7 @@ struct TextDocument: FileDocument {
     }
 
     func run() {
+        workActivated=true
         let request=pendingAutomation
         let channel:TranscriptWorkChannel=request==nil ? .manual : (pendingFromShare ? .share : .link)
         guard let id=Video.parse(input) else { status=translate("Invalid YouTube link or video ID."); return }
@@ -523,7 +526,7 @@ struct TextDocument: FileDocument {
         pump()
     }
     private func pump() {
-        guard !workReadFailed else { return }
+        guard workActivated,!workReadFailed else { return }
         let limit=TranscriptWorkLedger.maximumRunning-(intentBusy ? 1 : 0)
         for work in workLedger.runnable(executing:Set(tasks.keys),limit:limit) {
             guard channelAllowed(work),callbackAllowed(work) else {

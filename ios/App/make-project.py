@@ -4,6 +4,7 @@ No external project generator or signing credentials required.
 """
 import hashlib
 import json
+import os
 import plistlib
 import sys
 from pathlib import Path
@@ -75,6 +76,8 @@ main_group = obj("group", "PBXGroup", children=refs(list(dict.fromkeys(app_sourc
 def target(label, name, product, sources, resources, plist, bundle, extension=False, dependencies=(), extra_phases=()):
     flags = dict(common, PRODUCT_NAME=name, PRODUCT_BUNDLE_IDENTIFIER=bundle, INFOPLIST_FILE=str(root/plist),
                  SKIP_INSTALL="YES" if extension else "NO")
+    if os.environ.get("YT_TRANSCRIPT_ENABLE_APP_GROUP") == "1":
+        flags["CODE_SIGN_ENTITLEMENTS"] = str(root / "ios/App/HistorySharing.entitlements")
     if extension:
         flags["APPLICATION_EXTENSION_API_ONLY"] = "YES"
     phases = [
