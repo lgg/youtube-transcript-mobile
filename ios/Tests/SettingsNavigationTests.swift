@@ -36,6 +36,7 @@ final class SettingsNavigationTests:XCTestCase {
     func testEligibleLocalesAndSearch() {
         let locales=SettingsSearchIndex.eligibleLocales(available:["en","ru","fr"],preferred:["ru-RU","ko-KR"],active:"en")
         XCTAssertEqual(locales,["ru","en"])
+        XCTAssertEqual(SettingsSearchIndex.eligibleLocales(available:["zh-Hans","zh-Hant","en"],preferred:["zh-Hant-TW"],active:"en"),["zh-Hant","en"])
         let index=SettingsSearchIndex(locales:locales) { key,locale in
             if locale=="ru" && key=="Clipboard paste copy auto fetch" { return "буфер обмена автовставка" }
             return locale=="en" ? key : ""

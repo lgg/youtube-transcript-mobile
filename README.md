@@ -29,7 +29,7 @@ A native app for Android and iOS with timestamps, local history and configurable
 
 ## Automation and background requests
 
-Current releases: [Android 1.7.0](https://github.com/lgg/youtube-transcript-mobile/releases/tag/android-v1.7.0) · [iOS 1.7.0](https://github.com/lgg/youtube-transcript-mobile/releases/tag/ios-v1.7.0).
+Current releases: [GitHub Releases](https://github.com/lgg/youtube-transcript-mobile/releases) (stable Android and iOS tags).
 
 Android supports opt-in automatic processing of shared links and deep links, trusted result callbacks, an authenticated local IPC service, an explicit activity-result contract and Locale-compatible Tasker/MacroDroid actions. Direct iOS builds include native Shortcuts and Share Extension targets; LiveContainer guests support nested request forwarding and optional completion shortcuts. See [step-by-step automation guide and API reference](docs/automation.md) · [Русская инструкция](docs/automation.ru.md). Choose Android background Tasker/MacroDroid or IPC, direct iOS Shortcuts, Share Extension, or LiveContainer; the guide explains which routes actually run without the main screen and how they deliver full text.
 
@@ -49,7 +49,7 @@ Native clients for Android 10+ (stable) and iOS 16+ (stable), with the same core
 
 **Android:** four bottom tabs, compact grouped provider settings, automatic retrieval of newly copied links, searchable history with instant copy and recoverable Trash. Native share target, widgets, Quick Settings tile, personalized shortcuts and launcher branding remain available.
 
-**iOS:** shared tab order, optional automatic retrieval, quick history copy, recoverable Trash, per-entry retention, and experimental embedded shortcut icon. Both platforms support 18 built-in providers, custom endpoints and named chains. See [iOS documentation](ios/README.md) and [device acceptance #32](https://github.com/lgg/youtube-transcript-mobile/issues/32).
+**iOS:** four settings tabs with localized search, customizable bottom navigation, Refresh and Copy/Save/Share, optional automatic retrieval, independent transcription jobs with history and recovery, recoverable Trash, per-entry retention, and experimental embedded shortcut icon. Both platforms support 18 built-in providers, custom endpoints and named chains. See [iOS documentation](ios/README.md) and [device acceptance #32](https://github.com/lgg/youtube-transcript-mobile/issues/32).
 
 ### Usage
 

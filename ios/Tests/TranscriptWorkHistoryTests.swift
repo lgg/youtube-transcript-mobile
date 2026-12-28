@@ -57,6 +57,16 @@ final class TranscriptWorkHistoryTests:XCTestCase {
         XCTAssertEqual(replay.trash.count,1)
         XCTAssertEqual(replay.importedTransfers,[transfer.id])
     }
+    func testCallbackBacklogPreservesUndeliveredResults() {
+        var ledger=TranscriptWorkLedger()
+        let request=AutomationRequest(video:a,success:URL(string:"test://result"))
+        for _ in 0..<TranscriptWorkLedger.maximumPending {
+            ledger.deferCompletion(AutomationCompletion(request:request,status:.success,payload:"result"))
+        }
+        XCTAssertFalse(ledger.enqueue(job(a,request:request),foreground:true))
+        XCTAssertEqual(ledger.deferred.count,TranscriptWorkLedger.maximumPending)
+        XCTAssertTrue(ledger.enqueue(job(b),foreground:true))
+    }
     func testMalformedTransferAndGroupCandidates() throws {
         XCTAssertThrowsError(try HistoryTransfer.decode(Data("{}".utf8)))
         XCTAssertEqual(SharedHistoryInbox.groupCandidates(remapped:["unrelated","group.io.github.lgg.youtubetranscript.ios.TEAM"]),["group.io.github.lgg.youtubetranscript.ios.TEAM",SharedHistoryInbox.canonicalGroup])
