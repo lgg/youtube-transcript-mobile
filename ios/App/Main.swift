@@ -12,7 +12,7 @@ import UIKit
         switch value {
         case .guide: GuideView(links:links,navigate:{destination=$0})
         case .transcript: Home(model:model,isSelected:destination == .transcript,links:links,navigate:{destination=$0})
-        case .history: HistoryView(model:model,open:{destination = .transcript},links:links,navigate:{destination=$0})
+        case .history: HistoryView(model:model,open:{destination = .transcript},isSelected:destination == .history,links:links,navigate:{destination=$0})
         case .settings: SettingsView(model:model,navigation:$navigation,openGuide:{destination = .guide},links:links,navigate:{destination=$0},activeTab:$settingsTab,query:$settingsQuery)
         }
     }

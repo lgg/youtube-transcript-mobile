@@ -180,10 +180,10 @@ struct SettingsView: View {
 
     private var providerModeSection: some View {
         Section("Providers") {
-            NativeSwitch("Sequential fallback",isOn:$model.chain)
+            NativeSwitch("Sequential fallback",isOn:Binding(get:{model.chain},set:model.setProviderMode))
             if model.chain {
                 HStack { Text("Timeout per provider"); Spacer(); Text("\(Int(model.timeout)) s").foregroundStyle(.secondary).monospacedDigit() }
-                Slider(value:$model.timeout,in:10...90,step:5) { Text("Timeout per provider") }
+                Slider(value:Binding(get:{model.timeout},set:model.setProviderTimeout),in:10...90,step:5) { Text("Timeout per provider") }
             } else {
                 HStack { Text("Single-provider timeout"); Spacer(); Text("90 s").foregroundStyle(.secondary) }
             }
@@ -198,11 +198,11 @@ struct SettingsView: View {
                     Text(model.name(p))
                     Spacer(minLength:4)
                     if model.requiresKey(p) { Button { addAfterKey=false; keyProvider=p } label: { Text("API").font(.caption2.weight(.semibold)).padding(4).background(.quaternary,in:Capsule()) }.buttonStyle(.borderless).accessibilityLabel("Manage API key") }
-                    Button { if index > 0 { model.order.swapAt(index,index-1) } } label: { Image(systemName:"chevron.up") }.buttonStyle(.borderless).disabled(index==0).accessibilityLabel("Move up")
-                    Button { if index+1 < model.order.count { model.order.swapAt(index,index+1) } } label: { Image(systemName:"chevron.down") }.buttonStyle(.borderless).disabled(index+1>=model.order.count).accessibilityLabel("Move down")
-                    Button { model.order.removeAll{$0==p} } label: { Image(systemName:"minus.circle").foregroundStyle(.red) }.buttonStyle(.borderless).disabled(model.order.count<=1).accessibilityLabel("Remove provider")
+                    Button { if index > 0 { var next=model.order; next.swapAt(index,index-1); model.setProviderOrder(next) } } label: { Image(systemName:"chevron.up") }.buttonStyle(.borderless).disabled(index==0).accessibilityLabel("Move up")
+                    Button { if index+1 < model.order.count { var next=model.order; next.swapAt(index,index+1); model.setProviderOrder(next) } } label: { Image(systemName:"chevron.down") }.buttonStyle(.borderless).disabled(index+1>=model.order.count).accessibilityLabel("Move down")
+                    Button { model.setProviderOrder(model.order.filter{$0 != p}) } label: { Image(systemName:"minus.circle").foregroundStyle(.red) }.buttonStyle(.borderless).disabled(model.order.count<=1).accessibilityLabel("Remove provider")
                 }
-            }.onMove { model.order.move(fromOffsets:$0,toOffset:$1) }
+            }.onMove { from,to in var next=model.order; next.move(fromOffsets:from,toOffset:to); model.setProviderOrder(next) }
         } header: {
             HStack { Text("Active chain"); Spacer(); Text("\(model.order.count)/10").monospacedDigit() }
         } footer: { Text("Providers are tried in order. Use Edit to drag and reorder.") }
@@ -224,7 +224,7 @@ struct SettingsView: View {
                     if model.requiresKey(p) { Button { addAfterKey=false; keyProvider=p } label: { Image(systemName:"key").foregroundStyle(.secondary) }.buttonStyle(.borderless).accessibilityLabel("Manage API key") }
                     Button {
                         if model.requiresKey(p) && Keys.read(p).isEmpty { addAfterKey=true; keyProvider=p }
-                        else if model.order.count<10 { model.order.append(p) }
+                        else if model.order.count<10 { model.setProviderOrder(model.order+[p]) }
                     } label: { Image(systemName:"plus.circle").foregroundStyle(.green) }.buttonStyle(.borderless).disabled(model.order.count>=10).accessibilityLabel("Add provider")
                 }
             }
@@ -318,7 +318,7 @@ struct SettingsView: View {
         }.environment(\.editMode,$editMode)
         .onAppear { refreshSearch() }
         .onChange(of:scenePhase) { value in if value == .active { refreshSearch() } }
-        .sheet(item:$keyProvider) { p in NavigationStack { Form { Section { KeyEditor(provider:p,onSave:{ model.keyRevision += 1; if addAfterKey && model.order.count<10 && !model.order.contains(p) { model.order.append(p); keyProvider=nil } },onDelete:{ model.keyRevision += 1 }) } }.navigationTitle(model.name(p)).toolbar { ToolbarItem(placement:.cancellationAction) { Button("Cancel") { keyProvider=nil } } } }.tint(.primary) }
+        .sheet(item:$keyProvider) { p in NavigationStack { Form { Section { KeyEditor(provider:p,onSave:{ model.keyRevision += 1; if addAfterKey && model.order.count<10 && !model.order.contains(p) { model.setProviderOrder(model.order+[p]); keyProvider=nil } },onDelete:{ model.keyRevision += 1 }) } }.navigationTitle(model.name(p)).toolbar { ToolbarItem(placement:.cancellationAction) { Button("Cancel") { keyProvider=nil } } } }.tint(.primary) }
         .sheet(item:$customEditor) { p in CustomProviderEditor(profile:p,model:model).tint(.primary) }
         .alert(renamingProfile ? LocalizedStringKey("Rename profile") : LocalizedStringKey("New profile"),isPresented:$editingProfile) {
             TextField("Profile name",text:$profileName)
@@ -348,9 +348,6 @@ struct SettingsView: View {
         .onChange(of:model.trashRetention) { _ in model.preferences(); model.expireTrash() }
         .onChange(of:model.theme) { _ in model.preferences() }
         .onChange(of:model.locale) { _ in model.preferences() }
-        .onChange(of:model.chain) { _ in model.cancel(); model.result=nil; model.preferences() }
-        .onChange(of:model.order) { _ in model.cancel(); model.result=nil; model.preferences() }
-        .onChange(of:model.timeout) { _ in model.preferences() }
     }
 
     var body: some View {

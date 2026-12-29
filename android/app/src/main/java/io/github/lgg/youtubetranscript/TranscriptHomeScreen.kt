@@ -192,8 +192,9 @@ internal fun MainScreen(
             if(!timingAvailable) SupportingText(stringResource(if(timingUnknown) R.string.timing_unknown else R.string.no_usable_timing))
             val canOutput=!model.busy && !preview.isNullOrBlank()
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                key(result,timed,model.busy) {
-                    TranscriptCopyButton(preview,copy,canOutput,Modifier.weight(1f).heightIn(min=48.dp))
+                val copyTarget=result.copyTarget(timed,preview)
+                key(copyTarget,model.busy) {
+                    TranscriptCopyButton(copyTarget,copy,canOutput,Modifier.weight(1f).heightIn(min=48.dp))
                 }
                 OutlinedButton(onClick={export(result,timed)},modifier=Modifier.weight(1f).heightIn(min=48.dp),enabled=canOutput && model.exportStatus != ExportStatus.SAVING,contentPadding=PaddingValues(horizontal=6.dp,vertical=8.dp)) {
                     Text(stringResource(R.string.save),textAlign=TextAlign.Center)
@@ -230,19 +231,20 @@ internal fun MainScreen(
 
 /** Feedback belongs to this result/format only; leaving the screen cancels its reset. */
 @Composable
-private fun TranscriptCopyButton(text: String?, copy: (String) -> Boolean, enabled: Boolean, modifier: Modifier) {
-    var generation by remember { mutableIntStateOf(0) }
-    val copied = generation != 0
+private fun TranscriptCopyButton(target: CopyTarget, copy: (String) -> Boolean, enabled: Boolean, modifier: Modifier) {
+    var feedback by remember { mutableStateOf(CopyFeedback<CopyTarget>()) }
+    val copied = feedback.target==target
+    val token = feedback.generation
     val copyLabel = stringResource(R.string.copy_action)
     val copiedLabel = stringResource(R.string.copied)
-    LaunchedEffect(generation) {
-        if (generation != 0) {
+    LaunchedEffect(token,copied) {
+        if (copied) {
             delay(1400)
-            generation = 0
+            feedback=feedback.expire(token)
         }
     }
     Button(
-        onClick = { generation = if (text != null && copy(text)) generation + 1 else 0 },
+        onClick = { feedback=feedback.record(target,target.text?.let(copy)==true) },
         enabled = enabled,
         modifier = modifier.semantics {
             contentDescription = copyLabel

@@ -1,5 +1,12 @@
 package io.github.lgg.youtubetranscript
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Color
@@ -27,10 +34,14 @@ import kotlinx.coroutines.withContext
 internal fun History(model: TranscriptModel,copy: (String)->Boolean,open: (Transcript) -> Unit) {
     var confirmClear by remember { mutableStateOf(false) }
     var search by rememberSaveable { mutableStateOf("") }
-    var copied by remember { mutableStateOf<String?>(null) }
+    var feedback by remember { mutableStateOf(CopyFeedback<CopyTarget>()) }
+    val token=feedback.generation
+    val active=feedback.target!=null
+    val copiedLabel=stringResource(R.string.copied)
+    val copyLabel=stringResource(R.string.copy_transcript)
     val locale = LocalConfiguration.current.locales[0]
     val dateFormat = remember(locale) { DateFormat.getDateInstance(DateFormat.MEDIUM,locale) }
-    LaunchedEffect(copied) { if(copied!=null) {delay(1400);copied=null} }
+    LaunchedEffect(token,active) { if(active) {delay(1400);feedback=feedback.expire(token)} }
     if(confirmClear) AlertDialog(
         onDismissRequest={confirmClear=false},title={Text(stringResource(R.string.move_all_trash))},
         text={Text(stringResource(R.string.trash_restore_hint))},
@@ -63,7 +74,8 @@ internal fun History(model: TranscriptModel,copy: (String)->Boolean,open: (Trans
             else if(filteredItems.orEmpty().isEmpty()) item { SupportingText(stringResource(R.string.history_no_match)) }
         }
         items(filteredItems.orEmpty(),key={it.id+"|"+it.provider.name}) { item ->
-            val identity=item.id+"|"+item.provider.name
+            val target=item.copyTarget(false,item.plain)
+            val copied=feedback.target==target
             val state=rememberSwipeToDismissBoxState(confirmValueChange={ value ->
                 if(value==SwipeToDismissBoxValue.EndToStart && !model.historyReadFailed && !model.historyRetrying) model.delete(item)
                 false
@@ -77,8 +89,16 @@ internal fun History(model: TranscriptModel,copy: (String)->Boolean,open: (Trans
                 Surface(color=MaterialTheme.colorScheme.surfaceContainerLow,shape=MaterialTheme.shapes.medium,modifier=Modifier.fillMaxWidth()) {
                     Row(Modifier.padding(10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                         Surface(color=MaterialTheme.colorScheme.surfaceContainerHigh,shape=MaterialTheme.shapes.medium) {
-                            IconButton(onClick={if(copy(item.plain))copied=identity}) {
-                                Icon(painterResource(if(copied==identity) R.drawable.ic_check else R.drawable.ic_copy),stringResource(R.string.copy_transcript),tint=if(copied==identity) Color(0xFF21874A) else MaterialTheme.colorScheme.onSurface)
+                            IconButton(onClick={feedback=feedback.record(target,copy(item.plain))},
+                                modifier=Modifier.semantics {
+                                    contentDescription=copyLabel
+                                    if(copied) stateDescription=copiedLabel
+                                    liveRegion=LiveRegionMode.Polite
+                                }) {
+                                // Keep one fixed icon footprint; Compose transitions use the system motion duration scale.
+                                Crossfade(targetState=copied,animationSpec=tween(180),label="historyCopyFeedback") { success ->
+                                    Icon(painterResource(if(success) R.drawable.ic_check else R.drawable.ic_copy),null,modifier=Modifier.size(24.dp),tint=if(success) Color(0xFF21874A) else MaterialTheme.colorScheme.onSurface)
+                                }
                             }
                         }
                         Column(Modifier.weight(1f).clickable {open(item)}.padding(vertical=4.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {

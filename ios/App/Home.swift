@@ -81,7 +81,11 @@ struct Home: View {
     @State private var export = false
     @State private var exportSnapshot: TranscriptOutput?
     @State private var sharedFile: SharedTranscriptFile?
-    @State private var copied = false
+    @State private var feedback = CopyFeedbackState<TranscriptCopyTarget>()
+    private var copied: Bool {
+        guard let transcript=model.result else { return false }
+        return feedback.target==TranscriptCopyTarget(transcript,timed:timed,text:output)
+    }
     @State private var copyTask: Task<Void,Never>?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var inputFocused: Bool
@@ -140,7 +144,7 @@ struct Home: View {
                         let name=profile.name.isEmpty ? model.translate("Default profile") : profile.name
                         if model.chain && model.activeProfile==profile.id { Label(name,systemImage:"checkmark") }
                         else { Text(name) }
-                    }
+                    }.accessibilityAddTraits(model.chain && model.activeProfile==profile.id ? .isSelected : [])
                 }
             }
             Section("Provider") {
@@ -148,7 +152,7 @@ struct Home: View {
                     Button { inputFocused=false; model.selectQuickProvider(provider) } label: {
                         if !model.chain && model.selected==provider { Label(model.name(provider),systemImage:"checkmark") }
                         else { Text(model.name(provider)) }
-                    }
+                    }.accessibilityAddTraits(!model.chain && model.selected==provider ? .isSelected : [])
                 }
             }
         } label: {
@@ -214,28 +218,31 @@ struct Home: View {
         }
     }
 
-    private func setCopied(_ value: Bool) {
-        withAnimation(reduceMotion ? nil : .easeInOut(duration:0.18)) { copied=value }
-    }
+    private var copyAnimation: Animation? { reduceMotion ? nil : .easeInOut(duration:0.18) }
 
     private func resetCopyFeedback() {
-        copyTask?.cancel(); copyTask=nil; setCopied(false)
+        copyTask?.cancel(); copyTask=nil
+        withAnimation(copyAnimation) { feedback.reset() }
     }
 
     private func copyResult() {
-        copyTask?.cancel()
-        guard model.copyText(output) else {
-            resetCopyFeedback()
+        copyTask?.cancel(); copyTask=nil
+        guard let transcript=model.result else { resetCopyFeedback(); return }
+        let target=TranscriptCopyTarget(transcript,timed:timed,text:output)
+        let success=model.copyText(target.text)
+        withAnimation(copyAnimation) { feedback.record(target,succeeded:success) }
+        guard success else {
             model.status=model.translate("Could not copy transcript.")
+            UIAccessibility.post(notification:.announcement,argument:model.status)
             return
         }
         if model.status == model.translate("Could not copy transcript.") { model.status="" }
-        setCopied(true)
         UIAccessibility.post(notification:.announcement,argument:model.translate("Copied"))
+        let token=feedback.generation
         copyTask=Task { @MainActor in
             do { try await Task.sleep(nanoseconds:1_400_000_000) } catch { return }
-            guard !Task.isCancelled else { return }
-            setCopied(false)
+            guard !Task.isCancelled,feedback.generation==token else { return }
+            withAnimation(copyAnimation) { feedback.expire(token) }
             copyTask=nil
         }
     }
@@ -244,12 +251,13 @@ struct Home: View {
         HStack(spacing:8) {
             Button(action:copyResult) {
                 ZStack {
-                    Label("Copy",systemImage:"doc.on.doc").opacity(copied ? 0 : 1)
+                    Label("Copy",systemImage:"doc.on.doc").opacity(copied ? 0 : 1).accessibilityHidden(true)
                     if copied {
                         Image(systemName:"checkmark").font(.body.weight(.semibold))
                             .transition(reduceMotion ? .identity : .opacity.combined(with:.scale(scale:0.85)))
+                            .accessibilityHidden(true)
                     }
-                }.frame(maxWidth:.infinity).accessibilityHidden(true)
+                }.frame(maxWidth:.infinity)
             }.accessibilityLabel("Copy").accessibilityValue(copied ? Text("Copied") : Text(""))
             Button {
                 exportSnapshot=TranscriptOutput(transcript:transcript,timed:timed,text:output); export=true
