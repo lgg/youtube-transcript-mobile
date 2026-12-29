@@ -82,6 +82,8 @@ struct Home: View {
     @State private var exportSnapshot: TranscriptOutput?
     @State private var sharedFile: SharedTranscriptFile?
     @State private var copied = false
+    @State private var copyTask: Task<Void,Never>?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var inputFocused: Bool
     @Environment(\.scenePhase) private var scenePhase
     private var output: String { guard let t = model.result else { return "" }; return timed ? t.usableTimedText ?? "" : t.plain }
@@ -124,17 +126,45 @@ struct Home: View {
         }.padding(12).background(Color(uiColor:.secondarySystemBackground),in:RoundedRectangle(cornerRadius:14))
     }
 
-    @ViewBuilder private var providerSelection: some View {
-        if !model.chain {
-            Picker("Provider",selection:$model.selected) {
-                ForEach(model.catalog) { Text(model.name($0)).tag($0) }
-            }.onChange(of:model.selected) { _ in
-                model.cancel(); model.result=nil; model.preferences()
+    private var activeSource: String {
+        guard model.chain else { return model.name(model.selected) }
+        let profile=model.profiles.first{$0.id==model.activeProfile}
+        return profile?.name.isEmpty == false ? (profile?.name ?? "") : model.translate("Default profile")
+    }
+
+    private var providerSelection: some View {
+        Menu {
+            Section("Fallback profile") {
+                ForEach(model.profiles) { profile in
+                    Button { inputFocused=false; model.selectQuickProfile(profile.id) } label: {
+                        let name=profile.name.isEmpty ? model.translate("Default profile") : profile.name
+                        if model.chain && model.activeProfile==profile.id { Label(name,systemImage:"checkmark") }
+                        else { Text(name) }
+                    }
+                }
             }
-        } else {
-            Text("Fallback · \(model.order.count) providers")
-                .font(.footnote).foregroundStyle(.secondary).frame(maxWidth:.infinity)
+            Section("Provider") {
+                ForEach(model.catalog) { provider in
+                    Button { inputFocused=false; model.selectQuickProvider(provider) } label: {
+                        if !model.chain && model.selected==provider { Label(model.name(provider),systemImage:"checkmark") }
+                        else { Text(model.name(provider)) }
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing:8) {
+                VStack(alignment:.leading,spacing:3) {
+                    (model.chain ? Text("Fallback · \(model.order.count) providers") : Text("Provider")).font(.caption).foregroundStyle(.secondary)
+                    Text(activeSource).font(.subheadline.weight(.medium)).lineLimit(2)
+                }
+                Spacer(minLength:8)
+                Image(systemName:"chevron.up.chevron.down").font(.caption.weight(.semibold))
+            }.frame(maxWidth:.infinity,minHeight:44,alignment:.leading)
+                .padding(.horizontal,12)
+                .background(Color(uiColor:.secondarySystemBackground),in:RoundedRectangle(cornerRadius:12))
         }
+        .accessibilityLabel(model.chain ? Text("Fallback profile") : Text("Provider"))
+        .accessibilityValue(Text(activeSource))
     }
 
     @ViewBuilder private var requestControls: some View {
@@ -155,22 +185,28 @@ struct Home: View {
     private func resultHeader(_ transcript: Transcript) -> some View {
         let source = transcript.providerName ?? model.name(transcript.provider)
         let language = transcript.language.map { " · " + $0 } ?? ""
-        return HStack(alignment:.top) {
-            VStack(alignment:.leading,spacing:4) {
-                Text(transcript.title).font(.title3.bold())
+        return VStack(alignment:.leading,spacing:4) {
+            Text(transcript.title).font(.title3.bold())
+                .frame(maxWidth:.infinity,alignment:.leading)
+                .fixedSize(horizontal:false,vertical:true)
+                .accessibilityAddTraits(.isHeader)
+            HStack(alignment:.center,spacing:8) {
                 Text(source + language).font(.subheadline).foregroundStyle(.secondary)
+                    .frame(maxWidth:.infinity,alignment:.leading)
+                Button { inputFocused=false; model.run(refresh:true) } label: {
+                    Label("Refresh",systemImage:"arrow.clockwise")
+                        .font(.footnote.weight(.medium)).foregroundStyle(.secondary)
+                        .padding(.horizontal,6).frame(minHeight:44)
+                        .contentShape(Rectangle())
+                }.buttonStyle(.plain).disabled(model.busy)
             }
-            Spacer(minLength:8)
-            Button { inputFocused=false; model.run(refresh:true) } label: {
-                Label("Refresh",systemImage:"arrow.clockwise")
-            }.buttonStyle(.bordered).disabled(model.busy)
         }
     }
 
     @ViewBuilder private func formatControls(_ transcript: Transcript) -> some View {
         TranscriptFormatPicker(timed:$timed,availability:transcript.timingAvailability,
                                plainTitle:model.translate("Plain"),timedTitle:model.translate("Timestamps"))
-            .frame(height:34).onChange(of:timed) { _ in page=0 }
+            .frame(height:34).onChange(of:timed) { _ in page=0; resetCopyFeedback() }
         if transcript.timingAvailability == .unavailable {
             Text("Timestamps are unavailable for this transcript.").font(.footnote).foregroundStyle(.secondary)
         } else if transcript.timingAvailability == .unknown && timed {
@@ -178,11 +214,43 @@ struct Home: View {
         }
     }
 
+    private func setCopied(_ value: Bool) {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration:0.18)) { copied=value }
+    }
+
+    private func resetCopyFeedback() {
+        copyTask?.cancel(); copyTask=nil; setCopied(false)
+    }
+
+    private func copyResult() {
+        copyTask?.cancel()
+        guard model.copyText(output) else {
+            resetCopyFeedback()
+            model.status=model.translate("Could not copy transcript.")
+            return
+        }
+        if model.status == model.translate("Could not copy transcript.") { model.status="" }
+        setCopied(true)
+        UIAccessibility.post(notification:.announcement,argument:model.translate("Copied"))
+        copyTask=Task { @MainActor in
+            do { try await Task.sleep(nanoseconds:1_400_000_000) } catch { return }
+            guard !Task.isCancelled else { return }
+            setCopied(false)
+            copyTask=nil
+        }
+    }
+
     private func resultActions(_ transcript: Transcript) -> some View {
         HStack(spacing:8) {
-            Button { model.copyText(output); copied=true } label: {
-                Label("Copy",systemImage:"doc.on.doc").frame(maxWidth:.infinity)
-            }
+            Button(action:copyResult) {
+                ZStack {
+                    Label("Copy",systemImage:"doc.on.doc").opacity(copied ? 0 : 1)
+                    if copied {
+                        Image(systemName:"checkmark").font(.body.weight(.semibold))
+                            .transition(reduceMotion ? .identity : .opacity.combined(with:.scale(scale:0.85)))
+                    }
+                }.frame(maxWidth:.infinity).accessibilityHidden(true)
+            }.accessibilityLabel("Copy").accessibilityValue(copied ? Text("Copied") : Text(""))
             Button {
                 exportSnapshot=TranscriptOutput(transcript:transcript,timed:timed,text:output); export=true
             } label: { Label("Save",systemImage:"square.and.arrow.down").frame(maxWidth:.infinity) }
@@ -222,7 +290,7 @@ struct Home: View {
     private func scrollContent(height: CGFloat) -> some View {
         VStack(alignment:.leading,spacing:18) {
             if empty { emptySpace }
-            heading
+            if model.result == nil { heading }
             inputField
             providerSelection
             requestControls
@@ -251,23 +319,25 @@ struct Home: View {
             exportSnapshot=nil
         }
         .sheet(item:$sharedFile) { file in TranscriptShareSheet(file:file) }
-        .alert("Copied",isPresented:$copied) { Button("OK",role:.cancel) {} }
     }
 
     var body: some View {
         exportContent
-        .onChange(of:model.result) { _ in page=0; timed=false; inputFocused=false }
+        .onChange(of:model.result) { _ in resetCopyFeedback(); page=0; timed=false; inputFocused=false }
         .onChange(of:model.busy) { active in
-            if active { inputFocused=false; page=0; timed=false }
+            if active { resetCopyFeedback(); inputFocused=false; page=0; timed=false }
             else if isSelected && scenePhase == .active { model.inspectClipboard() }
         }
         .onAppear { if isSelected && scenePhase == .active { model.inspectClipboard() } }
-        .onDisappear { model.suspendClipboardInspection() }
+        .onDisappear { resetCopyFeedback(); model.suspendClipboardInspection() }
         .onChange(of:isSelected) { selected in
             if selected && scenePhase == .active { model.inspectClipboard() }
-            else { model.suspendClipboardInspection() }
+            else { resetCopyFeedback(); model.suspendClipboardInspection() }
         }
-        .onChange(of:scenePhase) { phase in if phase == .active && isSelected { model.inspectClipboard() } }
+        .onChange(of:scenePhase) { phase in
+            if phase == .active && isSelected { model.inspectClipboard() }
+            else { resetCopyFeedback() }
+        }
         .onReceive(NotificationCenter.default.publisher(for:UIPasteboard.changedNotification)) { _ in
             if isSelected && scenePhase == .active { model.inspectClipboard() }
         }

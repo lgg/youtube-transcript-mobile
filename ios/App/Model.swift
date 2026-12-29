@@ -64,6 +64,16 @@ import Combine
         activeProfile=id; order=p.order; timeout=p.timeout
         switchingProfile=false; cancel(); result=nil; preferences()
     }
+    // Quick selection uses the same preferences and fallback profile selection as Settings.
+    func selectQuickProvider(_ provider: Provider) {
+        guard catalog.contains(provider), chain || selected != provider else { return }
+        chain=false; selected=provider
+        cancel(); result=nil; preferences()
+    }
+    func selectQuickProfile(_ id: UUID) {
+        guard profiles.contains(where:{$0.id==id}), !chain || activeProfile != id else { return }
+        chain=true; selectProfile(id)
+    }
     func saveProfile(_ name: String) -> Bool {
         let title=String(name.trimmingCharacters(in:.whitespacesAndNewlines).prefix(60))
         guard !title.isEmpty, profiles.count<20, !profiles.contains(where:{$0.name.caseInsensitiveCompare(title) == .orderedSame}) else { return false }
@@ -156,8 +166,7 @@ import Combine
         completion=nil
         let epoch=interactionEpoch
         let request=event.request
-        let copied=event.status == .success && request.copy==true && automationCopy
-        if copied { copyText(event.payload) }
+        let copied=event.status == .success && request.copy==true && automationCopy && copyText(event.payload)
         let destination: URL?
         switch event.status { case .success: destination=request.success; case .error: destination=request.error; case .cancel: destination=request.cancel }
         if let destination, isAllowedCallback(destination) {
@@ -228,11 +237,18 @@ import Combine
         clipboardObservation.suppress(change:UIPasteboard.general.changeCount)
         detachCurrent(); manualDraft=false; input=Video.url(item.video); result=item
     }
-    func copyText(_ text: String) {
+    @discardableResult
+    func copyText(_ text: String) -> Bool {
+        guard !text.isEmpty else { return false }
         suspendClipboardInspection()
-        UIPasteboard.general.string=text
+        let board=UIPasteboard.general
+        board.string=text
+        // The setter has no error return. Verify the full owned pasteboard value,
+        // including repeated copies of identical text, rather than a page or prefix.
+        let copied=board.string==text
         suspendClipboardInspection()
-        clipboardObservation.suppress(change:UIPasteboard.general.changeCount)
+        clipboardObservation.suppress(change:board.changeCount)
+        return copied
     }
     func clearInput() {
         suspendClipboardInspection()
@@ -453,8 +469,8 @@ import Combine
             historyTransferMessage=translate("Untrusted callback destination."); return
         }
         var url=request.callbackURL(event.status,payload:event.payload)
-        if url==nil && event.status == .success && request.copy==true && automationCopy {
-            copyText(event.payload); url=request.callbackURL(event.status,clipboard:true)
+        if url==nil && event.status == .success && request.copy==true && automationCopy && copyText(event.payload) {
+            url=request.callbackURL(event.status,clipboard:true)
         }
         guard let url else { historyTransferMessage=translate("Result is too large for a URL callback. Copy or export the full result."); return }
         UIApplication.shared.open(url) { success in

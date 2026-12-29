@@ -222,7 +222,7 @@ class MainActivity: AppCompatActivity() {
     private fun copy(text: String): Boolean {
         copying=true
         val ok = try { text.length <= 400_000 && runCatching { clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.result),text)); suppressClipboard() }.isSuccess } finally { copying=false }
-        if(!ok || android.os.Build.VERSION.SDK_INT < 33) Toast.makeText(this,if(ok) R.string.copied else R.string.copy_error,Toast.LENGTH_SHORT).show()
+        if(!ok) Toast.makeText(this,R.string.copy_error,Toast.LENGTH_SHORT).show()
         return ok
     }
 }

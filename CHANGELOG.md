@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.9.2 — Android and iOS
+
+- iOS: quick switching between a stored fallback profile and any single provider directly on Transcript; preserve the active selection and settings. Give video titles the full width, move compact Refresh to the provider row, and hide branding while a result is shown.
+- Android: remove the redundant text-format heading without changing Refresh or provider controls.
+- Both: successful full-transcript Copy changes the button to a temporary accessible checkmark and resets automatically; remove the app's success toast/alert. Existing Save, Share, format availability and clipboard semantics remain. Android may still display the system-managed clipboard confirmation.
+- Device acceptance remains in #32.
+
 ## 1.9.1 — Android and iOS
 
 - Android: compact icon-only Paste action with localized accessibility label; remove the empty-state subtitle's trailing period without moving the controls vertically (#49).

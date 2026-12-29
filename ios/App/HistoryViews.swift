@@ -105,7 +105,7 @@ struct HistoryView: View {
         let date = t.date.formatted(date:.abbreviated,time:.omitted)
         return HStack(alignment:.center,spacing:12) {
             Button {
-                model.copyText(t.plain)
+                guard model.copyText(t.plain) else { return }
                 copyTask?.cancel()
                 withAnimation(.easeInOut(duration:0.18)) { copiedID=t.id }
                 UIImpactFeedbackGenerator(style:.light).impactOccurred()

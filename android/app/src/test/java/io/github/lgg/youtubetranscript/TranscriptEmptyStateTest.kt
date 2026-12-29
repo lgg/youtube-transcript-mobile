@@ -27,4 +27,29 @@ class TranscriptEmptyStateTest {
         assertTrue(trailingAction.contains("Icon(painterResource(R.drawable.ic_paste),stringResource(R.string.paste)"))
         assertFalse(trailingAction.contains("Text(stringResource(R.string.paste))"))
     }
+
+    @Test fun resultFormatAndCopyFeedbackWiring() {
+        val home = File(main, "java/io/github/lgg/youtubetranscript/TranscriptHomeScreen.kt").readText()
+        assertFalse(home.contains("Text(stringResource(R.string.text_format)"))
+        assertTrue(home.contains("SingleChoiceSegmentedButtonRow"))
+        assertTrue(home.contains("result.usableTimedText()"))
+        assertTrue(home.contains("key(result,timed,model.busy)"))
+        assertTrue(home.contains("TranscriptCopyButton(preview,copy,canOutput"))
+        assertTrue(home.contains("text != null && copy(text)"))
+        assertTrue(home.contains("LaunchedEffect(generation)"))
+        assertTrue(home.contains("generation + 1"))
+        assertTrue(home.contains("delay(1400)"))
+        assertTrue(home.contains("R.drawable.ic_check"))
+        assertTrue(home.contains("LiveRegionMode.Polite"))
+        assertTrue(home.contains("stateDescription = copiedLabel"))
+        val activity = File(main, "java/io/github/lgg/youtubetranscript/MainActivity.kt").readText()
+        val copy = activity.substringAfter("private fun copy(text: String): Boolean")
+        assertTrue(copy.contains("clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.result),text))"))
+        assertTrue(copy.contains("if(!ok) Toast.makeText"))
+        assertFalse(copy.contains("R.string.copied"))
+        for (locale in listOf("values", "values-ru")) {
+            val strings = File(main, "res/$locale/strings.xml").readText()
+            assertTrue(Regex("""<string name="copied">[^<]+</string>""").containsMatchIn(strings))
+        }
+    }
 }

@@ -4,6 +4,14 @@ import android.net.Uri
 import kotlinx.coroutines.flow.first
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.ScrollState
@@ -173,7 +181,6 @@ internal fun MainScreen(
             }
         }
         Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.text_format),style=MaterialTheme.typography.labelLarge)
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 SegmentedButton(selected=!timed,onClick={showTimed=false},shape=SegmentedButtonDefaults.itemShape(0,2)) {
                     Text(stringResource(R.string.format_plain),textAlign=TextAlign.Center)
@@ -185,8 +192,8 @@ internal fun MainScreen(
             if(!timingAvailable) SupportingText(stringResource(if(timingUnknown) R.string.timing_unknown else R.string.no_usable_timing))
             val canOutput=!model.busy && !preview.isNullOrBlank()
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                Button(onClick={preview?.let(copy)},enabled=canOutput,modifier=Modifier.weight(1f).heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=6.dp,vertical=8.dp)) {
-                    Text(stringResource(R.string.copy_action),textAlign=TextAlign.Center)
+                key(result,timed,model.busy) {
+                    TranscriptCopyButton(preview,copy,canOutput,Modifier.weight(1f).heightIn(min=48.dp))
                 }
                 OutlinedButton(onClick={export(result,timed)},modifier=Modifier.weight(1f).heightIn(min=48.dp),enabled=canOutput && model.exportStatus != ExportStatus.SAVING,contentPadding=PaddingValues(horizontal=6.dp,vertical=8.dp)) {
                     Text(stringResource(R.string.save),textAlign=TextAlign.Center)
@@ -218,6 +225,40 @@ internal fun MainScreen(
             }
         }
         if (pages.size > 1) TranscriptPager(index,pages.size,selectPage)
+    }
+}
+
+/** Feedback belongs to this result/format only; leaving the screen cancels its reset. */
+@Composable
+private fun TranscriptCopyButton(text: String?, copy: (String) -> Boolean, enabled: Boolean, modifier: Modifier) {
+    var generation by remember { mutableIntStateOf(0) }
+    val copied = generation != 0
+    val copyLabel = stringResource(R.string.copy_action)
+    val copiedLabel = stringResource(R.string.copied)
+    LaunchedEffect(generation) {
+        if (generation != 0) {
+            delay(1400)
+            generation = 0
+        }
+    }
+    Button(
+        onClick = { generation = if (text != null && copy(text)) generation + 1 else 0 },
+        enabled = enabled,
+        modifier = modifier.semantics {
+            contentDescription = copyLabel
+            if (copied) stateDescription = copiedLabel
+            liveRegion = LiveRegionMode.Polite
+        },
+        contentPadding = PaddingValues(horizontal=6.dp,vertical=8.dp)
+    ) {
+        // Keep the text's normal footprint even while the checkmark is visible.
+        Box(contentAlignment = Alignment.Center) {
+            Text(copyLabel,textAlign=TextAlign.Center,modifier=Modifier.alpha(0f).clearAndSetSemantics {})
+            Crossfade(targetState=copied,animationSpec=tween(180),label="copyFeedback",modifier=Modifier.clearAndSetSemantics {}) { success ->
+                if (success) Icon(painterResource(R.drawable.ic_check),null,modifier=Modifier.size(18.dp))
+                else Text(copyLabel,textAlign=TextAlign.Center)
+            }
+        }
     }
 }
 
