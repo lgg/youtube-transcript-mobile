@@ -23,11 +23,13 @@ import Combine
     @Published var historyWriteFailed = false
     @Published var status = ""
     @Published var busy = false
-    @Published var selected: Provider = .free
-    @Published var chain = true
-    @Published var order = Provider.recommended
-    @Published var profiles: [FallbackProfile] = []
-    @Published var activeProfile: UUID?
+    @Published private var providerSelection=ProviderSelectionState()
+    var selected: Provider { providerSelection.selected }
+    var chain: Bool { providerSelection.chain }
+    var order: [Provider] { providerSelection.order }
+    var profiles: [FallbackProfile] { providerSelection.profiles }
+    var activeProfile: UUID? { providerSelection.activeProfile }
+    var timeout: Double { providerSelection.timeout }
     @Published var autoPaste = true
     @Published var autoFetch = false
     @Published var automationLinks = false { didSet { if !automationLinks { cancelChannel(fromShare:false) } } }
@@ -57,23 +59,49 @@ import Combine
         pump()
     }
     @Published var trashRetention = TrashRetention.thirty
-    private var switchingProfile = false
+    private func invalidateProviderResult() {
+        cancel(); result=nil
+    }
+    private func applyProviderSelection(_ next:ProviderSelectionState,invalidate:Bool) {
+        guard next != providerSelection else { return }
+        providerSelection=next
+        if invalidate { invalidateProviderResult() }
+        preferences()
+    }
     func selectProfile(_ id: UUID) {
-        guard let p=profiles.first(where:{$0.id==id}) else { return }
-        switchingProfile=true
-        activeProfile=id; order=p.order; timeout=p.timeout
-        switchingProfile=false; cancel(); result=nil; preferences()
+        var next=providerSelection
+        if next.selectProfile(id) { applyProviderSelection(next,invalidate:true) }
+    }
+    // Both Settings and the quick menu mutate the same persisted state, not view-local observers.
+    func selectQuickProvider(_ provider: Provider) {
+        var next=providerSelection
+        if next.selectProvider(provider,catalog:catalog) { applyProviderSelection(next,invalidate:true) }
+    }
+    func selectQuickProfile(_ id: UUID) {
+        var next=providerSelection
+        if next.selectProfile(id,enableFallback:true) { applyProviderSelection(next,invalidate:true) }
+    }
+    func setProviderMode(_ enabled:Bool) {
+        var next=providerSelection
+        if next.setMode(enabled) { applyProviderSelection(next,invalidate:true) }
+    }
+    func setProviderOrder(_ values:[Provider]) {
+        var next=providerSelection
+        if next.replaceOrder(values,catalog:catalog) { applyProviderSelection(next,invalidate:true) }
+    }
+    func setProviderTimeout(_ value:Double) {
+        var next=providerSelection
+        if next.setTimeout(value) { applyProviderSelection(next,invalidate:false) }
     }
     func saveProfile(_ name: String) -> Bool {
-        let title=String(name.trimmingCharacters(in:.whitespacesAndNewlines).prefix(60))
-        guard !title.isEmpty, profiles.count<20, !profiles.contains(where:{$0.name.caseInsensitiveCompare(title) == .orderedSame}) else { return false }
-        let p=FallbackProfile(name:title,order:order,timeout:timeout)
-        profiles.append(p); selectProfile(p.id); return true
+        var next=providerSelection
+        guard next.addProfile(name) else { return false }
+        applyProviderSelection(next,invalidate:true); return true
     }
     func renameProfile(_ name: String) -> Bool {
-        let title=String(name.trimmingCharacters(in:.whitespacesAndNewlines).prefix(60))
-        guard let i=profiles.firstIndex(where:{$0.id==activeProfile}), !title.isEmpty, !profiles.contains(where:{$0.id != activeProfile && $0.name.caseInsensitiveCompare(title) == .orderedSame}) else { return false }
-        profiles[i].name=title; preferences(); return true
+        var next=providerSelection
+        guard next.renameProfile(name) else { return false }
+        applyProviderSelection(next,invalidate:false); return true
     }
     func useRecommendedProfile() {
         if let p=profiles.first(where:{$0.order==Provider.recommended}) { selectProfile(p.id); return }
@@ -81,13 +109,12 @@ import Combine
         let base=translate("Recommended profile")
         var name=base, suffix=2
         while profiles.contains(where:{$0.name.caseInsensitiveCompare(name) == .orderedSame}) { name=base+" (\(suffix))"; suffix += 1 }
-        let p=FallbackProfile(name:name,order:Provider.recommended)
-        profiles.append(p); selectProfile(p.id)
+        var next=providerSelection
+        if next.addProfile(name,order:Provider.recommended) { applyProviderSelection(next,invalidate:true) }
     }
     func removeProfile() {
-        guard profiles.count>1 else { return }
-        profiles.removeAll {$0.id==activeProfile}
-        if let next=profiles.first { selectProfile(next.id) }
+        var next=providerSelection
+        if next.deleteActiveProfile() { applyProviderSelection(next,invalidate:true) }
     }
     @Published var customProviders: [CustomProvider] = []
     @Published var keyRevision=0
@@ -107,15 +134,17 @@ import Combine
     func saveCustom(_ p: CustomProvider) {
         if let index=customProviders.firstIndex(where:{$0.id==p.id}) { customProviders[index]=p }
         else { customProviders.append(p) }
-        cancel(); result=nil; preferences()
+        invalidateProviderResult(); preferences()
     }
     func deleteCustom(_ p: CustomProvider) {
+        guard customProviders.contains(where:{$0.id==p.id}) else { return }
+        let usedByForeground=workLedger.current?.selection.sources.contains(p.provider)==true || result?.provider==p.provider
         customProviders.removeAll {$0.id==p.id}
-        order.removeAll {$0==p.provider}
-        if order.isEmpty { order=Provider.recommended }
-        profiles=profiles.map { $0.normalized(catalog:catalog) }
-        if selected == p.provider { selected = .free }
-        // Disabling or removing from the active chain never deletes credentials.
+        var next=providerSelection
+        let changedSelection=next.deleteProvider(p.provider,catalog:catalog)
+        providerSelection=next
+        // Explicit provider overrides may use this provider even when absent from the active chain.
+        if changedSelection || usedByForeground { invalidateProviderResult() }
         preferences()
     }
     func acceptURL(_ url: URL) -> Bool {
@@ -156,8 +185,7 @@ import Combine
         completion=nil
         let epoch=interactionEpoch
         let request=event.request
-        let copied=event.status == .success && request.copy==true && automationCopy
-        if copied { copyText(event.payload) }
+        let copied=event.status == .success && request.copy==true && automationCopy && copyText(event.payload)
         let destination: URL?
         switch event.status { case .success: destination=request.success; case .error: destination=request.error; case .cancel: destination=request.cancel }
         if let destination, isAllowedCallback(destination) {
@@ -188,7 +216,6 @@ import Combine
             } }
         }
     }
-    @Published var timeout = 30.0
     @Published var theme = "system"
     @Published var locale = "system"
     private var clipboardObservation = ClipboardObservation()
@@ -228,11 +255,18 @@ import Combine
         clipboardObservation.suppress(change:UIPasteboard.general.changeCount)
         detachCurrent(); manualDraft=false; input=Video.url(item.video); result=item
     }
-    func copyText(_ text: String) {
+    @discardableResult
+    func copyText(_ text: String) -> Bool {
+        guard !text.isEmpty else { return false }
         suspendClipboardInspection()
-        UIPasteboard.general.string=text
+        let board=UIPasteboard.general
+        board.string=text
+        // The setter has no error return. Verify the full owned pasteboard value,
+        // including repeated copies of identical text, rather than a page or prefix.
+        let copied=board.string==text
         suspendClipboardInspection()
-        clipboardObservation.suppress(change:UIPasteboard.general.changeCount)
+        clipboardObservation.suppress(change:board.changeCount)
+        return copied
     }
     func clearInput() {
         suspendClipboardInspection()
@@ -248,10 +282,7 @@ import Combine
         do { durableArchive=try HistoryRepository.read(path); archive=durableArchive }
         catch { historyReadFailed=true }
         if let d=store.data(forKey:"customProviders"),let saved=try? JSONDecoder().decode([CustomProvider].self,from:d) { customProviders=saved }
-        if let p = store.string(forKey:"provider").flatMap(Provider.init(rawValue:)), catalog.contains(p) { selected = p }
-        if store.object(forKey:"chain") != nil { chain = store.bool(forKey:"chain") }
-        if let a = store.stringArray(forKey:"order") { let p = a.compactMap(Provider.init(rawValue:)).filter { catalog.contains($0) }; if !p.isEmpty { order = Array(p.prefix(10)) } }
-        if store.double(forKey:"timeout") >= 10 { timeout = min(90,store.double(forKey:"timeout")) }
+        providerSelection=ProviderSelectionState(store:store,catalog:catalog)
         theme = store.string(forKey:"theme") ?? "system"; locale = store.string(forKey:"locale") ?? "system"
         autoPaste=store.object(forKey:"autoPaste")==nil || store.bool(forKey:"autoPaste")
         autoFetch=store.bool(forKey:"autoFetch")
@@ -264,25 +295,18 @@ import Combine
         completionShortcutName=String((store.string(forKey:"completionShortcutName") ?? "").prefix(100))
         trustedCallbacks=String((store.string(forKey:"trustedCallbacks") ?? "").prefix(8192))
         trashRetention=store.object(forKey:"trashRetention").flatMap{($0 as? Int).flatMap(TrashRetention.init(rawValue:))} ?? .thirty
-        if let raw=store.data(forKey:"fallbackProfiles"), let values=try? JSONDecoder().decode([FallbackProfile].self,from:raw) { profiles=Array(values.prefix(20)).map {$0.normalized(catalog:catalog)} }
-        if profiles.isEmpty { profiles=[FallbackProfile(name:"",order:order,timeout:timeout).normalized(catalog:catalog)] }
-        let chosen=store.string(forKey:"activeProfile").flatMap(UUID.init(uuidString:))
-        let p=profiles.first(where:{$0.id==chosen}) ?? profiles[0]
-        activeProfile=p.id; order=p.order; timeout=p.timeout
         expireTrash()
         loadWork()
     }
     func preferences() {
-        guard !switchingProfile else { return }
-        if let index=profiles.firstIndex(where:{$0.id==activeProfile}) { profiles[index].order=order; profiles[index].timeout=timeout }
-        if let data=try? JSONEncoder().encode(profiles) { store.set(data,forKey:"fallbackProfiles") }
+        providerSelection.persist(to:store)
         store.set(automationLinks,forKey:"automationLinks"); store.set(automationShares,forKey:"automationShares")
         store.set(automationCopy,forKey:"automationCopy"); store.set(automationCallbacks,forKey:"automationCallbacks")
         store.set(automationSystemCallbacks,forKey:"automationSystemCallbacks"); store.set(String(completionShortcutName.prefix(100)),forKey:"completionShortcutName")
         store.set(automationIntents,forKey:"automationIntents"); store.set(String(trustedCallbacks.prefix(8192)),forKey:"trustedCallbacks")
-        store.set(activeProfile?.uuidString,forKey:"activeProfile"); store.set(autoPaste,forKey:"autoPaste"); store.set(autoFetch,forKey:"autoFetch"); store.set(trashRetention.rawValue,forKey:"trashRetention")
+        store.set(autoPaste,forKey:"autoPaste"); store.set(autoFetch,forKey:"autoFetch"); store.set(trashRetention.rawValue,forKey:"trashRetention")
         if let data=try? JSONEncoder().encode(customProviders) { store.set(data,forKey:"customProviders") }
-        store.set(selected.rawValue,forKey:"provider"); store.set(chain,forKey:"chain"); store.set(order.map(\.rawValue),forKey:"order"); store.set(timeout,forKey:"timeout"); store.set(theme,forKey:"theme"); store.set(locale,forKey:"locale")
+        store.set(theme,forKey:"theme"); store.set(locale,forKey:"locale")
     }
     func retryHistory() {
         guard historyReadFailed else { if persist() { importSharedHistory() }; return }
@@ -453,8 +477,8 @@ import Combine
             historyTransferMessage=translate("Untrusted callback destination."); return
         }
         var url=request.callbackURL(event.status,payload:event.payload)
-        if url==nil && event.status == .success && request.copy==true && automationCopy {
-            copyText(event.payload); url=request.callbackURL(event.status,clipboard:true)
+        if url==nil && event.status == .success && request.copy==true && automationCopy && copyText(event.payload) {
+            url=request.callbackURL(event.status,clipboard:true)
         }
         guard let url else { historyTransferMessage=translate("Result is too large for a URL callback. Copy or export the full result."); return }
         UIApplication.shared.open(url) { success in

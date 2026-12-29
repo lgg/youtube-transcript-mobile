@@ -116,4 +116,49 @@ final class SettingsNavigationTests:XCTestCase {
         XCTAssertTrue(index.results(query:"qzxvbnm",preferred:.general).isEmpty)
         XCTAssertEqual(index.results(query:"API key",preferred:.providers).first?.tab,.providers)
     }
+
+    /// Source guard for native UI/clipboard wiring. Rendering and real clipboard acceptance remain in #32.
+    func testTranscriptQuickSelectionAndCopyWiring() throws {
+        let app=URL(fileURLWithPath:#filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("App")
+        func source(_ name:String) throws -> String {
+            try String(contentsOf:app.appendingPathComponent(name),encoding:.utf8)
+        }
+        let home=try source("Home.swift")
+        let model=try source("Model.swift")
+        XCTAssertTrue(home.contains("model.selectQuickProvider(provider)"))
+        XCTAssertTrue(home.contains("model.selectQuickProfile(profile.id)"))
+        XCTAssertTrue(model.contains("next.selectProvider(provider,catalog:catalog)"))
+        XCTAssertTrue(model.contains("next.selectProfile(id,enableFallback:true)"))
+        XCTAssertTrue(model.contains("if invalidate { invalidateProviderResult() }"))
+        XCTAssertTrue(model.contains("if changedSelection || usedByForeground { invalidateProviderResult() }"))
+        XCTAssertTrue(model.contains("providerSelection.persist(to:store)"))
+        let settings=try source("SettingsView.swift")
+        XCTAssertTrue(settings.contains("set:model.setProviderMode"))
+        XCTAssertTrue(settings.contains("model.setProviderOrder(next)"))
+        XCTAssertFalse(settings.contains(".onChange(of:model.chain)"))
+        XCTAssertTrue(home.contains("if model.result == nil { heading }"))
+        XCTAssertTrue(home.contains("model.run(refresh:true)"))
+        XCTAssertTrue(home.contains("TranscriptFormatPicker(timed:$timed"))
+        XCTAssertTrue(home.contains("let success=model.copyText(target.text)"))
+        XCTAssertTrue(home.contains("feedback.record(target,succeeded:success)"))
+        XCTAssertTrue(home.contains("feedback.expire(token)"))
+        XCTAssertTrue(home.contains("accessibilityAddTraits("))
+        XCTAssertTrue(model.contains("let copied=board.string==text"))
+        XCTAssertFalse(home.contains(".alert(\"Copied\""))
+        XCTAssertTrue(home.contains("copyTask?.cancel()"))
+        XCTAssertTrue(home.contains("Task.sleep(nanoseconds:1_400_000_000)"))
+        XCTAssertTrue(home.contains("accessibilityReduceMotion"))
+        XCTAssertTrue(home.contains("UIAccessibility.post(notification:.announcement"))
+        XCTAssertTrue(home.contains("resetCopyFeedback(); page=0"))
+        XCTAssertTrue(home.contains("resetCopyFeedback(); model.suspendClipboardInspection()"))
+        let history=try source("HistoryViews.swift")
+        XCTAssertTrue(history.contains("feedback.record(target,succeeded:success)"))
+        XCTAssertTrue(history.contains("feedback.expire(token)"))
+        XCTAssertTrue(history.contains("accessibilityReduceMotion"))
+        XCTAssertTrue(history.contains("UIAccessibility.post(notification:.announcement"))
+        let ru=try String(contentsOf:app.appendingPathComponent("ru.lproj/Localizable.strings"),encoding:.utf8)
+        for key in ["Copied","Could not copy transcript.","Default profile","Fallback profile","Provider"] {
+            XCTAssertTrue(ru.contains("\"\(key)\" = "),key)
+        }
+    }
 }

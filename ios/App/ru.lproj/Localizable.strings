@@ -15,6 +15,7 @@
 "Previous" = "Назад";
 "Next" = "Далее";
 "Copied" = "Скопировано";
+"Could not copy transcript." = "Не удалось скопировать транскрипт.";
 "Delete" = "Удалить";
 "Appearance" = "Оформление";
 "Theme" = "Тема";

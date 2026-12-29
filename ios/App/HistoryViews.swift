@@ -5,13 +5,43 @@ import UniformTypeIdentifiers
 struct HistoryView: View {
     @ObservedObject var model: Model
     var open: () -> Void
+    var isSelected: Bool = true
     var links: [MainDestination] = []
     var navigate: (MainDestination)->Void = {_ in}
     @State private var search = ""
     @State private var confirmClear = false
     @State private var importFile=false
-    @State private var copiedID: String?
+    @State private var feedback=CopyFeedbackState<TranscriptCopyTarget>()
+    @State private var copyFailure: TranscriptCopyTarget?
     @State private var copyTask: Task<Void,Never>?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    private var copyAnimation: Animation? { reduceMotion ? nil : .easeInOut(duration:0.18) }
+
+    private func resetCopyFeedback() {
+        copyTask?.cancel(); copyTask=nil; copyFailure=nil
+        withAnimation(copyAnimation) { feedback.reset() }
+    }
+
+    private func copyRow(_ target: TranscriptCopyTarget) {
+        copyTask?.cancel(); copyTask=nil
+        let success=model.copyText(target.text)
+        withAnimation(copyAnimation) { feedback.record(target,succeeded:success) }
+        copyFailure=success ? nil : target
+        guard success else {
+            UIAccessibility.post(notification:.announcement,argument:model.translate("Could not copy transcript."))
+            return
+        }
+        UIAccessibility.post(notification:.announcement,argument:model.translate("Copied"))
+        if !reduceMotion { UIImpactFeedbackGenerator(style:.light).impactOccurred() }
+        let token=feedback.generation
+        copyTask=Task { @MainActor in
+            do { try await Task.sleep(nanoseconds:1_400_000_000) } catch { return }
+            guard !Task.isCancelled,feedback.generation==token else { return }
+            withAnimation(copyAnimation) { feedback.expire(token) }
+            copyTask=nil
+        }
+    }
     private var filtered: [Transcript] {
         guard !search.isEmpty else { return model.history }
         return model.history.filter { transcript in
@@ -103,23 +133,22 @@ struct HistoryView: View {
     private func transcriptRow(_ t: Transcript) -> some View {
         let provider = t.providerName ?? model.name(t.provider)
         let date = t.date.formatted(date:.abbreviated,time:.omitted)
+        let target=TranscriptCopyTarget(t,timed:false,text:t.plain)
+        let copied=feedback.target==target
+        let failed=copyFailure==target
         return HStack(alignment:.center,spacing:12) {
-            Button {
-                model.copyText(t.plain)
-                copyTask?.cancel()
-                withAnimation(.easeInOut(duration:0.18)) { copiedID=t.id }
-                UIImpactFeedbackGenerator(style:.light).impactOccurred()
-                copyTask=Task {
-                    try? await Task.sleep(nanoseconds:1_400_000_000)
-                    if !Task.isCancelled { withAnimation { copiedID=nil } }
-                }
-            } label: {
-                Image(systemName:copiedID==t.id ? "checkmark" : "doc.on.doc")
-                    .font(.system(size:17,weight:.semibold))
-                    .foregroundStyle(copiedID==t.id ? Color.green : Color.primary)
+            Button { copyRow(target) } label: {
+                ZStack {
+                    Image(systemName:"doc.on.doc").opacity(copied ? 0 : 1)
+                    if copied {
+                        Image(systemName:"checkmark").foregroundStyle(Color.green)
+                            .transition(reduceMotion ? .identity : .opacity.combined(with:.scale(scale:0.85)))
+                    }
+                }.font(.system(size:17,weight:.semibold))
                     .frame(width:44,height:44)
                     .background(Color(uiColor:.tertiarySystemFill),in:RoundedRectangle(cornerRadius:12))
             }.buttonStyle(.borderless).accessibilityLabel("Copy transcript")
+                .accessibilityValue(copied ? Text("Copied") : failed ? Text("Could not copy transcript.") : Text(""))
             Button {
                 model.openHistory(t); open()
             } label: {
@@ -127,6 +156,7 @@ struct HistoryView: View {
                     Text(t.title).font(.headline).lineLimit(2)
                     Text(t.plain).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
                     Text(provider + " · " + date).font(.caption).foregroundStyle(.secondary)
+                    if failed { Text("Could not copy transcript.").font(.caption).foregroundStyle(.secondary) }
                 }.frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
             }.buttonStyle(.borderless)
         }.padding(.vertical,4)
@@ -171,7 +201,9 @@ struct HistoryView: View {
                 switch result { case .success(let url):model.importHistoryFile(url); case .failure:model.reportHistoryImportError() }
             }
             .onAppear { model.expireTrash(); model.importSharedHistory() }
-            .onDisappear { copyTask?.cancel(); copiedID=nil }
+            .onDisappear { resetCopyFeedback() }
+            .onChange(of:isSelected) { if !$0 { resetCopyFeedback() } }
+            .onChange(of:scenePhase) { if $0 != .active { resetCopyFeedback() } }
         }
     }
 }

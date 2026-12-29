@@ -31,6 +31,7 @@ class MainActivity: AppCompatActivity() {
     private val observation = ClipboardObservation()
     private var mainVisible = false
     private var resumed by androidx.compose.runtime.mutableStateOf(false)
+    private var windowFocused by androidx.compose.runtime.mutableStateOf(false)
     private var suppressNextObservation = false
     private var copying = false
     private var clipboardJob: kotlinx.coroutines.Job? = null
@@ -50,9 +51,19 @@ class MainActivity: AppCompatActivity() {
             LaunchedEffect(model.busy,model.completion) {
                 if(!model.busy && model.completion==null && deferredClipboardCheck) scheduleClipboard()
             }
-            LaunchedEffect(model.completion,resumed) { if(resumed) deliverCompletion() }
-            LaunchedEffect(model.manualCopyResult,resumed) {
-                if(resumed) model.takeManualCopyResult()?.let { if(model.automationCopy) copy(it) }
+            LaunchedEffect(model.completion,resumed,windowFocused,model.automationCopy) {
+                val event=model.completion
+                val needsClipboard=event!=null && event.status==AutomationStatus.SUCCESS && event.request.copy==true && model.automationCopy
+                if(!resumed) return@LaunchedEffect
+                // Allow foreground clipboard access to become available, without blocking callbacks
+                // indefinitely in multi-window mode. A denied read never confirms a clipboard result.
+                if(needsClipboard && !windowFocused) delay(500L)
+                deliverCompletion()
+            }
+            LaunchedEffect(model.manualCopyResult,resumed,windowFocused,model.automationCopy) {
+                if(!resumed || model.manualCopyResult==null) return@LaunchedEffect
+                if(model.automationCopy && !windowFocused) delay(500L)
+                model.takeManualCopyResult()?.let { if(model.automationCopy) copyAutomatically(it) }
             }
             TranscriptApp(model,::paste,::copy,::export,::share,::mainVisibilityChanged,::clearInput,::suppressClipboard)
         }
@@ -82,7 +93,7 @@ class MainActivity: AppCompatActivity() {
             AutomationStatus.ERROR -> request.error
             AutomationStatus.CANCEL -> request.cancel
         }
-        val copied=event.status==AutomationStatus.SUCCESS && request.copy==true && model.automationCopy && copy(event.payload)
+        val copied=event.status==AutomationStatus.SUCCESS && request.copy==true && model.automationCopy && copyAutomatically(event.payload)
         if(destination==null || !model.automationCallbacks || destination !in model.trustedCallbacks.lineSequence().map(String::trim).toSet()) {
             if(request.returnFocus==true && event.status==AutomationStatus.SUCCESS && copied && destination==null) finish()
             return
@@ -101,6 +112,7 @@ class MainActivity: AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         resumed=true
+        windowFocused=hasWindowFocus()
         clipboard.addPrimaryClipChangedListener(clipboardListener)
         model.refreshHistory()
         model.expireTrash()
@@ -108,6 +120,7 @@ class MainActivity: AppCompatActivity() {
     }
     override fun onPause() {
         resumed=false
+        windowFocused=false
         clipboardJob?.cancel()
         suppressNextObservation=false
         clipboard.removePrimaryClipChangedListener(clipboardListener)
@@ -135,6 +148,7 @@ class MainActivity: AppCompatActivity() {
     }
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        windowFocused=hasFocus
         if(hasFocus) scheduleClipboard() else clipboardJob?.cancel()
     }
     private fun scheduleClipboard() {
@@ -220,9 +234,28 @@ class MainActivity: AppCompatActivity() {
     }
 
     private fun copy(text: String): Boolean {
+        // A later explicit action takes precedence over a queued automatic result copy.
+        model.takeManualCopyResult()
+        return copyToClipboard(text,automatic=false)
+    }
+
+    private fun copyAutomatically(text: String): Boolean = copyToClipboard(text,automatic=true)
+
+    private fun copyToClipboard(text: String, automatic: Boolean): Boolean {
         copying=true
-        val ok = try { text.length <= 400_000 && runCatching { clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.result),text)); suppressClipboard() }.isSuccess } finally { copying=false }
-        if(!ok || android.os.Build.VERSION.SDK_INT < 33) Toast.makeText(this,if(ok) R.string.copied else R.string.copy_error,Toast.LENGTH_SHORT).show()
+        val ok = try {
+            writeVerifiedClipboard(text,write={ value ->
+                clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.result),value))
+            },read={
+                clipboard.primaryClip?.takeIf { it.itemCount==1 }?.getItemAt(0)?.text?.toString()
+            }).also {
+                // In particular, prevent an unverified write that actually succeeded from being auto-pasted.
+                if(text.isNotEmpty() && text.length<=400_000) suppressClipboard()
+            }
+        } finally { copying=false }
+        if(!ok) Toast.makeText(this,R.string.copy_error,Toast.LENGTH_SHORT).show()
+        else if(showAutomaticCopyConfirmation(automatic,android.os.Build.VERSION.SDK_INT,ok))
+            Toast.makeText(this,R.string.copied,Toast.LENGTH_SHORT).show()
         return ok
     }
 }

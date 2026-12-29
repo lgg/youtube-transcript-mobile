@@ -27,4 +27,36 @@ class TranscriptEmptyStateTest {
         assertTrue(trailingAction.contains("Icon(painterResource(R.drawable.ic_paste),stringResource(R.string.paste)"))
         assertFalse(trailingAction.contains("Text(stringResource(R.string.paste))"))
     }
+
+    @Test fun resultFormatAndCopyFeedbackWiring() {
+        val home = File(main, "java/io/github/lgg/youtubetranscript/TranscriptHomeScreen.kt").readText()
+        assertFalse(home.contains("Text(stringResource(R.string.text_format)"))
+        assertTrue(home.contains("SingleChoiceSegmentedButtonRow"))
+        assertTrue(home.contains("result.usableTimedText()"))
+        assertTrue(home.contains("key(copyTarget,model.busy)"))
+        assertTrue(home.contains("TranscriptCopyButton(copyTarget,copy,canOutput"))
+        assertTrue(home.contains("feedback.record(target,target.text?.let(copy)==true)"))
+        assertTrue(home.contains("LaunchedEffect(token,copied)"))
+        assertTrue(home.contains("feedback.expire(token)"))
+        assertTrue(home.contains("delay(1400)"))
+        assertTrue(home.contains("R.drawable.ic_check"))
+        assertTrue(home.contains("LiveRegionMode.Polite"))
+        assertTrue(home.contains("stateDescription = copiedLabel"))
+        val activity = File(main, "java/io/github/lgg/youtubetranscript/MainActivity.kt").readText()
+        val copy = activity.substringAfter("private fun copyToClipboard(")
+        assertTrue(copy.contains("clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.result),value))"))
+        assertTrue(copy.contains("writeVerifiedClipboard"))
+        assertTrue(copy.contains("if(!ok) Toast.makeText"))
+        assertTrue(copy.contains("showAutomaticCopyConfirmation(automatic"))
+        assertTrue(activity.contains("copyToClipboard(text,automatic=false)"))
+        assertTrue(activity.contains("copyToClipboard(text,automatic=true)"))
+        val history=File(main,"java/io/github/lgg/youtubetranscript/TranscriptHistoryScreens.kt").readText()
+        assertTrue(history.contains("feedback.record(target,copy(item.plain))"))
+        assertTrue(history.contains("feedback.expire(token)"))
+        assertTrue(history.contains("LiveRegionMode.Polite"))
+        for (locale in listOf("values", "values-ru")) {
+            val strings = File(main, "res/$locale/strings.xml").readText()
+            assertTrue(Regex("""<string name="copied">[^<]+</string>""").containsMatchIn(strings))
+        }
+    }
 }
