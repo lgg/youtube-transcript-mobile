@@ -58,7 +58,9 @@ internal fun MainScreen(
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
-    LaunchedEffect(model.result,model.busy) { if(model.result != null || model.busy) { focus.clearFocus(); keyboard?.hide() } }
+    // A title-only update must not dismiss the keyboard in the title editor.
+    val displayedRetrieval=model.result?.let { Triple(it.id,it.provider,it.created) }
+    LaunchedEffect(displayedRetrieval,model.busy) { if(displayedRetrieval != null || model.busy) { focus.clearFocus(); keyboard?.hide() } }
     val savingKey = !model.chainEnabled && model.keyStatuses[model.provider] == KeyStatus.SAVING
     val canGet = model.ready && !model.busy && !savingKey && model.input.isNotBlank()
     val result = model.result

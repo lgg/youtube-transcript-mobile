@@ -6,7 +6,7 @@ import Combine
     static let shared = Model()
     @Published private(set) var input = "" {
         didSet {
-            if oldValue != input { detachCurrent(); result = nil; clipboardInspection = UUID() }
+            if oldValue != input { detachCurrent(); result = nil; suspendClipboardInspection() }
         }
     }
     private var manualDraft=false
@@ -16,7 +16,14 @@ import Combine
     }
     @Published var result: Transcript?
     @Published private(set) var archive = HistoryArchive()
-    private var durableArchive=HistoryArchive()
+    private var queuedArchive=HistoryArchive()
+    private var pendingHistoryChanges:[HistoryChange]=[]
+    private func captureHistoryChange(_ edit:HistoryTitleEdit?=nil) {
+        if archive != queuedArchive || edit != nil {
+            pendingHistoryChanges.append(HistoryChange(base:queuedArchive,local:archive,titleEdit:edit))
+            queuedArchive=archive
+        }
+    }
     var history: [Transcript] { archive.history }
     var trash: [DeletedTranscript] { archive.trash }
     @Published var historyReadFailed = false
@@ -66,7 +73,7 @@ import Combine
     private func applyProviderSelection(_ next:ProviderSelectionState,invalidate:Bool) {
         guard next != providerSelection else { return }
         providerSelection=next
-        if invalidate { invalidateProviderResult() }
+        if invalidate { cancel() } // The displayed transcript belongs to its actual provider; Refresh uses the new selection.
         preferences()
     }
     func selectProfile(_ id: UUID) {
@@ -181,8 +188,12 @@ import Combine
             .map{$0.trimmingCharacters(in:.whitespacesAndNewlines)}.contains(destination.absoluteString)
             || (automationSystemCallbacks && AutomationRequest.isSystemShortcutCallback(destination))
     }
-    func deliverCompletion() {
+    func deliverCompletion(checkClipboard:Bool=false) {
         guard UIApplication.shared.applicationState == .active, let event=completion else { return }
+        if checkClipboard && clipboardObservation.needsInspection(change:UIPasteboard.general.changeCount,enabled:autoPaste,manualDraft:manualDraft) {
+            inspectClipboard()
+            return
+        }
         completion=nil
         let epoch=interactionEpoch
         let request=event.request
@@ -221,24 +232,52 @@ import Combine
     @Published var locale = "system"
     private var clipboardObservation = ClipboardObservation()
     private var clipboardInspection=UUID()
+    private var clipboardInspectionChange:Int?
     private var manualCopyRevisions:[UUID:Int]=[:]
-    func suspendClipboardInspection() { clipboardInspection=UUID() }
+    private var pendingManualCopy:(item:Transcript,revision:Int)?
+    func deliverPendingManualCopy() {
+        guard UIApplication.shared.applicationState == .active,let pending=pendingManualCopy else { return }
+        pendingManualCopy=nil
+        let stillVisible=result.map{$0.id==pending.item.id && $0.date==pending.item.date} ?? false
+        guard ClipboardObservation.allowsResultCopy(startChange:pending.revision,currentChange:UIPasteboard.general.changeCount,enabled:automationCopy,foreground:stillVisible) else { return }
+        _=copyText(pending.item.plain)
+    }
+    func suspendClipboardInspection() {
+        clipboardInspection=UUID(); clipboardInspectionChange=nil
+    }
     func inspectClipboard() {
         let board = UIPasteboard.general
         let change = board.changeCount
-        guard autoPaste,!manualDraft,clipboardObservation.lastChange != change else { return }
-        clipboardInspection=UUID()
+        guard UIApplication.shared.applicationState == .active,
+              clipboardObservation.needsInspection(change:change,enabled:autoPaste,manualDraft:manualDraft),
+              clipboardInspectionChange != change else { return }
+        clipboardInspection=UUID(); clipboardInspectionChange=change
         let inspection=clipboardInspection
         board.detectPatterns(for: [.probableWebURL]) { result in
             Task { @MainActor in
+                guard self.clipboardInspection == inspection else { return }
+                self.clipboardInspectionChange=nil
+                guard self.autoPaste,!self.manualDraft,UIApplication.shared.applicationState == .active else { return }
+                guard board.changeCount == change else { self.inspectClipboard(); return }
+                guard case .success(let patterns)=result else { self.deliverCompletion(); return }
+                guard patterns.contains(.probableWebURL) else {
+                    _=self.clipboardObservation.begin(change:change,enabled:true)
+                    self.deliverCompletion(); return
+                }
+                // Reading may present the system's paste permission prompt. Do not
+                // consume the revision before a still-current, active inspection.
+                let text=board.string
                 guard self.clipboardInspection == inspection,self.autoPaste,!self.manualDraft,
-                      UIApplication.shared.applicationState == .active,board.changeCount == change else { return }
-                guard case .success(let patterns)=result,self.clipboardObservation.begin(change:change,enabled:true),
-                      patterns.contains(.probableWebURL) else { return }
-                guard let text = board.string,self.clipboardInspection == inspection,board.changeCount == change,
-                      let id = ClipboardObservation.newVideo(in:text,replacing:self.input,manualDraft:self.manualDraft) else { return }
-                self.manualDraft=false; self.input = Video.url(id)
-                if self.autoFetch { self.run() }
+                      UIApplication.shared.applicationState == .active else { return }
+                guard board.changeCount == change else { self.inspectClipboard(); return }
+                guard self.clipboardObservation.begin(change:change,enabled:true) else { self.deliverCompletion(); return }
+                if let text,let id=ClipboardObservation.newVideo(in:text,replacing:self.input,manualDraft:self.manualDraft) {
+                    self.manualDraft=false; self.input = Video.url(id)
+                    if self.autoFetch { self.run() }
+                }
+                // A new foreground request detaches any old completion before it
+                // can modify the newly copied link or open a stale callback.
+                self.deliverCompletion()
             }
         }
     }
@@ -286,7 +325,7 @@ import Combine
     private let path = FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0].appendingPathComponent("history.json")
     private let workPath=FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0].appendingPathComponent("transcript-work-v1.json")
     init() {
-        do { durableArchive=try HistoryRepository.read(path); archive=durableArchive; _=archive.recoverKnownTitles() }
+        do { archive=try HistoryRepository.read(path); queuedArchive=archive; _=archive.recoverKnownTitles() }
         catch { historyReadFailed=true }
         if let d=store.data(forKey:"customProviders"),let saved=try? JSONDecoder().decode([CustomProvider].self,from:d) { customProviders=saved }
         providerSelection=ProviderSelectionState(store:store,catalog:catalog)
@@ -320,7 +359,7 @@ import Combine
         guard historyReadFailed else { if persist() { importSharedHistory() }; return }
         do {
             let saved=try HistoryRepository.read(path)
-            durableArchive=saved
+            queuedArchive=saved; pendingHistoryChanges.removeAll()
             archive.mergeRecovered(saved)
             historyReadFailed=false
             _=archive.expire(retention:trashRetention)
@@ -352,11 +391,14 @@ import Combine
         guard !historyReadFailed else { return }
         if archive.expire(retention:trashRetention) { persist() }
     }
-    @discardableResult func persist(transfers:[HistoryTransfer]=[]) -> Bool {
+    @discardableResult func persist(transfers:[HistoryTransfer]=[],titleEdit:HistoryTitleEdit?=nil) -> Bool {
         guard !historyReadFailed else { return false }
+        captureHistoryChange(titleEdit)
         do {
-            let committed=try HistoryRepository.commit(path:path,base:durableArchive,local:archive,transfers:transfers,sharing:shareManualTitles)
-            durableArchive=committed; archive=committed; historyWriteFailed=false
+            let committed=try HistoryRepository.commit(path:path,changes:pendingHistoryChanges,transfers:transfers,sharing:shareManualTitles)
+            pendingHistoryChanges.removeAll(); queuedArchive=committed
+            archive=committed; historyWriteFailed=false
+            if let visible=result,let saved=history.first(where:{$0.id==visible.id && $0.date==visible.date}),saved != visible { result=saved }
             return true
         } catch { historyWriteFailed=true; return false }
     }
@@ -416,6 +458,7 @@ import Combine
     }
     private func detachCurrent() {
         interactionEpoch=UUID()
+        pendingManualCopy=nil
         let hadForeground=workLedger.foreground != nil
         let hadCompletion=completion != nil
         if let event=completion {
@@ -575,14 +618,16 @@ import Combine
     func editTitle(_ item:Transcript,value:String?) {
         guard !historyReadFailed else { return }
         if let value,value.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty { return }
+        captureHistoryChange()
         let now=Date()
-        archive.setTitle(item,value:value,sharing:shareManualTitles,now:now)
+        let edit=HistoryTitleEdit(item:item,value:value,sharing:shareManualTitles,now:now)
+        archive=edit.applying(to:archive)
         if var visible=result,visible.video==item.video && (shareManualTitles || visible.id==item.id) {
             if let stored=history.first(where:{$0.id==visible.id && $0.date==visible.date}) { visible=stored }
             else { visible.manualTitle=value.map{String($0.trimmingCharacters(in:.whitespacesAndNewlines).prefix(500))}; visible.manualTitleEdited=value==nil ? nil : now }
             result=visible
         }
-        persist()
+        persist(titleEdit:edit)
     }
     private func enrichTitle(_ item:Transcript) {
         Task { await enrichTitleNow(item) }
@@ -604,15 +649,20 @@ import Combine
         let copyRevision=manualCopyRevisions.removeValue(forKey:work.id)
         var event:AutomationCompletion?
         if let fetched=item {
-            let item=archive.resolved(fetched,sharing:shareManualTitles)
+            var item=archive.resolved(fetched,sharing:shareManualTitles)
             if work.saveHistory {
                 archive.insert(item)
                 if !persist() { workLedger.recordFailure(work,message:"Could not save history.") }
+                if let saved=history.first(where:{$0.id==item.id && $0.date==item.date}) { item=saved }
             }
             if visible {
-                result=history.first(where:{$0.id==item.id && $0.date==item.date}) ?? item; status=""
-                if work.channel == .manual,automationCopy,UIApplication.shared.applicationState == .active,
-                   copyRevision==UIPasteboard.general.changeCount { _=copyText(item.plain) }
+                result=item; status=""
+                if work.channel == .manual,automationCopy,let copyRevision {
+                    // Preserve intentional auto-copy if A finishes while inactive,
+                    // but discard it if another link/clipboard revision takes over.
+                    pendingManualCopy=(item,copyRevision)
+                    deliverPendingManualCopy()
+                }
             }
             if work.saveHistory || visible { enrichTitle(item) }
             if let request=work.request {
@@ -645,9 +695,12 @@ import Combine
             totalTimeout:request.timeout,key:Keys.read,onAttempt:{ _ in },accepts:{ item in request.format != .timed || item.usableTimedText != nil })
         try Task.checkCancellation()
         guard automationIntents else { throw AutomationExecutionError.disabled }
-        let resolved=archive.resolved(item,sharing:shareManualTitles)
-        let output=try request.render(resolved)
-        if request.saveHistory != false { archive.insert(resolved); persist(); enrichTitle(resolved) }
-        return output
+        var resolved=archive.resolved(item,sharing:shareManualTitles)
+        if request.saveHistory != false {
+            archive.insert(resolved); persist()
+            if let saved=history.first(where:{$0.id==resolved.id && $0.date==resolved.date}) { resolved=saved }
+            enrichTitle(resolved)
+        }
+        return try request.render(resolved)
     }
 }

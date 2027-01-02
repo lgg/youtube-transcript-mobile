@@ -69,22 +69,24 @@ internal fun reconcileHistoryArchive(base: HistoryArchive, local: HistoryArchive
         if (current == null) {
             val restored=base.trash.firstOrNull { it.transcript.id==item.id && it.transcript.provider==item.provider && it.transcript.created==item.created && local.trash.none { row -> row.id==it.id } }
             val durableRestore=restored?.let { row -> durable.trash.firstOrNull { it.id==row.id }?.transcript }
-            val candidatesBefore=base.history.filter { it.id==item.id }
-            val candidatesNow=durable.history.filter { it.id==item.id }
-            // A new provider result prepared in another window cannot restore overrides that
-            // were reset or edited after that window's last durable read.
-            val titlesChanged=candidatesBefore.associate { it.provider to (it.manualTitle to it.manualTitleEdited) } !=
-                candidatesNow.associate { it.provider to (it.manualTitle to it.manualTitleEdited) }
-            val inheritedOrBlank=item.manualTitle==null || candidatesBefore.any { it.manualTitle==item.manualTitle && it.manualTitleEdited==item.manualTitleEdited }
-            active[id]=durableRestore ?: if(old==null && restored==null && titlesChanged && inheritedOrBlank)
-                HistoryArchive(active.values.toList()).retrieved(item,sharing) else item
+            // A restore must use the durable trash row, not a stale snapshot of
+            // a permanently removed or previously restored item.
+            if (restored!=null && durableRestore==null) continue
+            active[id]=durableRestore ?: HistoryArchive(active.values.toList()).retrieved(item,sharing)
+            continue
+        }
+        val restored=base.trash.firstOrNull { it.transcript.id==item.id && it.transcript.provider==item.provider && it.transcript.created==item.created && local.trash.none { row -> row.id==it.id } }
+        if(restored!=null) {
+            val durableRestore=durable.trash.firstOrNull { it.id==restored.id }?.transcript
+            if(durableRestore!=null && durableRestore.created>current.created) active[id]=durableRestore
             continue
         }
         val retrieval = old==null || item.created!=old.created
-        val metadata = old!=null && item.created==current.created && (item.title!=old.title || item.titleNeedsLookup!=old.titleNeedsLookup)
+        val metadata = old!=null && item.created==current.created && (item.title!=old.title || item.titleNeedsLookup!=old.titleNeedsLookup) &&
+            (!item.titleNeedsLookup || current.titleNeedsLookup || normalizedVideoTitle(current.title,current.id)==null)
         val edited = old!=null && (item.manualTitle!=old.manualTitle || item.manualTitleEdited!=old.manualTitleEdited)
         val next = if(retrieval && item.created>current.created) {
-            if(item.titleNeedsLookup) item.copy(title=normalizedVideoTitle(current.title,current.id) ?: item.title) else item
+            HistoryArchive(active.values.toList()).retrieved(item,sharing)
         } else if(metadata) current.copy(title=item.title,titleNeedsLookup=item.titleNeedsLookup) else current
         active[id]=next.copy(manualTitle=if(edited) item.manualTitle else current.manualTitle,
             manualTitleEdited=if(edited) item.manualTitleEdited else current.manualTitleEdited)
@@ -97,13 +99,22 @@ internal fun reconcileHistoryArchive(base: HistoryArchive, local: HistoryArchive
         val old=oldTrash[id]
         if(old==entry) continue
         val current=deleted[id]
-        if(old!=null && current==null) continue
+        if(old!=null && current==null) {
+            val restored=active[key(entry.transcript)]
+            if(restored!=null && restored.created==entry.transcript.created &&
+                old.transcript!=entry.transcript && !entry.transcript.titleNeedsLookup &&
+                (old.transcript.title!=entry.transcript.title || old.transcript.titleNeedsLookup)) {
+                active[key(restored)]=restored.copy(title=entry.transcript.title,titleNeedsLookup=false)
+            }
+            continue
+        }
         if(old==null || current==null) {
             val previous=before[key(entry.transcript)]
             val latest=durable.history.firstOrNull { key(it)==key(entry.transcript) && it.created==entry.transcript.created }
             val moved=if(previous!=null && latest!=null && previous.created==entry.transcript.created) {
                 val manualChanged=previous.manualTitle!=entry.transcript.manualTitle || previous.manualTitleEdited!=entry.transcript.manualTitleEdited
-                val automaticChanged=previous.title!=entry.transcript.title || previous.titleNeedsLookup!=entry.transcript.titleNeedsLookup
+                val automaticChanged=(previous.title!=entry.transcript.title || previous.titleNeedsLookup!=entry.transcript.titleNeedsLookup) &&
+                    (!entry.transcript.titleNeedsLookup || latest.titleNeedsLookup || normalizedVideoTitle(latest.title,latest.id)==null)
                 entry.transcript.copy(
                     manualTitle=if(manualChanged) entry.transcript.manualTitle else latest.manualTitle,
                     manualTitleEdited=if(manualChanged) entry.transcript.manualTitleEdited else latest.manualTitleEdited,
@@ -113,7 +124,8 @@ internal fun reconcileHistoryArchive(base: HistoryArchive, local: HistoryArchive
             deleted[id]=entry.copy(transcript=moved); continue
         }
         val edited=old.transcript.manualTitle!=entry.transcript.manualTitle || old.transcript.manualTitleEdited!=entry.transcript.manualTitleEdited
-        val enriched=old.transcript.title!=entry.transcript.title || old.transcript.titleNeedsLookup!=entry.transcript.titleNeedsLookup
+        val enriched=(old.transcript.title!=entry.transcript.title || old.transcript.titleNeedsLookup!=entry.transcript.titleNeedsLookup) &&
+            (!entry.transcript.titleNeedsLookup || current.transcript.titleNeedsLookup || normalizedVideoTitle(current.transcript.title,current.transcript.id)==null)
         deleted[id]=current.copy(transcript=current.transcript.copy(
             title=if(enriched) entry.transcript.title else current.transcript.title,
             titleNeedsLookup=if(enriched) entry.transcript.titleNeedsLookup else current.transcript.titleNeedsLookup,
@@ -122,12 +134,30 @@ internal fun reconcileHistoryArchive(base: HistoryArchive, local: HistoryArchive
     }
     for ((identity,old) in before) {
         val edited=after[identity] ?: continue
-        if(edited.manualTitle==old.manualTitle && edited.manualTitleEdited==old.manualTitleEdited) continue
-        // Only a matching retrieval moved concurrently; unrelated provider and deletion state are untouched.
+        val manualChanged=edited.manualTitle!=old.manualTitle || edited.manualTitleEdited!=old.manualTitleEdited
+        val enriched=edited.created==old.created && !edited.titleNeedsLookup &&
+            (edited.title!=old.title || old.titleNeedsLookup)
+        if(!manualChanged && !enriched) continue
+        // Follow only the same retrieval if it was moved concurrently.
         for ((key,row) in deleted.toMap()) if(row.transcript.id==old.id && row.transcript.provider==old.provider && row.transcript.created==old.created &&
             base.trash.none { it.id==row.id }) {
-            deleted[key]=row.copy(transcript=row.transcript.copy(manualTitle=edited.manualTitle,manualTitleEdited=edited.manualTitleEdited))
+            deleted[key]=row.copy(transcript=row.transcript.copy(
+                manualTitle=if(manualChanged) edited.manualTitle else row.transcript.manualTitle,
+                manualTitleEdited=if(manualChanged) edited.manualTitleEdited else row.transcript.manualTitleEdited,
+                title=if(enriched) edited.title else row.transcript.title,
+                titleNeedsLookup=if(enriched) false else row.transcript.titleNeedsLookup))
         }
     }
     return HistoryArchive(active.values.sortedByDescending { it.created },deleted.values.sortedByDescending { it.deletedAt })
+}
+
+/** An explicit edit/reset is an operation, not a diff of the rows visible to one
+ * window. Replay it in order under the storage lock, including newly discovered
+ * provider rows and trash. A reset on an already blank row is still an edit. */
+internal data class TitleEdit(val item:Transcript,val value:String?,val sharing:Boolean,val now:Long) {
+    fun apply(archive:HistoryArchive)=archive.editTitle(item,value,sharing,now)
+}
+internal data class ArchiveChange(val base:HistoryArchive,val local:HistoryArchive,val titleEdit:TitleEdit?=null) {
+    fun apply(durable:HistoryArchive,sharing:Boolean):HistoryArchive =
+        titleEdit?.apply(durable) ?: reconcileHistoryArchive(base,local,durable,sharing)
 }

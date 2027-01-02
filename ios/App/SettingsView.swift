@@ -300,13 +300,17 @@ struct SettingsView: View {
                 ScrollViewReader { proxy in
                     Form { ForEach(SettingsGroup.allCases.filter{$0.tab==tab}) { settingsSection($0) } }
                         .task(id:copySettingRequest) {
-                            guard tab == .features,copySettingRequest != nil else { return }
+                            guard tab == .features,let request=copySettingRequest else { return }
+                            defer {
+                                // A cancelled or superseded navigation must not leave the row highlighted.
+                                if copySettingRequest==request { highlightCopy=false; copySettingRequest=nil }
+                            }
                             await Task.yield()
-                            guard !Task.isCancelled else { return }
+                            guard !Task.isCancelled,copySettingRequest==request else { return }
                             withAnimation(reduceMotion ? nil : .easeInOut) { proxy.scrollTo("copy-setting",anchor:.center); highlightCopy=true }
                             do { try await Task.sleep(nanoseconds:1_800_000_000) } catch { return }
+                            guard copySettingRequest==request else { return }
                             withAnimation(reduceMotion ? nil : .easeInOut) { highlightCopy=false }
-                            copySettingRequest=nil
                         }
                 }
                     .opacity(query.isEmpty && tab==activeTab ? 1 : 0)

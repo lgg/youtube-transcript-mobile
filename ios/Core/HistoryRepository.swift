@@ -56,21 +56,20 @@ extension HistoryArchive {
             guard let current=active[id] else {
                 let restored=base.trash.first{row in row.transcript.id==item.id && row.transcript.date==item.date && !trash.contains(where:{$0.id==row.id})}
                 let durableRestore=restored.flatMap{ row in durable.trash.first{$0.id==row.id}?.transcript }
-                let previous=base.history.filter{$0.video==item.video}
-                let latest=durable.history.filter{$0.video==item.video}
-                let changed=previous.count != latest.count || previous.contains{old in
-                    !latest.contains{$0.id==old.id && $0.manualTitle==old.manualTitle && $0.manualTitleEdited==old.manualTitleEdited}
-                }
-                let inheritedOrBlank=item.manualTitle==nil || previous.contains{$0.manualTitle==item.manualTitle && $0.manualTitleEdited==item.manualTitleEdited}
-                active[id]=durableRestore ?? (before[id]==nil && restored==nil && changed && inheritedOrBlank
-                    ? Self(history:Array(active.values)).resolved(item,sharing:sharing) : item)
+                if restored != nil && durableRestore == nil { continue }
+                active[id]=durableRestore ?? Self(history:Array(active.values)).resolved(item,sharing:sharing)
+                continue
+            }
+            let restored=base.trash.first{row in row.transcript.id==item.id && row.transcript.date==item.date && !trash.contains(where:{$0.id==row.id})}
+            if let restored {
+                if let latest=durable.trash.first(where:{$0.id==restored.id})?.transcript,latest.date>current.date { active[id]=latest }
                 continue
             }
             let old=before[id]
             let edited=old.map{$0.manualTitle != item.manualTitle || $0.manualTitleEdited != item.manualTitleEdited} ?? false
-            var next=item.date>current.date ? item : current
-            if item.date>current.date,item.titleNeedsLookup==true,let title=current.automaticTitle { next.title=title }
-            if let old, item.date==current.date && (old.title != item.title || old.titleNeedsLookup != item.titleNeedsLookup) {
+            var next=item.date>current.date ? Self(history:Array(active.values)).resolved(item,sharing:sharing) : current
+            if let old, item.date==current.date && (old.title != item.title || old.titleNeedsLookup != item.titleNeedsLookup),
+               item.titleNeedsLookup != true || current.titleNeedsLookup == true || current.automaticTitle == nil {
                 next.title=item.title; next.titleNeedsLookup=item.titleNeedsLookup
             }
             next.manualTitle=edited ? item.manualTitle : current.manualTitle
@@ -88,28 +87,44 @@ extension HistoryArchive {
                     if previous.manualTitle==entry.transcript.manualTitle && previous.manualTitleEdited==entry.transcript.manualTitleEdited {
                         moved.transcript.manualTitle=latest.manualTitle; moved.transcript.manualTitleEdited=latest.manualTitleEdited
                     }
-                    if previous.title==entry.transcript.title && previous.titleNeedsLookup==entry.transcript.titleNeedsLookup {
+                    if (previous.title==entry.transcript.title && previous.titleNeedsLookup==entry.transcript.titleNeedsLookup) ||
+                       (entry.transcript.titleNeedsLookup == true && latest.titleNeedsLookup != true && latest.automaticTitle != nil) {
                         moved.transcript.title=latest.title; moved.transcript.titleNeedsLookup=latest.titleNeedsLookup
                     }
                 }
                 deleted[id]=moved; continue
             }
-            guard var current=deleted[id] else { continue }
+            guard var current=deleted[id] else {
+                if var restored=active[entry.transcript.id],restored.date==entry.transcript.date,
+                   entry.transcript.titleNeedsLookup != true,
+                   (old.transcript.title != entry.transcript.title || old.transcript.titleNeedsLookup == true) {
+                    restored.title=entry.transcript.title; restored.titleNeedsLookup=nil
+                    active[restored.id]=restored
+                }
+                continue
+            }
             if old.transcript.manualTitle != entry.transcript.manualTitle || old.transcript.manualTitleEdited != entry.transcript.manualTitleEdited {
                 current.transcript.manualTitle=entry.transcript.manualTitle
                 current.transcript.manualTitleEdited=entry.transcript.manualTitleEdited
             }
-            if old.transcript.title != entry.transcript.title || old.transcript.titleNeedsLookup != entry.transcript.titleNeedsLookup {
+            if (old.transcript.title != entry.transcript.title || old.transcript.titleNeedsLookup != entry.transcript.titleNeedsLookup),
+               entry.transcript.titleNeedsLookup != true || current.transcript.titleNeedsLookup == true || current.transcript.automaticTitle == nil {
                 current.transcript.title=entry.transcript.title
                 current.transcript.titleNeedsLookup=entry.transcript.titleNeedsLookup
             }
             deleted[id]=current
         }
         for (identity,old) in before {
-            guard let edited=after[identity],edited.manualTitle != old.manualTitle || edited.manualTitleEdited != old.manualTitleEdited else { continue }
+            guard let edited=after[identity] else { continue }
+            let manualChanged=edited.manualTitle != old.manualTitle || edited.manualTitleEdited != old.manualTitleEdited
+            let enriched=edited.date==old.date && edited.titleNeedsLookup != true && (edited.title != old.title || old.titleNeedsLookup == true)
+            guard manualChanged || enriched else { continue }
             for (key,entry) in deleted where oldTrash[key]==nil && entry.transcript.id==identity && entry.transcript.date==old.date {
                 var row=entry
-                row.transcript.manualTitle=edited.manualTitle; row.transcript.manualTitleEdited=edited.manualTitleEdited
+                if manualChanged {
+                    row.transcript.manualTitle=edited.manualTitle; row.transcript.manualTitleEdited=edited.manualTitleEdited
+                }
+                if enriched { row.transcript.title=edited.title; row.transcript.titleNeedsLookup=nil }
                 deleted[key]=row
             }
         }
@@ -127,16 +142,40 @@ extension HistoryArchive {
         importedTransfers=Array(((importedTransfers ?? [])+[transfer.id]).suffix(512))
     }
 }
+/// Explicit title operations are replayed against the durable archive, including
+/// provider and trash rows that were not yet visible when the edit was made.
+struct HistoryTitleEdit {
+    let item:Transcript
+    let value:String?
+    let sharing:Bool
+    let now:Date
+    func applying(to archive:HistoryArchive) -> HistoryArchive {
+        var next=archive
+        next.setTitle(item,value:value,sharing:sharing,now:now)
+        return next
+    }
+}
+struct HistoryChange {
+    let base:HistoryArchive
+    let local:HistoryArchive
+    var titleEdit:HistoryTitleEdit?=nil
+    func applying(to archive:HistoryArchive,sharing:Bool) -> HistoryArchive {
+        titleEdit?.applying(to:archive) ?? local.reconciled(from:base,onto:archive,sharing:sharing)
+    }
+}
 enum HistoryRepository {
     static func read(_ path:URL) throws -> HistoryArchive {
         guard FileManager.default.fileExists(atPath:path.path) else { return HistoryArchive() }
         return try HistoryArchive.decode(Data(contentsOf:path))
     }
     static func commit(path:URL,base:HistoryArchive,local:HistoryArchive,transfers:[HistoryTransfer]=[],sharing:Bool=true) throws -> HistoryArchive {
+        try commit(path:path,changes:[HistoryChange(base:base,local:local)],transfers:transfers,sharing:sharing)
+    }
+    static func commit(path:URL,changes:[HistoryChange],transfers:[HistoryTransfer]=[],sharing:Bool=true) throws -> HistoryArchive {
         try FileManager.default.createDirectory(at:path.deletingLastPathComponent(),withIntermediateDirectories:true)
         func transaction(_ target:URL) throws -> HistoryArchive {
             let durable=try read(target)
-            var next=local.reconciled(from:base,onto:durable,sharing:sharing)
+            var next=changes.reduce(durable) { $1.applying(to:$0,sharing:sharing) }
             for transfer in transfers { next.importTransfer(try transfer.validated(),sharing:sharing) }
             if next != durable { try HistoryFiles.write(JSONEncoder().encode(next),to:target) }
             return next

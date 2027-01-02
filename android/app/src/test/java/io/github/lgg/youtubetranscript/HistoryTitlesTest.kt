@@ -113,4 +113,73 @@ class HistoryTitlesTest {
         assertNull(restored.history.first{it.provider==Provider.FREE}.manualTitle)
         assertTrue(restored.trash.isEmpty())
     }
+
+    @Test fun explicitGroupOperationsReachUnseenDurableHistoryAndTrashEvenWhenSourceAlreadyBlank() {
+        val a=item(Provider.TUBE)
+        val b=item(Provider.FREE,"B",20).copy(manualTitle="Old",manualTitleEdited=15)
+        val c=item(Provider.CLEAN,"C",30).copy(manualTitle="Other",manualTitleEdited=25)
+        val unrelated=item(Provider.AI,id=other)
+        val base=HistoryArchive(listOf(a))
+        val durable=HistoryArchive(listOf(a,b,c,unrelated)).moveToTrash(c,40)
+        val reset=TitleEdit(a,null,true,50)
+        val committed=ArchiveChange(base,reset.apply(base),reset).apply(durable,false)
+        assertEquals(b.copy(manualTitle=null,manualTitleEdited=null),committed.history.first{it.provider==b.provider})
+        assertEquals(c.copy(manualTitle=null,manualTitleEdited=null),committed.trash.single().transcript)
+        assertEquals(durable.trash.single().id,committed.trash.single().id)
+        assertEquals(40L,committed.trash.single().deletedAt)
+        assertEquals(unrelated,committed.history.first{it.id==other})
+        val edit=TitleEdit(a,"Shared",true,60)
+        val edited=ArchiveChange(base,edit.apply(base),edit).apply(committed,false)
+        assertTrue(edited.history.filter{it.id==video}.all { it.manualTitle=="Shared" && it.manualTitleEdited==60L })
+        assertEquals("Shared",edited.trash.single().transcript.manualTitle)
+        val individual=TitleEdit(a,"Only A",false,70)
+        val independent=ArchiveChange(base,individual.apply(base),individual).apply(edited,true)
+        assertEquals("Only A",independent.history.first{it.provider==a.provider}.manualTitle)
+        assertEquals("Shared",independent.history.first{it.provider==b.provider}.manualTitle)
+        assertEquals(edited.trash,independent.trash)
+    }
+
+    @Test fun commitUsesCurrentPreferenceAndFreshestAutomaticFallback() {
+        val a=item(Provider.TUBE).copy(manualTitle="Shared",manualTitleEdited=20)
+        val base=HistoryArchive(listOf(a))
+        val raw=item(Provider.FREE,video,40)
+        val local=base.copy(history=listOf(base.retrieved(raw,true),a))
+        val newer=base.copy(history=listOf(a.copy(title="New automatic",created=30)))
+        val committed=ArchiveChange(base,local).apply(newer,false)
+        assertNull(committed.history.first{it.provider==raw.provider}.manualTitle)
+        assertEquals("New automatic",committed.history.first{it.provider==raw.provider}.title)
+        val localOff=base.copy(history=listOf(base.retrieved(raw,false),a))
+        val enabled=ArchiveChange(base,localOff).apply(base,true)
+        assertEquals("Shared",enabled.history.first{it.provider==raw.provider}.manualTitle)
+    }
+
+    @Test fun lateFreshMetadataFollowsSameRetrievalThroughTrashAndRestore() {
+        val a=item(Provider.TUBE,video).copy(titleNeedsLookup=true)
+        val base=HistoryArchive(listOf(a))
+        val moved=base.moveToTrash(a,30)
+        val fresh=a.copy(title="Fresh",titleNeedsLookup=false)
+        val enriched=ArchiveChange(base,HistoryArchive(listOf(fresh))).apply(moved,true)
+        assertEquals(fresh,enriched.trash.single().transcript)
+        assertEquals(moved.trash.single().deletedAt,enriched.trash.single().deletedAt)
+        val updatedTrash=moved.copy(trash=listOf(moved.trash.single().copy(transcript=fresh)))
+        val restored=moved.restore(moved.trash.single().id)
+        assertEquals(fresh,ArchiveChange(moved,updatedTrash).apply(restored,true).history.single())
+        val removed=moved.copy(trash=emptyList())
+        assertEquals(removed,ArchiveChange(moved,restored).apply(removed,true))
+        val fallback=base.copy(history=listOf(a.copy(title="Old fallback")))
+        assertEquals(HistoryArchive(listOf(fresh)),ArchiveChange(base,fallback).apply(HistoryArchive(listOf(fresh)),true))
+    }
+
+    @Test fun queuedGroupEditThenRetrievalWithSharingOffDoesNotRenameNewProvider() {
+        val a=item(Provider.TUBE)
+        val base=HistoryArchive(listOf(a))
+        val edit=TitleEdit(a,"Shared",true,20)
+        val edited=edit.apply(base)
+        val b=edited.retrieved(item(Provider.FREE,created=30),false)
+        val local=edited.copy(history=listOf(b)+edited.history)
+        val changes=listOf(ArchiveChange(base,edited,edit),ArchiveChange(edited,local))
+        val committed=changes.fold(base) { archive, change -> change.apply(archive,false) }
+        assertEquals("Shared",committed.history.first{it.provider==a.provider}.manualTitle)
+        assertNull(committed.history.first{it.provider==b.provider}.manualTitle)
+    }
 }

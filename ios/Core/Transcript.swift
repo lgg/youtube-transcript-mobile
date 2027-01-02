@@ -638,12 +638,18 @@ struct Client {
 // Track each clipboard revision once, even if permission is declined or its contents are invalid.
 struct ClipboardObservation {
     private(set) var lastChange: Int?
+    func needsInspection(change:Int,enabled:Bool,manualDraft:Bool=false) -> Bool {
+        enabled && !manualDraft && lastChange != change
+    }
     mutating func begin(change: Int, enabled: Bool) -> Bool {
-        guard enabled, lastChange != change else { return false }
+        guard needsInspection(change:change,enabled:enabled) else { return false }
         lastChange=change
         return true
     }
     mutating func suppress(change: Int) { lastChange=change }
+    static func allowsResultCopy(startChange:Int?,currentChange:Int,enabled:Bool,foreground:Bool) -> Bool {
+        enabled && foreground && startChange==currentChange
+    }
     static func newVideo(in text: String, replacing input: String, manualDraft: Bool = false) -> String? {
         guard !manualDraft, let id=Video.parse(text), Video.parse(input) != id else { return nil }
         return id
@@ -686,7 +692,7 @@ struct HistoryArchive: Codable, Equatable {
             return a.id<b.id
         } : nil)
         var next=item
-        next.title=(item.titleNeedsLookup==true ? nil : item.automaticTitle) ?? existing?.automaticTitle ?? knownTitle(item.video) ?? item.automaticTitle ?? item.video
+        next.title=(item.titleNeedsLookup==true ? nil : item.automaticTitle) ?? existing?.automaticTitle ?? knownTitle(item.video) ?? item.video
         next.titleNeedsLookup=item.automaticTitle==nil || item.titleNeedsLookup==true ? true : nil
         next.manualTitle=inherited?.manualTitle; next.manualTitleEdited=inherited?.manualTitleEdited
         return next

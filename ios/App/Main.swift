@@ -52,8 +52,16 @@ import UIKit
                     if scenePhase == .active { model.inspectClipboard() }
                 } else if model.acceptURL(url) { destination = .transcript }
             }
-            .onChange(of:model.completion) { _ in model.deliverCompletion() }
-            .onChange(of:scenePhase) { phase in if phase == .active { model.deliverCompletion() } }
+            .onChange(of:model.completion) { _ in model.deliverCompletion(checkClipboard:destination == .transcript) }
+            .onChange(of:destination) { value in
+                if value != .transcript && scenePhase == .active { model.deliverCompletion() }
+            }
+            .onChange(of:scenePhase) { phase in
+                if phase == .active {
+                    model.deliverPendingManualCopy()
+                    model.deliverCompletion(checkClipboard:destination == .transcript)
+                }
+            }
             .task(id:scenePhase) {
                 guard scenePhase == .active else { return }
                 model.resumeWork()

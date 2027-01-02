@@ -43,7 +43,8 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
         cancel()
         chainProfiles=value
         storage.chainProfiles=value
-        if(chainEnabled) updateTranscriptResult(null)
+        // The current transcript belongs to its actual provider, not the next profile.
+        // Keep it available for explicit Refresh under the newly selected chain.
         failure=null
         return true
     }
@@ -132,7 +133,13 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     var trashRetention by mutableIntStateOf(storage.trashRetention); private set
     var history by mutableStateOf<List<Transcript>>(emptyList()); private set
     var shareManualTitles by mutableStateOf(storage.shareManualTitles); private set
-    fun selectShareManualTitles(value:Boolean) { storage.shareManualTitles=value; shareManualTitles=value }
+    fun selectShareManualTitles(value:Boolean) {
+        if(storage.shareManualTitles!=value) {
+            storage.shareManualTitles=value
+            AutomationRuntime.notifyHistoryChanged()
+        }
+        shareManualTitles=value
+    }
     var trash by mutableStateOf<List<DeletedTranscript>>(emptyList()); private set
     var result by mutableStateOf<Transcript?>(null); private set
     var failure by mutableStateOf<Failure?>(null); private set
@@ -149,7 +156,16 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     private var job: Job? = null
     private val titleJobs = mutableMapOf<Triple<String,Provider,Long>,Job>()
     private val writes = Mutex()
-    private var durableArchive = HistoryArchive()
+    private var queuedSnapshot = HistoryArchive()
+    private val pendingChanges = mutableListOf<ArchiveChange>()
+
+    private fun captureChange(edit:TitleEdit?=null) {
+        val snapshot=HistoryArchive(history,trash)
+        if(snapshot!=queuedSnapshot || edit!=null) {
+            pendingChanges.add(ArchiveChange(queuedSnapshot,snapshot,edit))
+            queuedSnapshot=snapshot
+        }
+    }
     private val brandingWrites = Mutex()
 
     init {
@@ -160,7 +176,8 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
                 storage.brandIcon = BrandIcon.DARK
             }
             val loaded = withContext(Dispatchers.IO) { storage.archive() }
-            durableArchive = loaded.getOrDefault(HistoryArchive())
+            val durableArchive = loaded.getOrDefault(HistoryArchive())
+            queuedSnapshot = durableArchive
             history = mergeHistory(emptyList(),durableArchive.history)
             trash = durableArchive.trash
             historyReadFailed = loaded.isFailure
@@ -170,7 +187,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
             val restoredProvider = state.get<String>("resultProvider")
             result = history.firstOrNull {
                 it.id == restored && it.id == Video.parse(input) &&
-                    it.provider.name == restoredProvider && (it.provider == provider || (chainEnabled && it.provider in chain))
+                    it.provider.name == restoredProvider
             }
             ready = true
             importExternalHistory()
@@ -189,13 +206,16 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     }
 
     private suspend fun reconcileHistoryLocked() {
-        val snapshot = HistoryArchive(history,trash)
-        val saved = withContext(Dispatchers.IO) { storage.reconcileArchive(durableArchive,snapshot) }
+        captureChange()
+        val batch=pendingChanges.toList()
+        val saved = withContext(Dispatchers.IO) { storage.reconcileArchive(batch) }
         historyError = saved.isFailure
         saved.getOrNull()?.let { durable ->
-            // The UI can have changed while the IO transaction was in flight.
-            val remaining = reconcileHistoryArchive(snapshot,HistoryArchive(history,trash),durable,shareManualTitles)
-            durableArchive = durable
+            // Preserve changes made during IO and replay them over the actual stored state.
+            repeat(batch.size) { pendingChanges.removeAt(0) }
+            val remaining=pendingChanges.fold(durable) { archive,change -> change.apply(archive,storage.shareManualTitles) }
+            queuedSnapshot = remaining
+            shareManualTitles = storage.shareManualTitles
             history = remaining.history
             trash = remaining.trash
             result?.let { visible -> history.firstOrNull { it.id==visible.id && it.provider==visible.provider && it.created==visible.created }?.let(::updateTranscriptResult) }
@@ -216,7 +236,8 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
         state["resultProvider"] = value?.provider?.name
     }
 
-    private fun persistHistory() {
+    private fun persistHistory(edit:TitleEdit?=null) {
+        captureChange(edit)
         // Never replace an unreadable on-disk history with an empty/session-only snapshot.
         if (historyReadFailed) { historyError = true; return }
         viewModelScope.launch(start=CoroutineStart.UNDISPATCHED) {
@@ -237,7 +258,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
                 val loaded = withContext(Dispatchers.IO) { storage.archive() }
                 if (loaded.isSuccess) {
                     val saved=loaded.getOrThrow()
-                    durableArchive=saved
+                    pendingChanges.clear(); queuedSnapshot=saved
                     history=mergeHistory((history+saved.history).sortedByDescending { it.created },emptyList())
                     trash=(trash+saved.trash).distinctBy { it.id }
                     historyReadFailed = false
@@ -426,15 +447,17 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
 
     fun editTitle(item:Transcript,value:String?) {
         if(value!=null && value.isBlank()) return
+        captureChange()
         val archive=HistoryArchive(history,trash)
         val now=System.currentTimeMillis()
-        val next=archive.editTitle(item,value,shareManualTitles,now)
+        val edit=TitleEdit(item,value,storage.shareManualTitles,now)
+        val next=edit.apply(archive)
         history=next.history; trash=next.trash
-        result?.takeIf { it.id==item.id && (shareManualTitles || it.provider==item.provider) }?.let { visible ->
+        result?.takeIf { it.id==item.id && (edit.sharing || it.provider==item.provider) }?.let { visible ->
             updateTranscriptResult(history.firstOrNull { it.id==visible.id && it.provider==visible.provider && it.created==visible.created }
                 ?: visible.copy(manualTitle=value?.trim()?.take(500),manualTitleEdited=if(value==null) null else now))
         }
-        persistHistory()
+        persistHistory(edit)
     }
 
     private fun enrichTitle(item: Transcript) {
@@ -497,7 +520,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
                 ensureActive()
                 val existing=history.firstOrNull { it.id==fetched.id && it.provider==fetched.provider }
                 val item=if(existing!=null && existing.created>=fetched.created) existing
-                    else HistoryArchive(history,trash).retrieved(fetched,shareManualTitles)
+                    else HistoryArchive(history,trash).retrieved(fetched,storage.shareManualTitles)
                 updateTranscriptResult(item)
                 if(request?.saveHistory!=false) {
                     history=listOf(item)+history.filterNot { it.id==id && it.provider==item.provider }

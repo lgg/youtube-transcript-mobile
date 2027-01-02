@@ -185,19 +185,21 @@ class Storage(context: Context) {
         }.getOrDefault(false)
     }
     /** Read, reconcile and acknowledge automation results as one process-wide transaction. */
-    internal fun reconcileArchive(base: HistoryArchive, local: HistoryArchive): Result<HistoryArchive> = synchronized(historyLock) { runCatching {
+    internal fun reconcileArchive(changes: List<ArchiveChange>): Result<HistoryArchive> = synchronized(historyLock) { runCatching {
         val durable = archive().getOrThrow()
         val pending = pendingExternal().getOrThrow()
-        val next = reconcileHistoryArchive(base,local,durable,shareManualTitles)
-        var merged=next
+        val sharing=shareManualTitles
+        var merged=changes.fold(durable) { archive, change -> change.apply(archive,sharing) }
         for(item in pending.sortedBy { it.created }) {
             val existing=merged.history.firstOrNull { it.id==item.id && it.provider==item.provider }
             if(existing!=null && existing.created>=item.created) continue
             if(merged.trash.any { it.transcript.id==item.id && it.transcript.provider==item.provider && it.deletedAt>=item.created }) continue
-            val resolved=merged.retrieved(item,shareManualTitles)
+            val resolved=merged.retrieved(item,sharing)
             merged=merged.copy(history=(listOf(resolved)+merged.history.filterNot { it.id==item.id && it.provider==item.provider }).sortedByDescending { it.created })
         }
-        if (merged != durable || pending.isNotEmpty()) {
+        // SharedPreferences can update its in-memory state even on a failed
+        // disk commit. A retried mutation must attempt the disk write again.
+        if (changes.isNotEmpty() || merged != durable || pending.isNotEmpty()) {
             check(saveArchive(merged,pending))
             AutomationRuntime.notifyHistoryChanged()
         }

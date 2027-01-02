@@ -125,4 +125,83 @@ final class HistoryTitlesTests:XCTestCase {
         XCTAssertEqual(archive.history[0].displayTitle,"New")
         XCTAssertEqual(archive.history[1],b)
     }
+
+    func testExplicitGroupOperationsReachUnseenDurableHistoryAndTrashEvenWhenSourceAlreadyBlank() throws {
+        let a=item(.tube),unrelated=item(.ai,video:other)
+        var b=item(.free,"B",20),c=item(.clean,"C",30)
+        b.manualTitle="Old"; b.manualTitleEdited=date(15)
+        c.manualTitle="Other"; c.manualTitleEdited=date(25)
+        let base=HistoryArchive(history:[a])
+        var durable=HistoryArchive(history:[a,b,c,unrelated])
+        durable.moveToTrash(c.id,now:date(40))
+        let directory=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:directory) }
+        let path=directory.appendingPathComponent("history.json")
+        try HistoryFiles.write(JSONEncoder().encode(durable),to:path)
+        let reset=HistoryTitleEdit(item:a,value:nil,sharing:true,now:date(50))
+        let committed=try HistoryRepository.commit(path:path,changes:[HistoryChange(base:base,local:reset.applying(to:base),titleEdit:reset)],sharing:false)
+        XCTAssertNil(committed.history.first{$0.id==b.id}?.manualTitle)
+        XCTAssertNil(committed.trash[0].transcript.manualTitleEdited)
+        XCTAssertEqual(committed.trash[0].transcript.title,"C")
+        XCTAssertEqual(committed.trash[0].id,durable.trash[0].id)
+        XCTAssertEqual(committed.trash[0].deletedAt,date(40))
+        XCTAssertEqual(committed.history.first{$0.id==unrelated.id},unrelated)
+        let edit=HistoryTitleEdit(item:a,value:"Shared",sharing:true,now:date(60))
+        let edited=try HistoryRepository.commit(path:path,changes:[HistoryChange(base:base,local:edit.applying(to:base),titleEdit:edit)],sharing:false)
+        XCTAssertTrue(edited.history.filter{$0.video==video}.allSatisfy{$0.manualTitle=="Shared" && $0.manualTitleEdited==date(60)})
+        XCTAssertEqual(edited.trash[0].transcript.manualTitle,"Shared")
+        let individual=HistoryTitleEdit(item:a,value:"Only A",sharing:false,now:date(70))
+        let independent=try HistoryRepository.commit(path:path,changes:[HistoryChange(base:base,local:individual.applying(to:base),titleEdit:individual)],sharing:true)
+        XCTAssertEqual(independent.history.first{$0.id==a.id}?.manualTitle,"Only A")
+        XCTAssertEqual(independent.history.first{$0.id==b.id}?.manualTitle,"Shared")
+        XCTAssertEqual(independent.trash,edited.trash)
+        XCTAssertEqual(try HistoryRepository.read(path),independent)
+    }
+
+    func testCommitUsesCurrentPreferenceAndFreshestAutomaticFallback() {
+        var a=item(.tube);a.manualTitle="Shared";a.manualTitleEdited=date(20)
+        let base=HistoryArchive(history:[a])
+        let raw=item(.free,video,40)
+        var local=base,newer=base
+        local.insert(base.resolved(raw,sharing:true))
+        var fresh=item(.tube,"New automatic",30);fresh.manualTitle=a.manualTitle;fresh.manualTitleEdited=a.manualTitleEdited
+        newer.insert(fresh)
+        let committed=HistoryChange(base:base,local:local).applying(to:newer,sharing:false)
+        XCTAssertNil(committed.history.first{$0.id==raw.id}?.manualTitle)
+        XCTAssertEqual(committed.history.first{$0.id==raw.id}?.title,"New automatic")
+        var localOff=base;localOff.insert(base.resolved(raw,sharing:false))
+        let enabled=HistoryChange(base:base,local:localOff).applying(to:base,sharing:true)
+        XCTAssertEqual(enabled.history.first{$0.id==raw.id}?.manualTitle,"Shared")
+    }
+
+    func testLateFreshMetadataFollowsSameRetrievalThroughTrashAndRestore() {
+        var a=item(.tube,video);a.titleNeedsLookup=true
+        let base=HistoryArchive(history:[a])
+        var moved=base;moved.moveToTrash(a.id,now:date(30))
+        var fresh=a;fresh.title="Fresh";fresh.titleNeedsLookup=nil
+        let updated=HistoryChange(base:base,local:HistoryArchive(history:[fresh])).applying(to:moved,sharing:true)
+        XCTAssertEqual(updated.trash[0].transcript,fresh)
+        XCTAssertEqual(updated.trash[0].deletedAt,moved.trash[0].deletedAt)
+        var updatedTrash=moved;updatedTrash.trash[0].transcript=fresh
+        var restored=moved;restored.restore(moved.trash[0].id)
+        XCTAssertEqual(HistoryChange(base:moved,local:updatedTrash).applying(to:restored,sharing:true).history,[fresh])
+        var removed=moved;removed.trash.removeAll()
+        XCTAssertEqual(HistoryChange(base:moved,local:restored).applying(to:removed,sharing:true),removed)
+        var fallback=base;fallback.history[0].title="Old fallback"
+        let durable=HistoryArchive(history:[fresh])
+        XCTAssertEqual(HistoryChange(base:base,local:fallback).applying(to:durable,sharing:true),durable)
+    }
+
+    func testQueuedGroupEditThenRetrievalWithSharingOffDoesNotRenameNewProvider() {
+        let a=item(.tube)
+        let base=HistoryArchive(history:[a])
+        let edit=HistoryTitleEdit(item:a,value:"Shared",sharing:true,now:date(20))
+        let edited=edit.applying(to:base)
+        let b=edited.resolved(item(.free,"B",30),sharing:false)
+        var local=edited;local.insert(b)
+        let changes=[HistoryChange(base:base,local:edited,titleEdit:edit),HistoryChange(base:edited,local:local)]
+        let committed=changes.reduce(base){$1.applying(to:$0,sharing:false)}
+        XCTAssertEqual(committed.history.first{$0.id==a.id}?.manualTitle,"Shared")
+        XCTAssertNil(committed.history.first{$0.id==b.id}?.manualTitle)
+    }
 }
