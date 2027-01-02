@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.9.3 — Android and iOS
+
+- Edit video titles in the transcript viewer or History, reset to automatic titles, and optionally share manual titles across provider entries. Preserve separate transcripts and title metadata through refresh, Trash, restoration and concurrent requests.
+- Show retrieval date, time and actual provider in History and transcript details, plus deletion date and time in Trash. Recover missing iOS video titles.
+- Both: native offline EN/RU Privacy pages, refined Settings descriptions and a quieter initial Transcript toolbar. Android retains swipe and accessible deletion without a persistent row delete icon.
+- iOS: automatic clipboard takeover on return to the app without dropping in-flight work, copy-setting navigation and clarified trusted callback controls.
+- Physical-device acceptance remains in #32 (task #54).
+
 ## 1.9.2 — Android and iOS
 
 - iOS: quick switching between a stored fallback profile and any single provider directly on Transcript; preserve the active selection and settings. Give video titles the full width, move compact Refresh to the provider row, and hide branding while a result is shown.
