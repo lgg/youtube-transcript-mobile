@@ -33,6 +33,16 @@
       "screenshotURLs": [],
       "versions": [
         {
+          "version": "1.9.3",
+          "buildVersion": "10",
+          "date": "2027-01-02",
+          "localizedDescription": "Device IPA for personal re-signing or LiveContainer. iOS 16+. Stable release. Additional device and integration acceptance is tracked in #32. See CHANGELOG.md. Verified build: 53237543537.",
+          "downloadURL": "https://github.com/lgg/youtube-transcript-mobile/releases/download/ios-v1.9.3/YouTubeTranscript-iOS-1.9.3.ipa",
+          "size": 1314713,
+          "sha256": "68897af453d138de7882a0d3e05435ba44f18a2f317915b8d0b17ff679acf45c",
+          "minOSVersion": "16.0"
+        },
+        {
           "version": "1.9.2",
           "buildVersion": "9",
           "date": "2026-12-29",
@@ -79,11 +89,11 @@
           "NSLocalNetworkUsageDescription": "Connect to a transcript provider you configure on your local network."
         }
       },
-      "version": "1.9.2",
-      "versionDate": "2026-12-29",
-      "versionDescription": "Device IPA for personal re-signing or LiveContainer. iOS 16+. Stable release. Additional device and integration acceptance is tracked in #32. See CHANGELOG.md. Verified build: 52499427645.",
-      "downloadURL": "https://github.com/lgg/youtube-transcript-mobile/releases/download/ios-v1.9.2/YouTubeTranscript-iOS-1.9.2.ipa",
-      "size": 1200362
+      "version": "1.9.3",
+      "versionDate": "2027-01-02",
+      "versionDescription": "Device IPA for personal re-signing or LiveContainer. iOS 16+. Stable release. Additional device and integration acceptance is tracked in #32. See CHANGELOG.md. Verified build: 53237543537.",
+      "downloadURL": "https://github.com/lgg/youtube-transcript-mobile/releases/download/ios-v1.9.3/YouTubeTranscript-iOS-1.9.3.ipa",
+      "size": 1314713
     }
   ],
   "news": []
