@@ -73,6 +73,30 @@ final class Review151Tests: XCTestCase {
         XCTAssertTrue(archive.trash.isEmpty)
     }
 
+    func testStaleWindowCannotResurrectDeletedOrReplaceNewerResult() {
+        let start=Date(timeIntervalSince1970:1_000_000)
+        var old=item(a,date:start)
+        old.title="Historical";old.titleNeedsLookup=true
+        old.manualTitle="Custom";old.manualTitleEdited=start
+        let unrelated=item(b,date:start.addingTimeInterval(1))
+        let base=HistoryArchive(history:[old])
+        var trashed=base
+        trashed.moveToTrash(old.id,now:start.addingTimeInterval(5))
+        var fresh=old;fresh.title="Fresh";fresh.titleNeedsLookup=nil
+        let enriched=HistoryArchive(history:[fresh])
+        var expected=trashed;expected.trash[0].transcript=fresh
+        XCTAssertEqual(enriched.reconciled(from:base,onto:trashed),expected)
+        var removed=trashed;removed.trash.removeAll()
+        XCTAssertEqual(enriched.reconciled(from:base,onto:removed),removed)
+        var newest=Transcript(video:a,provider:old.provider,title:"Newest",plain:"new captions",timed:nil,language:nil,date:start.addingTimeInterval(10))
+        newest.manualTitle=old.manualTitle;newest.manualTitleEdited=old.manualTitleEdited
+        let durable=HistoryArchive(history:[newest,unrelated])
+        XCTAssertEqual(enriched.reconciled(from:base,onto:durable),durable)
+        let result=trashed.reconciled(from:base,onto:durable)
+        XCTAssertEqual(result.history,durable.history)
+        XCTAssertEqual(result.trash,trashed.trash)
+    }
+
     func testEmbeddedShortcutIconPreservesWorkflowActions() throws {
         let image=Data([137,80,78,71,13,10,26,10,0])
         func plist(_ bytes: Data) throws -> [String:Any] {

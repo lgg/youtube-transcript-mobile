@@ -32,6 +32,26 @@ final class ProviderSelectionStateTests:XCTestCase {
         XCTAssertEqual(ProviderSelectionState(store:store,catalog:catalog),relaunched)
     }
 
+    func testOpeningHistorySelectsActualProviderWithoutReplacingFallbackConfiguration() {
+        var state=ProviderSelectionState()
+        let catalog=Provider.allCases
+        XCTAssertTrue(state.replaceOrder([.tube,.free],catalog:catalog))
+        XCTAssertTrue(state.setTimeout(45))
+        let original=state
+        state.selectHistoryProvider(.clean,catalog:catalog)
+        XCTAssertEqual(state.selected,.clean)
+        XCTAssertEqual(state.chain,original.chain)
+        XCTAssertEqual(state.profiles,original.profiles)
+        XCTAssertEqual(state.activeProfile,original.activeProfile)
+        XCTAssertEqual(state.order,original.order)
+        XCTAssertEqual(state.timeout,original.timeout)
+        XCTAssertTrue(state.setMode(false))
+        state.selectHistoryProvider(.tube,catalog:catalog)
+        XCTAssertEqual(state.selected,.tube)
+        XCTAssertFalse(state.chain)
+        XCTAssertEqual(state.order,original.order)
+    }
+
     func testDeletingActiveCustomSingleProviderNotInChainRequiresInvalidation() {
         let custom=Provider.custom(UUID())
         var state=ProviderSelectionState()

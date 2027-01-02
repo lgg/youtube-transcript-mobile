@@ -31,6 +31,17 @@ class AutomationTest {
         assertEquals(item.plain,JSONObject(AutomationRequest(id,format=AutomationFormat.JSON).render(item)).getString("text"))
         assertThrows(TranscriptException::class.java) { AutomationRequest(id,format=AutomationFormat.TIMED).render(item) }
     }
+    @Test fun jsonUsesEffectiveTitleWithoutChangingIdentityOrCaptions() {
+        val original=Transcript(id,Provider.FREE,"Automatic","text",null)
+        val named=original.copy(manualTitle="Custom",manualTitleEdited=10)
+        val request=AutomationRequest(id,format=AutomationFormat.JSON)
+        val json=JSONObject(request.render(named))
+        assertEquals("Custom",json.getString("title"))
+        assertEquals(id,json.getString("video_id"))
+        assertEquals(original.provider.label,json.getString("provider"))
+        assertEquals(original.plain,json.getString("text"))
+        assertEquals("Automatic",JSONObject(request.render(named.copy(manualTitle=null,manualTitleEdited=null))).getString("title"))
+    }
     @Test fun explicitSelectionAndResultRequirements() {
         val plain=Transcript(id,Provider.FREE,"Test","text",null)
         val timed=plain.copy(timed="[00:00:00.000] text")
