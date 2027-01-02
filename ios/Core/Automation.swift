@@ -29,7 +29,7 @@ struct AutomationRequest: Codable, Equatable {
             return text
         case .json:
             let value: [String:Any] = ["video_id":item.video, "provider":item.providerName ?? item.provider.rawValue,
-                "title":item.title, "text":item.plain, "timed":item.usableTimedText as Any? ?? NSNull(),
+                "title":item.displayTitle, "text":item.plain, "timed":item.usableTimedText as Any? ?? NSNull(),
                 "language":item.language as Any? ?? NSNull(), "request_id":requestID as Any? ?? NSNull()]
             let data = try JSONSerialization.data(withJSONObject:value,options:[.sortedKeys])
             return String(decoding:data,as:UTF8.self)

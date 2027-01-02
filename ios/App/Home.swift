@@ -16,7 +16,7 @@ private struct TranscriptOutput {
     let filename: String
     init(transcript:Transcript,timed:Bool,text:String) {
         self.text=text
-        filename=TranscriptFileName.make(video:transcript.video,title:transcript.title,timed:timed)
+        filename=TranscriptFileName.make(video:transcript.video,title:transcript.displayTitle,timed:timed)
     }
 }
 private struct SharedTranscriptFile: Identifiable {
@@ -76,6 +76,9 @@ struct Home: View {
     let isSelected: Bool
     var links: [MainDestination] = []
     var navigate: (MainDestination)->Void = {_ in}
+    var openCopySettings: () -> Void = {}
+    @State private var editingTitle: Transcript?
+    @State private var titleDraft=""
     @State private var timed = false
     @State private var page = 0
     @State private var export = false
@@ -90,6 +93,7 @@ struct Home: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var inputFocused: Bool
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.locale) private var locale
     private var output: String { guard let t = model.result else { return "" }; return timed ? t.usableTimedText ?? "" : t.plain }
     private var canOutput: Bool { !output.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty }
     private var chunks: [String] {
@@ -180,6 +184,17 @@ struct Home: View {
             }.buttonStyle(.borderedProminent).tint(.primary).foregroundColor(Color(uiColor:.systemBackground))
                 .disabled(model.input.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
                 .frame(maxWidth:.infinity)
+            if model.automationCopy {
+                Text("The result will be automatically copied to the clipboard when ready.").font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth:.infinity)
+            } else {
+                let hint=model.translate("The result will be displayed when ready. Enable automatic clipboard copying in [Settings](transcript-settings://copy)")
+                Text((try? AttributedString(markdown:hint)) ?? AttributedString(hint))
+                    .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth:.infinity)
+                    .environment(\.openURL,OpenURLAction { url in
+                        guard url.absoluteString=="transcript-settings://copy" else { return .discarded }
+                        inputFocused=false; openCopySettings(); return .handled
+                    })
+            }
         }
         if !model.busy && !model.status.isEmpty {
             Text(model.status).foregroundStyle(.secondary).font(.footnote)
@@ -190,13 +205,20 @@ struct Home: View {
         let source = transcript.providerName ?? model.name(transcript.provider)
         let language = transcript.language.map { " · " + $0 } ?? ""
         return VStack(alignment:.leading,spacing:4) {
-            Text(transcript.title).font(.title3.bold())
-                .frame(maxWidth:.infinity,alignment:.leading)
-                .fixedSize(horizontal:false,vertical:true)
-                .accessibilityAddTraits(.isHeader)
-            HStack(alignment:.center,spacing:8) {
-                Text(source + language).font(.subheadline).foregroundStyle(.secondary)
+            HStack(spacing:4) {
+                Button { titleDraft=transcript.displayTitle; editingTitle=transcript } label: {
+                    Image(systemName:"pencil").foregroundStyle(.secondary).frame(width:44,height:44)
+                }.buttonStyle(.plain).accessibilityLabel("Edit video title").disabled(model.historyReadFailed)
+                Text(transcript.displayTitle).font(.title3.bold())
                     .frame(maxWidth:.infinity,alignment:.leading)
+                    .fixedSize(horizontal:false,vertical:true)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            HStack(alignment:.center,spacing:8) {
+                VStack(alignment:.leading,spacing:4) {
+                    Text(source + language).font(.subheadline).foregroundStyle(.secondary)
+                    (Text("Retrieved") + Text(" · "+historyTimestamp(transcript.date,locale:locale))).font(.caption).foregroundStyle(.secondary)
+                }.frame(maxWidth:.infinity,alignment:.leading)
                 Button { inputFocused=false; model.run(refresh:true) } label: {
                     Label("Refresh",systemImage:"arrow.clockwise")
                         .font(.footnote.weight(.medium)).foregroundStyle(.secondary)
@@ -313,7 +335,8 @@ struct Home: View {
             GeometryReader { geometry in
                 ScrollView { scrollContent(height:geometry.size.height) }
                     .scrollDismissesKeyboard(.interactively)
-            }.navigationTitle("Transcript").navigationBarTitleDisplayMode(.inline)
+            }.navigationTitle(model.result==nil ? Text("") : Text("Transcript")).navigationBarTitleDisplayMode(.inline)
+            .toolbar(.visible,for:.navigationBar)
             .toolbar {
                 ToolbarItemGroup(placement:.navigationBarTrailing) { DestinationActions(destinations:links,open:navigate) }
                 ToolbarItemGroup(placement:.keyboard) { Spacer(); Button("Done") { inputFocused=false } }
@@ -327,11 +350,23 @@ struct Home: View {
             exportSnapshot=nil
         }
         .sheet(item:$sharedFile) { file in TranscriptShareSheet(file:file) }
+        .sheet(item:$editingTitle) { item in
+            NavigationStack {
+                Form {
+                    TextField("Video title",text:$titleDraft)
+                    Button("Reset to automatic title") { model.editTitle(item,value:nil); editingTitle=nil }
+                }.navigationTitle("Edit video title").navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement:.cancellationAction) { Button("Cancel") { editingTitle=nil } }
+                    ToolbarItem(placement:.confirmationAction) { Button("Save") { model.editTitle(item,value:titleDraft); editingTitle=nil }.disabled(titleDraft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty) }
+                }
+            }
+        }
     }
 
     var body: some View {
         exportContent
-        .onChange(of:model.result) { _ in resetCopyFeedback(); page=0; timed=false; inputFocused=false }
+        .onChange(of:model.result.map { TranscriptCopyTarget($0,timed:false,text:$0.plain) }) { _ in resetCopyFeedback(); page=0; timed=false; inputFocused=false }
         .onChange(of:model.busy) { active in
             if active { resetCopyFeedback(); inputFocused=false; page=0; timed=false }
             else if isSelected && scenePhase == .active { model.inspectClipboard() }
@@ -344,7 +379,10 @@ struct Home: View {
         }
         .onChange(of:scenePhase) { phase in
             if phase == .active && isSelected { model.inspectClipboard() }
-            else { resetCopyFeedback() }
+            else { resetCopyFeedback(); model.suspendClipboardInspection() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for:UIApplication.didBecomeActiveNotification)) { _ in
+            if isSelected { model.inspectClipboard() }
         }
         .onReceive(NotificationCenter.default.publisher(for:UIPasteboard.changedNotification)) { _ in
             if isSelected && scenePhase == .active { model.inspectClipboard() }

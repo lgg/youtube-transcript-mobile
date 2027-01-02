@@ -6,14 +6,15 @@ import UIKit
     @State private var destination:MainDestination = .transcript
     @State private var settingsTab:SettingsTab = .general
     @State private var settingsQuery=""
+    @State private var copySettingRequest:UUID?
     @State private var navigation=MainNavigationPreferences.decode(UserDefaults.standard.data(forKey:"navigationPreferencesV1"))
     @ViewBuilder private func destinationView(_ value:MainDestination) -> some View {
         let links=navigation.fallbacks(from:value)
         switch value {
         case .guide: GuideView(links:links,navigate:{destination=$0})
-        case .transcript: Home(model:model,isSelected:destination == .transcript,links:links,navigate:{destination=$0})
+        case .transcript: Home(model:model,isSelected:destination == .transcript,links:links,navigate:{destination=$0},openCopySettings:{settingsTab = .features; settingsQuery=""; copySettingRequest=UUID(); destination = .settings})
         case .history: HistoryView(model:model,open:{destination = .transcript},isSelected:destination == .history,links:links,navigate:{destination=$0})
-        case .settings: SettingsView(model:model,navigation:$navigation,openGuide:{destination = .guide},links:links,navigate:{destination=$0},activeTab:$settingsTab,query:$settingsQuery)
+        case .settings: SettingsView(model:model,navigation:$navigation,openGuide:{destination = .guide},links:links,navigate:{destination=$0},activeTab:$settingsTab,query:$settingsQuery,copySettingRequest:$copySettingRequest)
         }
     }
     private var navigationRoot: some View {

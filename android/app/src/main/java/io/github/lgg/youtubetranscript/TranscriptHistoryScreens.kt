@@ -3,6 +3,8 @@ package io.github.lgg.youtubetranscript
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.stateDescription
@@ -39,8 +41,7 @@ internal fun History(model: TranscriptModel,copy: (String)->Boolean,open: (Trans
     val active=feedback.target!=null
     val copiedLabel=stringResource(R.string.copied)
     val copyLabel=stringResource(R.string.copy_transcript)
-    val locale = LocalConfiguration.current.locales[0]
-    val dateFormat = remember(locale) { DateFormat.getDateInstance(DateFormat.MEDIUM,locale) }
+    val deleteLabel=stringResource(R.string.move_to_trash)
     LaunchedEffect(token,active) { if(active) {delay(1400);feedback=feedback.expire(token)} }
     if(confirmClear) AlertDialog(
         onDismissRequest={confirmClear=false},title={Text(stringResource(R.string.move_all_trash))},
@@ -101,12 +102,11 @@ internal fun History(model: TranscriptModel,copy: (String)->Boolean,open: (Trans
                                 }
                             }
                         }
-                        Column(Modifier.weight(1f).clickable {open(item)}.padding(vertical=4.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                        Column(Modifier.weight(1f).clickable {open(item)}.semantics { if(!model.historyReadFailed && !model.historyRetrying) customActions=listOf(CustomAccessibilityAction(deleteLabel) { model.delete(item); true }) }.padding(vertical=4.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                             Text(displayVideoTitle(item),style=MaterialTheme.typography.titleSmall,maxLines=2,overflow=TextOverflow.Ellipsis)
                             Text(item.plain.take(180),style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=2,overflow=TextOverflow.Ellipsis)
-                            Text(item.provider.label+" · "+dateFormat.format(Date(item.created)),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(listOfNotNull(historyTimestamp(item.created),item.provider.label).joinToString(" · "),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
                         }
-                        CompactIcon(R.drawable.ic_trash,R.string.move_to_trash,!model.historyReadFailed && !model.historyRetrying,MaterialTheme.colorScheme.error) {model.delete(item)}
                     }
                 }
             }
@@ -118,8 +118,6 @@ internal fun History(model: TranscriptModel,copy: (String)->Boolean,open: (Trans
 internal fun TrashScreen(model: TranscriptModel) {
     var confirmEmpty by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<DeletedTranscript?>(null) }
-    val locale=LocalConfiguration.current.locales[0]
-    val dates=remember(locale){DateFormat.getDateInstance(DateFormat.MEDIUM,locale)}
     LaunchedEffect(Unit){model.expireTrash()}
     if(confirmEmpty || pending!=null) AlertDialog(onDismissRequest={confirmEmpty=false;pending=null},
         title={Text(stringResource(if(confirmEmpty) R.string.empty_trash_confirm else R.string.permanent_delete))},
@@ -139,7 +137,7 @@ internal fun TrashScreen(model: TranscriptModel) {
                 SectionCard {
                     Text(displayVideoTitle(entry.transcript),style=MaterialTheme.typography.titleSmall)
                     Text(entry.transcript.plain.take(180),maxLines=2,overflow=TextOverflow.Ellipsis,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(stringResource(R.string.deleted_date,dates.format(Date(entry.deletedAt))),style=MaterialTheme.typography.labelSmall)
+                    Text(historyTimestamp(entry.deletedAt)?.let { stringResource(R.string.deleted_date,it) } ?: stringResource(R.string.deleted_label),style=MaterialTheme.typography.labelSmall)
                     Row(verticalAlignment=Alignment.CenterVertically) {
                         TextButton(onClick={model.restoreTrash(entry.id)},enabled=!model.historyReadFailed && !model.historyRetrying) { Text(stringResource(R.string.restore)) }
                         Spacer(Modifier.weight(1f))

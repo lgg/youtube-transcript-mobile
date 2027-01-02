@@ -47,6 +47,9 @@ struct SettingsView: View {
     var navigate: (MainDestination)->Void = {_ in}
     @Binding var activeTab:SettingsTab
     @Binding var query:String
+    @Binding var copySettingRequest:UUID?
+    @State private var highlightCopy=false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var index=SettingsSearchIndex()
     @State private var indexedLocales:[String]=[]
     @Environment(\.scenePhase) private var scenePhase
@@ -93,7 +96,9 @@ struct SettingsView: View {
             Picker("Automatically empty Trash",selection:$model.trashRetention) {
                 Text("7 days").tag(TrashRetention.seven); Text("30 days").tag(TrashRetention.thirty); Text("90 days").tag(TrashRetention.ninety); Text("Never").tag(TrashRetention.never)
             }
-            Text("Each item expires based on when it was deleted, not when the Trash was last emptied. Cleanup runs while the app is open.").font(.caption).foregroundStyle(.secondary)
+            Text("Each item expires based on when it was deleted, not when the Trash was last emptied. Cleanup runs while the app is open").font(.caption).foregroundStyle(.secondary)
+            NativeSwitch("Share manual video titles across providers",isOn:$model.shareManualTitles)
+            Text("Apply manual title edits to entries for the same video across providers").font(.caption).foregroundStyle(.secondary)
         }
     }
 
@@ -109,7 +114,7 @@ struct SettingsView: View {
                     Image(systemName:"chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
                 }.foregroundStyle(.primary)
             }
-            Link("Privacy",destination:URL(string:"https://github.com/lgg/youtube-transcript-mobile/blob/master/docs/privacy.md")!)
+            NavigationLink("Privacy") { PrivacyView() }
         }
     }
 
@@ -134,7 +139,7 @@ struct SettingsView: View {
                         .buttonStyle(.borderless).disabled(navigation.order.last==destination).accessibilityLabel("Move down")
                 }
             }.onMove { navigation.reorder(from:$0,to:$1) }
-            Text("Keep at least two tabs visible, or hide the entire tab bar.").font(.caption).foregroundStyle(.secondary)
+            Text("Keep at least two tabs visible, or hide the entire tab bar").font(.caption).foregroundStyle(.secondary)
             Button("Reset navigation") { navigation=MainNavigationPreferences() }
         }
     }
@@ -143,7 +148,7 @@ struct SettingsView: View {
         Section("Quick access") {
             NativeSwitch("Automatically paste YouTube links",isOn:$model.autoPaste)
             NativeSwitch("Automatically get transcript after pasting",isOn:$model.autoFetch).disabled(!model.autoPaste)
-            Text("New clipboard links replace the current link. When automatic retrieval is enabled, the detected link is sent to your configured providers after you allow paste.").font(.caption).foregroundStyle(.secondary)
+            Text("New clipboard links replace the current link. When automatic retrieval is enabled, the detected link is sent to your configured providers after you allow paste").font(.caption).foregroundStyle(.secondary)
         }
     }
 
@@ -153,15 +158,25 @@ struct SettingsView: View {
             NativeSwitch("Automatically process deep links",isOn:$model.automationLinks)
             NativeSwitch("Automatically process shared links",isOn:$model.automationShares)
             NativeSwitch("Allow automatic result copy",isOn:$model.automationCopy)
+                .id("copy-setting")
+                .listRowBackground(highlightCopy ? Color(uiColor:.tertiarySystemFill) : Color(uiColor:.secondarySystemGroupedBackground))
             NativeSwitch("Allow trusted result callbacks",isOn:$model.automationCallbacks)
+            Text("Return transcript results to Shortcuts or other trusted apps via callback URLs").font(.caption).foregroundStyle(.secondary)
             if model.automationCallbacks {
                 NativeSwitch("Allow system Shortcuts callbacks",isOn:$model.automationSystemCallbacks)
                 TextField("Completion shortcut name (optional)",text:$model.completionShortcutName)
-                Text("A completion shortcut receives status metadata. Enable automatic copy to pass the full text through the clipboard. Configure Open App in that shortcut to return to a chosen app.").font(.caption).foregroundStyle(.secondary)
-                TextEditor(text:$model.trustedCallbacks).frame(minHeight:70)
-                    .accessibilityLabel("Trusted callback URLs")
-                    .textInputAutocapitalization(.never).autocorrectionDisabled()
-                Text("One exact destination per line, including its query parameters. Only authorize apps and workflows you trust with transcript text.").font(.caption).foregroundStyle(.secondary)
+                Text("A completion shortcut receives status metadata. Enable automatic copy to pass the full text through the clipboard. Configure Open App in that shortcut to return to a chosen app").font(.caption).foregroundStyle(.secondary)
+                Text("Trusted callback URLs").font(.subheadline.weight(.medium))
+                ZStack(alignment:.topLeading) {
+                    TextEditor(text:$model.trustedCallbacks).frame(minHeight:70)
+                        .accessibilityLabel("Trusted callback URLs")
+                        .accessibilityHint("Enter one callback URL per line")
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    if model.trustedCallbacks.isEmpty {
+                        Text("Enter one callback URL per line").foregroundStyle(.tertiary).padding(.top,8).padding(.leading,5).allowsHitTesting(false).accessibilityHidden(true)
+                    }
+                }
+                Text("One exact destination per line, including its query parameters. Only authorize apps and workflows you trust with transcript text").font(.caption).foregroundStyle(.secondary)
             }
         }
     }
@@ -205,7 +220,7 @@ struct SettingsView: View {
             }.onMove { from,to in var next=model.order; next.move(fromOffsets:from,toOffset:to); model.setProviderOrder(next) }
         } header: {
             HStack { Text("Active chain"); Spacer(); Text("\(model.order.count)/10").monospacedDigit() }
-        } footer: { Text("Providers are tried in order. Use Edit to drag and reorder.") }
+        } footer: { Text("Providers are tried in order. Use Edit to drag and reorder") }
     }
 
     private var availableProvidersSection: some View {
@@ -282,7 +297,18 @@ struct SettingsView: View {
     private var settingsForms: some View {
         ZStack {
             ForEach(SettingsTab.allCases) { tab in
-                Form { ForEach(SettingsGroup.allCases.filter{$0.tab==tab}) { settingsSection($0) } }
+                ScrollViewReader { proxy in
+                    Form { ForEach(SettingsGroup.allCases.filter{$0.tab==tab}) { settingsSection($0) } }
+                        .task(id:copySettingRequest) {
+                            guard tab == .features,copySettingRequest != nil else { return }
+                            await Task.yield()
+                            guard !Task.isCancelled else { return }
+                            withAnimation(reduceMotion ? nil : .easeInOut) { proxy.scrollTo("copy-setting",anchor:.center); highlightCopy=true }
+                            do { try await Task.sleep(nanoseconds:1_800_000_000) } catch { return }
+                            withAnimation(reduceMotion ? nil : .easeInOut) { highlightCopy=false }
+                            copySettingRequest=nil
+                        }
+                }
                     .opacity(query.isEmpty && tab==activeTab ? 1 : 0)
                     .allowsHitTesting(query.isEmpty && tab==activeTab)
                     .accessibilityHidden(!query.isEmpty || tab != activeTab)

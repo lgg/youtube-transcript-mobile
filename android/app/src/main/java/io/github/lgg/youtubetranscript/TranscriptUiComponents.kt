@@ -76,7 +76,7 @@ internal fun CompactIcon(drawable: Int,label: Int,enabled: Boolean=true,tint: Co
 
 @Composable
 internal fun displayVideoTitle(item: Transcript): String =
-    normalizedVideoTitle(item.title,item.id) ?: stringResource(R.string.video_fallback,item.id)
+    item.displayTitle
 
 internal tailrec fun Context.findActivity(): Activity? = when(this) {
     is Activity -> this
@@ -88,4 +88,15 @@ internal tailrec fun Context.findActivity(): Activity? = when(this) {
 internal fun HistoryWarning(model: TranscriptModel) {
     Text(stringResource(if(model.historyReadFailed) R.string.history_read_failed else R.string.history_error),color=MaterialTheme.colorScheme.error)
     TextButton(onClick=model::retryHistory,enabled=model.ready && !model.historyRetrying) { Text(stringResource(if(model.historyReadFailed) R.string.retry_read_history else R.string.retry_history)) }
+}
+
+@Composable
+internal fun historyTimestamp(value:Long): String? {
+    if(value<=0L) return null
+    val context=androidx.compose.ui.platform.LocalContext.current
+    val locale=androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    val date=java.util.Date(value)
+    val day=java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM,locale).format(date)
+    val time=android.text.format.DateFormat.getTimeFormat(context).format(date)
+    return "$day · $time"
 }

@@ -120,6 +120,9 @@ class Storage(context: Context) {
         return automationBackground && token.isNotEmpty() && candidate!=null && candidate.length==token.length &&
             java.security.MessageDigest.isEqual(token.toByteArray(Charsets.UTF_8),candidate.toByteArray(Charsets.UTF_8))
     }
+    var shareManualTitles: Boolean
+        get() = prefs.getBoolean("shareManualTitles",true)
+        set(value) { prefs.edit { putBoolean("shareManualTitles",value) } }
     var trashRetention: Int
         get() = prefs.getInt("trashRetention",30).takeIf { it in trashRetentionChoices } ?: 30
         set(value) { require(value in trashRetentionChoices); prefs.edit { putInt("trashRetention",value) } }
@@ -156,11 +159,8 @@ class Storage(context: Context) {
         editor.putString("key_"+provider.name,encoded)
         editor.commit()
     }.getOrDefault(false) }
-    private fun decodeItem(it: JSONObject): Transcript =
-        Transcript(it.getString("id"),resolveProvider(it.getString("provider")) ?: Provider.historical(it.getString("provider"),it.optString("providerLabel","Custom provider")),it.getString("title"),it.getString("plain"),if(it.isNull("timed")) null else it.getString("timed"),it.getLong("created"),captionLanguage(it.opt("language")),it.optBoolean("timingAbsent",false)).also { item ->
-            require(Video.parse(item.id) == item.id && item.plain.isNotBlank() && item.plain.length <= 1_000_000 && (item.timed?.length ?: 0) <= 1_000_000)
-        }
-    private fun encodeItem(item: Transcript) = JSONObject().put("id",item.id).put("provider",item.provider.name).put("providerLabel",item.provider.label).put("title",item.title).put("plain",item.plain).put("timed",item.timed ?: JSONObject.NULL).put("created",item.created).put("language",item.language ?: JSONObject.NULL).put("timingAbsent",item.timingAbsent)
+    private fun decodeItem(it:JSONObject)=decodeHistoryItem(it,::resolveProvider)
+    private fun encodeItem(item:Transcript)=encodeHistoryItem(item)
     internal fun archive(): Result<HistoryArchive> = synchronized(historyLock) { runCatching {
         val array=JSONArray(records.getString("items","[]"))
         val deleted=JSONArray(records.getString("trashV1","[]"))
@@ -188,10 +188,15 @@ class Storage(context: Context) {
     internal fun reconcileArchive(base: HistoryArchive, local: HistoryArchive): Result<HistoryArchive> = synchronized(historyLock) { runCatching {
         val durable = archive().getOrThrow()
         val pending = pendingExternal().getOrThrow()
-        val next = reconcileHistoryArchive(base,local,durable)
-        val merged = if (pending.isEmpty()) next else next.copy(
-            history=mergeHistory((next.history+pending).sortedByDescending { it.created },emptyList())
-        )
+        val next = reconcileHistoryArchive(base,local,durable,shareManualTitles)
+        var merged=next
+        for(item in pending.sortedBy { it.created }) {
+            val existing=merged.history.firstOrNull { it.id==item.id && it.provider==item.provider }
+            if(existing!=null && existing.created>=item.created) continue
+            if(merged.trash.any { it.transcript.id==item.id && it.transcript.provider==item.provider && it.deletedAt>=item.created }) continue
+            val resolved=merged.retrieved(item,shareManualTitles)
+            merged=merged.copy(history=(listOf(resolved)+merged.history.filterNot { it.id==item.id && it.provider==item.provider }).sortedByDescending { it.created })
+        }
         if (merged != durable || pending.isNotEmpty()) {
             check(saveArchive(merged,pending))
             AutomationRuntime.notifyHistoryChanged()
@@ -216,7 +221,13 @@ internal fun mergeHistory(session: List<Transcript>, stored: List<Transcript>): 
     val unique = combined.distinctBy { it.id to it.provider }.sortedByDescending { it.created }
     return unique.map { item ->
         if (normalizedVideoTitle(item.title,item.id) == null)
-            item.copy(title=knownVideoTitle(combined,item.id).orEmpty())
+            item.copy(title=knownVideoTitle(combined,item.id).orEmpty(),titleNeedsLookup=true)
         else item
     }
 }
+
+internal fun decodeHistoryItem(it:JSONObject,resolveProvider:(String)->Provider?): Transcript =
+        Transcript(it.getString("id"),resolveProvider(it.getString("provider")) ?: Provider.historical(it.getString("provider"),it.optString("providerLabel","Custom provider")),it.getString("title"),it.getString("plain"),if(it.isNull("timed")) null else it.getString("timed"),it.getLong("created"),captionLanguage(it.opt("language")),it.optBoolean("timingAbsent",false),if(it.isNull("manualTitle")) null else it.getString("manualTitle").takeIf { it.isNotBlank() },if(it.isNull("manualTitleEdited")) null else it.getLong("manualTitleEdited"),it.optBoolean("titleNeedsLookup",false)).also { item ->
+            require(Video.parse(item.id) == item.id && item.plain.isNotBlank() && item.plain.length <= 1_000_000 && (item.timed?.length ?: 0) <= 1_000_000)
+        }
+internal fun encodeHistoryItem(item:Transcript) = JSONObject().put("id",item.id).put("provider",item.provider.name).put("providerLabel",item.provider.label).put("title",item.title).put("plain",item.plain).put("timed",item.timed ?: JSONObject.NULL).put("created",item.created).put("language",item.language ?: JSONObject.NULL).put("timingAbsent",item.timingAbsent).put("manualTitle",item.manualTitle ?: JSONObject.NULL).put("manualTitleEdited",item.manualTitleEdited ?: JSONObject.NULL).put("titleNeedsLookup",item.titleNeedsLookup)

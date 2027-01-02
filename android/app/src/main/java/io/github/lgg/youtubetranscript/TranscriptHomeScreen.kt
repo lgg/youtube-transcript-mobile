@@ -171,9 +171,25 @@ internal fun MainScreen(
             scope.launch { scroll.scrollTo(readerTop.coerceIn(0,scroll.maxValue)) }
         }
         Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            Text(displayVideoTitle(result),modifier=Modifier.semantics { heading() },style=MaterialTheme.typography.headlineSmall.copy(fontWeight=FontWeight.SemiBold))
+            var editing by remember(result.id,result.provider.name) { mutableStateOf(false) }
+            var draft by remember(result.id,result.provider.name) { mutableStateOf("") }
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                IconButton(onClick={draft=result.displayTitle;editing=true},enabled=!model.historyReadFailed) {
+                    Icon(painterResource(R.drawable.ic_edit),stringResource(R.string.edit_video_title),modifier=Modifier.size(20.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text(displayVideoTitle(result),modifier=Modifier.weight(1f).semantics { heading() },style=MaterialTheme.typography.headlineSmall.copy(fontWeight=FontWeight.SemiBold))
+            }
+            if(editing) AlertDialog(onDismissRequest={editing=false},
+                title={Text(stringResource(R.string.edit_video_title))},
+                text={Column { OutlinedTextField(draft,{draft=it.take(500)},label={Text(stringResource(R.string.video_title))},modifier=Modifier.fillMaxWidth())
+                    TextButton(onClick={model.editTitle(result,null); editing=false}) {Text(stringResource(R.string.reset_video_title))} }},
+                confirmButton={TextButton(onClick={model.editTitle(result,draft);editing=false},enabled=draft.isNotBlank()) {Text(stringResource(R.string.save))}},
+                dismissButton={TextButton(onClick={editing=false}) {Text(stringResource(R.string.cancel))}})
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                Column(Modifier.weight(1f)) { SupportingText(result.provider.label + (result.language?.let { " · " + it } ?: "")) }
+                Column(Modifier.weight(1f)) {
+                    SupportingText(result.provider.label + (result.language?.let { " · " + it } ?: ""))
+                    historyTimestamp(result.created)?.let { SupportingText(stringResource(R.string.retrieved_date,it)) }
+                }
                 TextButton(onClick={model.get(true)},enabled=!model.busy && !savingKey) {
                     Icon(painterResource(R.drawable.ic_refresh),null,modifier=Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp));Text(stringResource(R.string.refresh))

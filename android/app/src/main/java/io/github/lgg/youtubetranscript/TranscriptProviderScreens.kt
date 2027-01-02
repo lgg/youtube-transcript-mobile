@@ -98,7 +98,7 @@ internal fun ProviderSettings(model: TranscriptModel,anchor: @Composable (String
             val value=chainTimeoutChoices[it.roundToInt().coerceIn(chainTimeoutChoices.indices)]
             if(model.chainEnabled) model.selectChainTimeout(value) else model.selectSingleProviderTimeout(value)
         },valueRange=0f..chainTimeoutChoices.lastIndex.toFloat(),steps=chainTimeoutChoices.size-2,enabled=editable)
-        SupportingText(stringResource(if(model.chainEnabled) R.string.chain_privacy else R.string.single_timeout_hint))
+        SupportingText(stringResource(if(model.chainEnabled) R.string.chain_privacy else R.string.single_timeout_hint).removeSuffix("."))
     }
     Row(anchor("order").fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically) {
         Text(stringResource(R.string.active_chain),style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.weight(1f))
@@ -202,15 +202,15 @@ private fun providerExtraInfo(provider: Provider): Int? = when(provider) {
 @Composable
 internal fun ProviderDetail(model: TranscriptModel,provider: Provider) {
     if(provider.requiresKey) {
-        SupportingText(stringResource(R.string.keys_intro))
+        SupportingText(stringResource(R.string.keys_intro).removeSuffix("."))
         ProviderKeyCard(model,provider)
     } else {
-        SupportingText(stringResource(if(provider.probeFailed) R.string.experimental_unavailable else R.string.experimental))
-        if(provider==Provider.TRANSCRIPTION) SupportingText(stringResource(R.string.transcription_limit))
-        if(provider==Provider.TRANSCRIBE) SupportingText(stringResource(R.string.transcribe_limit))
-        if(provider==Provider.FREE) SupportingText(stringResource(R.string.free_limit))
-        if(provider==Provider.DIGUARDIA) SupportingText(stringResource(R.string.diguardia_privacy))
-        providerExtraInfo(provider)?.let { SupportingText(stringResource(it)) }
+        SupportingText(stringResource(if(provider.probeFailed) R.string.experimental_unavailable else R.string.experimental).removeSuffix("."))
+        if(provider==Provider.TRANSCRIPTION) SupportingText(stringResource(R.string.transcription_limit).removeSuffix("."))
+        if(provider==Provider.TRANSCRIBE) SupportingText(stringResource(R.string.transcribe_limit).removeSuffix("."))
+        if(provider==Provider.FREE) SupportingText(stringResource(R.string.free_limit).removeSuffix("."))
+        if(provider==Provider.DIGUARDIA) SupportingText(stringResource(R.string.diguardia_privacy).removeSuffix("."))
+        providerExtraInfo(provider)?.let { SupportingText(stringResource(it).removeSuffix(".")) }
         ProviderWebsite(provider)
     }
 }
@@ -243,7 +243,7 @@ private fun ProviderKeyCard(model: TranscriptModel,provider: Provider) {
     }
     SectionCard {
         Text(provider.label,style=MaterialTheme.typography.titleMedium)
-        SupportingText(stringResource(if (stored) R.string.key_stored else R.string.key_not_stored))
+        SupportingText(stringResource(if (stored) R.string.key_stored else R.string.key_not_stored).removeSuffix("."))
         OutlinedTextField(
             value=key,onValueChange={key=it.take(4096)},
             label={Text(stringResource(if(stored) R.string.replace_key else R.string.api_key))},

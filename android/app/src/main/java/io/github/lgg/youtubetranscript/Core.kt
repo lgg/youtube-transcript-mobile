@@ -38,7 +38,9 @@ class Provider private constructor(val name: String, val label: String, val requ
             else throw IllegalArgumentException("Unknown provider")
     }
 }
-data class Transcript(val id: String, val provider: Provider, val title: String, val plain: String, val timed: String?, val created: Long = System.currentTimeMillis(), val language: String? = null, val timingAbsent:Boolean = timed.isNullOrBlank())
+data class Transcript(val id: String, val provider: Provider, val title: String, val plain: String, val timed: String?, val created: Long = System.currentTimeMillis(), val language: String? = null, val timingAbsent:Boolean = timed.isNullOrBlank(), val manualTitle:String? = null, val manualTitleEdited:Long? = null, val titleNeedsLookup:Boolean = false) {
+    val displayTitle: String get() = manualTitle?.takeIf { it.isNotBlank() } ?: normalizedVideoTitle(title,id) ?: id
+}
 enum class Failure { INVALID, KEY, KEY_STORAGE, NETWORK, RESPONSE, AUTH, QUOTA, PAYMENT, MISSING, UNAVAILABLE, TIMEOUT, EXHAUSTED }
 class TranscriptException(val reason: Failure): Exception()
 
@@ -127,7 +129,7 @@ internal fun filterHistory(items: List<Transcript>, query: String): List<Transcr
     val term = query.trim()
     if (term.isEmpty()) return items
     return items.filter { item ->
-        item.title.contains(term, ignoreCase = true) ||
+        item.displayTitle.contains(term, ignoreCase = true) ||
             item.id.contains(term, ignoreCase = true) ||
             item.provider.label.contains(term, ignoreCase = true) ||
             item.language?.contains(term, ignoreCase = true) == true ||
@@ -141,10 +143,8 @@ internal fun normalizedVideoTitle(value: String?, id: String): String? =
         ?.takeIf { it.isNotBlank() && it != id }
 
 internal fun knownVideoTitle(items: List<Transcript>, id: String): String? =
-    items.firstNotNullOfOrNull { if(it.id == id) normalizedVideoTitle(it.title,id) else null }
-
-internal fun applyKnownTitle(items: List<Transcript>, id: String, title: String): List<Transcript> =
-    items.map { if(it.id == id && normalizedVideoTitle(it.title,id) == null) it.copy(title=title) else it }
+    items.filter { it.id==id }.sortedWith(compareByDescending<Transcript> { it.created }.thenBy { it.provider.name })
+        .firstNotNullOfOrNull { normalizedVideoTitle(it.title,id) }
 
 internal fun parseVideoTitle(body: String, id: String): String? =
     runCatching { normalizedVideoTitle(JSONObject(body).opt("title") as? String,id) }.getOrNull()

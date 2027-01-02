@@ -119,7 +119,7 @@ private struct ShareTranscriptView: View {
             .navigationTitle("YT Transcript")
             .toolbar { ToolbarItem(placement:.cancellationAction) { Button("Close") { task?.cancel(); finish(nil) } } }
         }.fileExporter(isPresented:$exportHistory,document:historyDocument,contentType:.json,
-                       defaultFilename:transfer.map { String(TranscriptFileName.make(video:$0.transcript.video,title:$0.transcript.title,timed:false).dropLast(4))+"-history.json" } ?? "YouTube-history.json") { result in
+                       defaultFilename:transfer.map { String(TranscriptFileName.make(video:$0.transcript.video,title:$0.transcript.displayTitle,timed:false).dropLast(4))+"-history.json" } ?? "YouTube-history.json") { result in
             if case .failure = result { historyMessage=String(localized:"Could not export history file.") }
             else { historyMessage=String(localized:"Import the saved file from History in the app.") }
             historyDocument=nil

@@ -58,6 +58,7 @@ import Combine
         for work in workLedger.pending.filter({$0.channel==channel}) { cancelJob(work.id,pumpAfter:false) }
         pump()
     }
+    @Published var shareManualTitles=true { didSet { store.set(shareManualTitles,forKey:"shareManualTitles") } }
     @Published var trashRetention = TrashRetention.thirty
     private func invalidateProviderResult() {
         cancel(); result=nil
@@ -75,15 +76,15 @@ import Combine
     // Both Settings and the quick menu mutate the same persisted state, not view-local observers.
     func selectQuickProvider(_ provider: Provider) {
         var next=providerSelection
-        if next.selectProvider(provider,catalog:catalog) { applyProviderSelection(next,invalidate:true) }
+        if next.selectProvider(provider,catalog:catalog) { cancel(); applyProviderSelection(next,invalidate:false) }
     }
     func selectQuickProfile(_ id: UUID) {
         var next=providerSelection
-        if next.selectProfile(id,enableFallback:true) { applyProviderSelection(next,invalidate:true) }
+        if next.selectProfile(id,enableFallback:true) { cancel(); applyProviderSelection(next,invalidate:false) }
     }
     func setProviderMode(_ enabled:Bool) {
         var next=providerSelection
-        if next.setMode(enabled) { applyProviderSelection(next,invalidate:true) }
+        if next.setMode(enabled) { cancel(); applyProviderSelection(next,invalidate:false) }
     }
     func setProviderOrder(_ values:[Provider]) {
         var next=providerSelection
@@ -220,19 +221,21 @@ import Combine
     @Published var locale = "system"
     private var clipboardObservation = ClipboardObservation()
     private var clipboardInspection=UUID()
+    private var manualCopyRevisions:[UUID:Int]=[:]
     func suspendClipboardInspection() { clipboardInspection=UUID() }
     func inspectClipboard() {
         let board = UIPasteboard.general
         let change = board.changeCount
-        guard clipboardObservation.begin(change:change,enabled:autoPaste),!manualDraft else { return }
+        guard autoPaste,!manualDraft,clipboardObservation.lastChange != change else { return }
         clipboardInspection=UUID()
         let inspection=clipboardInspection
         board.detectPatterns(for: [.probableWebURL]) { result in
             Task { @MainActor in
-                guard self.clipboardInspection == inspection, case .success(let patterns) = result, patterns.contains(.probableWebURL),
-                      self.autoPaste, !self.manualDraft, board.changeCount == change,
-                      let text = board.string, self.clipboardInspection == inspection,
-                      board.changeCount == change,
+                guard self.clipboardInspection == inspection,self.autoPaste,!self.manualDraft,
+                      UIApplication.shared.applicationState == .active,board.changeCount == change else { return }
+                guard case .success(let patterns)=result,self.clipboardObservation.begin(change:change,enabled:true),
+                      patterns.contains(.probableWebURL) else { return }
+                guard let text = board.string,self.clipboardInspection == inspection,board.changeCount == change,
                       let id = ClipboardObservation.newVideo(in:text,replacing:self.input,manualDraft:self.manualDraft) else { return }
                 self.manualDraft=false; self.input = Video.url(id)
                 if self.autoFetch { self.run() }
@@ -253,7 +256,11 @@ import Combine
     func openHistory(_ item: Transcript) {
         suspendClipboardInspection()
         clipboardObservation.suppress(change:UIPasteboard.general.changeCount)
-        detachCurrent(); manualDraft=false; input=Video.url(item.video); result=item
+        if archive.recoverKnownTitles() { persist() }
+        let current=history.first{$0.id==item.id} ?? item
+        detachCurrent(); manualDraft=false; input=Video.url(current.video); result=current
+        var next=providerSelection; next.selectHistoryProvider(current.provider,catalog:catalog); applyProviderSelection(next,invalidate:false)
+        enrichTitle(current)
     }
     @discardableResult
     func copyText(_ text: String) -> Bool {
@@ -279,7 +286,7 @@ import Combine
     private let path = FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0].appendingPathComponent("history.json")
     private let workPath=FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0].appendingPathComponent("transcript-work-v1.json")
     init() {
-        do { durableArchive=try HistoryRepository.read(path); archive=durableArchive }
+        do { durableArchive=try HistoryRepository.read(path); archive=durableArchive; _=archive.recoverKnownTitles() }
         catch { historyReadFailed=true }
         if let d=store.data(forKey:"customProviders"),let saved=try? JSONDecoder().decode([CustomProvider].self,from:d) { customProviders=saved }
         providerSelection=ProviderSelectionState(store:store,catalog:catalog)
@@ -294,6 +301,7 @@ import Combine
         automationSystemCallbacks=store.bool(forKey:"automationSystemCallbacks")
         completionShortcutName=String((store.string(forKey:"completionShortcutName") ?? "").prefix(100))
         trustedCallbacks=String((store.string(forKey:"trustedCallbacks") ?? "").prefix(8192))
+        shareManualTitles=store.object(forKey:"shareManualTitles")==nil || store.bool(forKey:"shareManualTitles")
         trashRetention=store.object(forKey:"trashRetention").flatMap{($0 as? Int).flatMap(TrashRetention.init(rawValue:))} ?? .thirty
         expireTrash()
         loadWork()
@@ -347,7 +355,7 @@ import Combine
     @discardableResult func persist(transfers:[HistoryTransfer]=[]) -> Bool {
         guard !historyReadFailed else { return false }
         do {
-            let committed=try HistoryRepository.commit(path:path,base:durableArchive,local:archive,transfers:transfers)
+            let committed=try HistoryRepository.commit(path:path,base:durableArchive,local:archive,transfers:transfers,sharing:shareManualTitles)
             durableArchive=committed; archive=committed; historyWriteFailed=false
             return true
         } catch { historyWriteFailed=true; return false }
@@ -439,7 +447,7 @@ import Combine
     func cancelJob(_ id:UUID,pumpAfter:Bool=true,notify:Bool=true) {
         guard let work=workLedger.pending.first(where:{$0.id==id}) else { return }
         let visible=workLedger.remove(id)
-        tasks.removeValue(forKey:id)?.cancel()
+        tasks.removeValue(forKey:id)?.cancel(); manualCopyRevisions.removeValue(forKey:id)
         workStatuses.removeValue(forKey:id)
         if visible { busy=false; status="" }
         if notify,let request=work.request {
@@ -519,6 +527,7 @@ import Combine
             if let request { completion=AutomationCompletion(request:request,status:.error,payload:"storage") }
             return
         }
+        if channel == .manual { manualCopyRevisions[work.id]=UIPasteboard.general.changeCount }
         manualDraft=false; if !refresh { result=nil }; busy=true; status=translate("Queued")
         pump()
     }
@@ -551,16 +560,61 @@ import Combine
             }
         }
     }
+    private var titleWork=Set<String>()
+    private var historyTitleRecovery:Task<Void,Never>?
+    func recoverHistoryTitles() {
+        guard historyTitleRecovery==nil,!historyReadFailed else { return }
+        if archive.recoverKnownTitles() { persist() }
+        historyTitleRecovery=Task {
+            defer { historyTitleRecovery=nil }
+            for item in history where item.automaticTitle==nil || item.titleNeedsLookup==true {
+                await enrichTitleNow(item)
+            }
+        }
+    }
+    func editTitle(_ item:Transcript,value:String?) {
+        guard !historyReadFailed else { return }
+        if let value,value.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty { return }
+        let now=Date()
+        archive.setTitle(item,value:value,sharing:shareManualTitles,now:now)
+        if var visible=result,visible.video==item.video && (shareManualTitles || visible.id==item.id) {
+            if let stored=history.first(where:{$0.id==visible.id && $0.date==visible.date}) { visible=stored }
+            else { visible.manualTitle=value.map{String($0.trimmingCharacters(in:.whitespacesAndNewlines).prefix(500))}; visible.manualTitleEdited=value==nil ? nil : now }
+            result=visible
+        }
+        persist()
+    }
+    private func enrichTitle(_ item:Transcript) {
+        Task { await enrichTitleNow(item) }
+    }
+    private func enrichTitleNow(_ item:Transcript) async {
+        guard item.titleNeedsLookup==true || item.automaticTitle==nil else { return }
+        let key=item.id+"|"+String(item.date.timeIntervalSinceReferenceDate)
+        guard titleWork.insert(key).inserted else { return }
+        defer { titleWork.remove(key) }
+        guard let title=await Client.title(item.video) else { return }
+        if archive.enrich(item,title:title) { persist() }
+        if var visible=result,visible.id==item.id && visible.date==item.date {
+            visible.title=title; visible.titleNeedsLookup=nil; result=visible
+        }
+    }
     private func finishWork(_ work:TranscriptWork,item:Transcript?,error:Error?) {
         guard workLedger.pending.contains(where:{$0.id==work.id}) else { return }
         let visible=workLedger.foreground==work.id
+        let copyRevision=manualCopyRevisions.removeValue(forKey:work.id)
         var event:AutomationCompletion?
-        if let item {
+        if let fetched=item {
+            let item=archive.resolved(fetched,sharing:shareManualTitles)
             if work.saveHistory {
                 archive.insert(item)
                 if !persist() { workLedger.recordFailure(work,message:"Could not save history.") }
             }
-            if visible { result=item; status="" }
+            if visible {
+                result=history.first(where:{$0.id==item.id && $0.date==item.date}) ?? item; status=""
+                if work.channel == .manual,automationCopy,UIApplication.shared.applicationState == .active,
+                   copyRevision==UIPasteboard.general.changeCount { _=copyText(item.plain) }
+            }
+            if work.saveHistory || visible { enrichTitle(item) }
             if let request=work.request {
                 do { event=AutomationCompletion(request:request,status:.success,payload:try request.render(item)) }
                 catch { event=AutomationCompletion(request:request,status:.error,payload:automationErrorCode(error)) }
@@ -591,8 +645,9 @@ import Combine
             totalTimeout:request.timeout,key:Keys.read,onAttempt:{ _ in },accepts:{ item in request.format != .timed || item.usableTimedText != nil })
         try Task.checkCancellation()
         guard automationIntents else { throw AutomationExecutionError.disabled }
-        let output=try request.render(item)
-        if request.saveHistory != false { archive.insert(item); persist() }
+        let resolved=archive.resolved(item,sharing:shareManualTitles)
+        let output=try request.render(resolved)
+        if request.saveHistory != false { archive.insert(resolved); persist(); enrichTitle(resolved) }
         return output
     }
 }

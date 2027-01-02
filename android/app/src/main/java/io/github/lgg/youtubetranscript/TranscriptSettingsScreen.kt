@@ -108,7 +108,7 @@ internal fun SettingsHome(model: TranscriptModel, requestedSetting:String?, cons
                         }
                     } else SettingsRow(stringResource(entry.label),stringResource(tabs[entry.tab])) {
                         selected=entry.tab;target=entry.section;query="";focus.clearFocus();keyboard?.hide()
-                        when(entry.id) { "guide" -> {target=null;open("guide")}; "diagnostics" -> {target=null;open("permissions")} }
+                        when(entry.id) { "privacy" -> {target=null;open("privacy")}; "guide" -> {target=null;open("guide")}; "diagnostics" -> {target=null;open("permissions")} }
                     }
                     HorizontalDivider()
                 }
@@ -152,7 +152,7 @@ internal fun SettingsHome(model: TranscriptModel, requestedSetting:String?, cons
                             SettingsRow(stringResource(R.string.permissions_hint),"") {open("permissions")}
                         } }
                         section("history") { SettingsHeading(R.string.history); HistoryRetentionSettings(model) }
-                        section("about") { SettingsHeading(R.string.about); SectionCard { AboutSettings() } }
+                        section("about") { SettingsHeading(R.string.about); SectionCard { AboutSettings { open("privacy") } } }
                     }
                     1 -> {
                         section("theme") { SettingsHeading(R.string.settings_theme); ThemeSettings(model) }
@@ -177,6 +177,7 @@ internal fun SettingsHome(model: TranscriptModel, requestedSetting:String?, cons
 
 private data class SettingToggle(val checked:Boolean,val update:(Boolean)->Unit,val enabled:Boolean=true)
 private fun settingToggle(model:TranscriptModel,id:String):SettingToggle? = when(id) {
+    "shareTitles" -> SettingToggle(model.shareManualTitles,model::selectShareManualTitles)
     "paste" -> SettingToggle(model.autoPaste,model::selectAutoPaste)
     "fetch" -> SettingToggle(model.autoFetch,model::selectAutoFetch,model.autoPaste)
     "links" -> SettingToggle(model.automationLinks,model::selectAutomationLinks)
@@ -196,6 +197,7 @@ private val settingsEntries=listOf(
     SettingEntry("language",0,"language",R.string.language,listOf(R.string.system,R.string.choose_language,R.string.settings_language_keywords)),
     SettingEntry("guide",0,"guide",R.string.setup_guide,listOf(R.string.open_guide,R.string.guide_install_title,R.string.guide_share_title)),
     SettingEntry("diagnostics",0,"diagnostics",R.string.permissions,listOf(R.string.permissions_hint,R.string.miui_permissions,R.string.internet_access,R.string.open_app_permissions)),
+    SettingEntry("shareTitles",0,"history",R.string.share_manual_titles,listOf(R.string.share_manual_titles_hint)),
     SettingEntry("retention",0,"history",R.string.trash_retention,listOf(R.string.history,R.string.trash,R.string.trash_retention_hint)),
     SettingEntry("about",0,"about",R.string.about,listOf(R.string.version_label,R.string.star_github)),
     SettingEntry("privacy",0,"about",R.string.privacy_title,listOf(R.string.privacy)),
@@ -228,7 +230,7 @@ private val settingsEntries=listOf(
 )
 
 @Composable
-internal fun AboutSettings() {
+internal fun AboutSettings(openPrivacy:()->Unit) {
     val context=LocalContext.current
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
         Text(stringResource(R.string.version_label),Modifier.weight(1f)); Text(BuildConfig.VERSION_NAME,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -240,6 +242,5 @@ internal fun AboutSettings() {
         Icon(painterResource(R.drawable.ic_chevron),null,modifier=Modifier.size(18.dp))
     }
     HorizontalDivider()
-    Text(stringResource(R.string.privacy_title),style=MaterialTheme.typography.titleMedium)
-    SupportingText(stringResource(R.string.privacy))
+    SettingsRow(stringResource(R.string.privacy_title),"",openPrivacy)
 }

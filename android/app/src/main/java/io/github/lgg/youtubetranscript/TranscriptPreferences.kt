@@ -49,7 +49,16 @@ internal fun HistoryRetentionSettings(model: TranscriptModel) {
                 trashRetentionChoices.forEach { days -> DropdownMenuItem(text={Text(retentionLabel(days))},onClick={model.selectTrashRetention(days);expanded=false}) }
             }
         }
-        SupportingText(stringResource(R.string.trash_retention_hint))
+        SupportingText(stringResource(R.string.trash_retention_hint).removeSuffix("."))
+        HorizontalDivider()
+        val shareLabel=stringResource(R.string.share_manual_titles)
+        Row(verticalAlignment=Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(shareLabel)
+                SupportingText(stringResource(R.string.share_manual_titles_hint))
+            }
+            Switch(model.shareManualTitles,model::selectShareManualTitles,modifier=Modifier.semantics { contentDescription=shareLabel })
+        }
     }
 }
 

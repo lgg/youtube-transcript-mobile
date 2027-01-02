@@ -31,7 +31,7 @@ internal data class AutomationRequest(
             AutomationFormat.TEXT -> item.plain
             AutomationFormat.TIMED -> item.timed ?: throw TranscriptException(Failure.MISSING)
             AutomationFormat.JSON -> JSONObject().put("video_id",item.id)
-                .put("provider",item.provider.label).put("title",item.title)
+                .put("provider",item.provider.label).put("title",item.displayTitle)
                 .put("text",item.plain).put("timed",item.timed ?: JSONObject.NULL)
                 .put("language",item.language ?: JSONObject.NULL)
                 .put("request_id",requestId ?: JSONObject.NULL).toString()

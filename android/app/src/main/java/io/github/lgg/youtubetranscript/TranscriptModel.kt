@@ -80,7 +80,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
         // An implicit default must not change under an already enabled chain on upgrade.
         storage.saveChainMode(value,chainProfiles)
         chainEnabled = value
-        updateTranscriptResult(null); failure = null
+        failure = null
     }
     fun chainAvailable(value: Provider) = !value.requiresKey || (storedKeys[value] == true && keyStatuses[value] != KeyStatus.SAVING)
     internal var navigation by mutableStateOf(storage.navigation); private set
@@ -131,6 +131,8 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
 
     var trashRetention by mutableIntStateOf(storage.trashRetention); private set
     var history by mutableStateOf<List<Transcript>>(emptyList()); private set
+    var shareManualTitles by mutableStateOf(storage.shareManualTitles); private set
+    fun selectShareManualTitles(value:Boolean) { storage.shareManualTitles=value; shareManualTitles=value }
     var trash by mutableStateOf<List<DeletedTranscript>>(emptyList()); private set
     var result by mutableStateOf<Transcript?>(null); private set
     var failure by mutableStateOf<Failure?>(null); private set
@@ -145,7 +147,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     var exportStatus by mutableStateOf(ExportStatus.IDLE); private set
     private var pendingExport: String? = null
     private var job: Job? = null
-    private var titleJob: Job? = null
+    private val titleJobs = mutableMapOf<Triple<String,Provider,Long>,Job>()
     private val writes = Mutex()
     private var durableArchive = HistoryArchive()
     private val brandingWrites = Mutex()
@@ -192,15 +194,20 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
         historyError = saved.isFailure
         saved.getOrNull()?.let { durable ->
             // The UI can have changed while the IO transaction was in flight.
-            val remaining = reconcileHistoryArchive(snapshot,HistoryArchive(history,trash),durable)
+            val remaining = reconcileHistoryArchive(snapshot,HistoryArchive(history,trash),durable,shareManualTitles)
             durableArchive = durable
             history = remaining.history
             trash = remaining.trash
+            result?.let { visible -> history.firstOrNull { it.id==visible.id && it.provider==visible.provider && it.created==visible.created }?.let(::updateTranscriptResult) }
         }
     }
 
     fun refreshHistory() {
-        if(ready) viewModelScope.launch { importExternalHistory() }
+        if(ready) viewModelScope.launch {
+            importExternalHistory()
+            val recovered=mergeHistory(history,emptyList())
+            if(recovered!=history) { history=recovered; persistHistory() }
+        }
     }
 
     private fun updateTranscriptResult(value: Transcript?) {
@@ -302,7 +309,7 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
         cancel()
         provider = value
         storage.provider = value
-        updateTranscriptResult(null)
+        // Keep the displayed transcript until Refresh succeeds with the new provider.
         failure = null
     }
 
@@ -395,7 +402,6 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
         pendingAutomation=null
         startWhenReady=false
         job?.cancel()
-        titleJob?.cancel()
         job = null
         busy = false
         attempt = null
@@ -403,7 +409,10 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
     }
 
     fun open(item: Transcript) {
-        val current = history.firstOrNull { it.id == item.id && it.provider == item.provider } ?: return
+        val saved = history.firstOrNull { it.id == item.id && it.provider == item.provider } ?: return
+        val current=if(normalizedVideoTitle(saved.title,saved.id)==null)
+            saved.copy(title=knownVideoTitle(history,saved.id).orEmpty(),titleNeedsLookup=true) else saved
+        if(current!=saved) { history=history.map { if(it==saved) current else it }; persistHistory() }
         clearManualDraft()
         cancel()
         provider = catalog.firstOrNull { it == current.provider } ?: Provider.TUBE
@@ -415,20 +424,32 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
         enrichTitle(current)
     }
 
+    fun editTitle(item:Transcript,value:String?) {
+        if(value!=null && value.isBlank()) return
+        val archive=HistoryArchive(history,trash)
+        val now=System.currentTimeMillis()
+        val next=archive.editTitle(item,value,shareManualTitles,now)
+        history=next.history; trash=next.trash
+        result?.takeIf { it.id==item.id && (shareManualTitles || it.provider==item.provider) }?.let { visible ->
+            updateTranscriptResult(history.firstOrNull { it.id==visible.id && it.provider==visible.provider && it.created==visible.created }
+                ?: visible.copy(manualTitle=value?.trim()?.take(500),manualTitleEdited=if(value==null) null else now))
+        }
+        persistHistory()
+    }
+
     private fun enrichTitle(item: Transcript) {
-        titleJob?.cancel()
-        titleJob = viewModelScope.launch {
-            val title = normalizedVideoTitle(item.title,item.id)
-                ?: knownVideoTitle(history,item.id)
-                ?: client.title(item.id) ?: return@launch
-            val current = result
-            if (current != null && current.id == item.id && normalizedVideoTitle(current.title,current.id) == null)
-                updateTranscriptResult(current.copy(title=title))
-            val updated = applyKnownTitle(history,item.id,title)
-            if (updated != history) {
-                history = updated
-                persistHistory()
-            }
+        if (!item.titleNeedsLookup && normalizedVideoTitle(item.title,item.id)!=null) return
+        val key=Triple(item.id,item.provider,item.created)
+        if(titleJobs.containsKey(key)) return
+        titleJobs[key]=viewModelScope.launch {
+            try {
+                val title=client.title(item.id) ?: return@launch
+                fun same(t:Transcript)=t.id==item.id && t.provider==item.provider && t.created==item.created
+                val updated=history.map { if(same(it)) it.copy(title=title,titleNeedsLookup=false) else it }
+                val deleted=trash.map { if(same(it.transcript)) it.copy(transcript=it.transcript.copy(title=title,titleNeedsLookup=false)) else it }
+                result?.takeIf(::same)?.let { updateTranscriptResult(it.copy(title=title,titleNeedsLookup=false)) }
+                if(updated!=history || deleted!=trash) { history=updated; trash=deleted; persistHistory() }
+            } finally { titleJobs.remove(key) }
         }
     }
 
@@ -453,7 +474,6 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
         }
         failure=null
         attemptFailures=emptyList()
-        titleJob?.cancel()
         busy=true
         activeAutomation=request
         if(!refresh) updateTranscriptResult(null)
@@ -475,13 +495,15 @@ class TranscriptModel(app: Application, private val state: SavedStateHandle) : A
                     withTimeoutOrNull(request.timeout*1000L) { execute() } ?: throw TranscriptException(Failure.TIMEOUT)
                 } else execute()
                 ensureActive()
-                val item=if(normalizedVideoTitle(fetched.title,id)==null) fetched.copy(title=knownVideoTitle(history,id).orEmpty()) else fetched
+                val existing=history.firstOrNull { it.id==fetched.id && it.provider==fetched.provider }
+                val item=if(existing!=null && existing.created>=fetched.created) existing
+                    else HistoryArchive(history,trash).retrieved(fetched,shareManualTitles)
                 updateTranscriptResult(item)
                 if(request?.saveHistory!=false) {
                     history=listOf(item)+history.filterNot { it.id==id && it.provider==item.provider }
                     persistHistory()
-                    enrichTitle(item)
                 }
+                enrichTitle(item)
                 attemptFailures=emptyList()
                 if(request!=null) completion=AutomationCompletion(request,AutomationStatus.SUCCESS,request.render(item))
                 else queueManualCopy(item)

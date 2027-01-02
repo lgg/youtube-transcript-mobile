@@ -66,7 +66,10 @@ internal suspend fun executeBackground(storage: Storage,request: AutomationReque
             keyAvailable=storage::hasKey,key={ withContext(Dispatchers.IO) { storage.key(it) } },
             custom={ p -> config.firstOrNull { it.provider==p } },accepts=request::accepts)
     } ?: throw TranscriptException(Failure.TIMEOUT)
-    val output=request.render(item)
+    val archive=withContext(Dispatchers.IO) { storage.archive().getOrDefault(HistoryArchive()) }
+    val resolved=archive.history.firstOrNull { it.id==item.id && it.provider==item.provider && it.created>=item.created }
+        ?: archive.retrieved(item,storage.shareManualTitles)
+    val output=request.render(resolved)
     currentCoroutineContext().ensureActive()
     if(!authorized()) throw SecurityException("unauthorized")
     val saved=if(request.saveHistory!=false) withContext(Dispatchers.IO) { storage.appendExternal(item) } else null
