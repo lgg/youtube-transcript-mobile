@@ -254,13 +254,22 @@ enum TranscriptError: LocalizedError {
 struct Transcript: Codable, Identifiable, Equatable {
     let video: String
     let provider: Provider
-    let title: String
+    var title: String
     let plain: String
     let timed: String?
     let language: String?
     let date: Date
     var providerName: String? = nil
     var timingAbsent: Bool? = nil
+    var manualTitle: String? = nil
+    var manualTitleEdited: Date? = nil
+    var titleNeedsLookup: Bool? = nil
+    var displayTitle: String { manualTitle.flatMap { $0.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty ? nil : $0 } ?? automaticTitle ?? video }
+    var automaticTitle: String? { Self.normalizeTitle(title,video:video) }
+    static func normalizeTitle(_ value:String,video:String) -> String? {
+        let cleaned=String(value.unicodeScalars.filter{!CharacterSet.controlCharacters.contains($0) && $0.properties.generalCategory != .format}.prefix(500)).trimmingCharacters(in:.whitespacesAndNewlines)
+        return cleaned.isEmpty || cleaned==video ? nil : cleaned
+    }
     var id: String { video + "|" + provider.rawValue }
     var usableTimedText: String? {
         guard let timed, !timed.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty,
@@ -515,7 +524,7 @@ enum Contracts {
             case .tube:
                 guard root["status"] as? String == "READY", root["videoID"] == nil || root["videoID"] as? String == id || root["videoID"] as? String == "" else { throw TranscriptError.malformed }
                 let d = try object(root["data"]); try check(d,id:id)
-                if title.isEmpty { title = d["title"] as? String ?? "" }
+                if Transcript.normalizeTitle(title,video:id)==nil { title = d["title"] as? String ?? "" }
                 try segments(list(d["transcripts"]),start:"s",value:"t",end:"e",strings:true)
             case .co:
                 let m = try object(root["metadata"]); try check(m,id:id,identity:"id")
@@ -591,6 +600,21 @@ struct Client {
         return (data,response)
         #endif
     }
+    static func title(_ id:String) async -> String? {
+        guard Video.parse(id)==id else { return nil }
+        var url=URLComponents(string:"https://www.youtube.com/oembed")!
+        url.queryItems=[URLQueryItem(name:"url",value:Video.url(id)),URLQueryItem(name:"format",value:"json")]
+        guard let endpoint=url.url else { return nil }
+        let config=URLSessionConfiguration.ephemeral
+        config.httpShouldSetCookies=false; config.httpCookieStorage=nil; config.urlCache=nil
+        config.timeoutIntervalForRequest=5; config.timeoutIntervalForResource=5
+        let session=URLSession(configuration:config,delegate:NoRedirect(),delegateQueue:nil)
+        defer { session.invalidateAndCancel() }
+        guard let (data,response)=try? await boundedData(session,request:URLRequest(url:endpoint),limit:64*1024),
+              (response as? HTTPURLResponse)?.statusCode==200,
+              let json=(try? JSONSerialization.jsonObject(with:data)) as? [String:Any],let title=json["title"] as? String else { return nil }
+        return Transcript.normalizeTitle(title,video:id)
+    }
     static func fetch(_ p: Provider, id: String, key: String, timeout: Double, custom: CustomProvider? = nil) async throws -> Transcript {
         let config = URLSessionConfiguration.ephemeral
         config.httpShouldSetCookies = false
@@ -614,12 +638,18 @@ struct Client {
 // Track each clipboard revision once, even if permission is declined or its contents are invalid.
 struct ClipboardObservation {
     private(set) var lastChange: Int?
+    func needsInspection(change:Int,enabled:Bool,manualDraft:Bool=false) -> Bool {
+        enabled && !manualDraft && lastChange != change
+    }
     mutating func begin(change: Int, enabled: Bool) -> Bool {
-        guard enabled, lastChange != change else { return false }
+        guard needsInspection(change:change,enabled:enabled) else { return false }
         lastChange=change
         return true
     }
     mutating func suppress(change: Int) { lastChange=change }
+    static func allowsResultCopy(startChange:Int?,currentChange:Int,enabled:Bool,foreground:Bool) -> Bool {
+        enabled && foreground && startChange==currentChange
+    }
     static func newVideo(in text: String, replacing input: String, manualDraft: Bool = false) -> String? {
         guard !manualDraft, let id=Video.parse(text), Video.parse(input) != id else { return nil }
         return id
@@ -633,7 +663,7 @@ enum TrashRetention: Int, Codable, CaseIterable {
 
 struct DeletedTranscript: Codable, Identifiable, Equatable {
     let id: UUID
-    let transcript: Transcript
+    var transcript: Transcript
     let deletedAt: Date
     init(transcript: Transcript, deletedAt: Date) {
         id=UUID(); self.transcript=transcript; self.deletedAt=deletedAt
@@ -649,6 +679,49 @@ struct HistoryArchive: Codable, Equatable {
         let decoder=JSONDecoder()
         if let archive=try? decoder.decode(Self.self,from:data) { return archive }
         return Self(history:try decoder.decode([Transcript].self,from:data))
+    }
+    func knownTitle(_ video:String) -> String? {
+        history.filter{$0.video==video}.sorted{$0.date==$1.date ? $0.id<$1.id : $0.date>$1.date}.compactMap(\.automaticTitle).first
+    }
+    func resolved(_ item:Transcript,sharing:Bool) -> Transcript {
+        let existing=history.first{$0.id==item.id}
+        let inherited=existing ?? (sharing ? history.filter{$0.video==item.video && !($0.manualTitle ?? "").trimmingCharacters(in:.whitespacesAndNewlines).isEmpty}.max { a,b in
+            if (a.manualTitleEdited==nil) != (b.manualTitleEdited==nil) { return a.manualTitleEdited==nil }
+            if let x=a.manualTitleEdited,let y=b.manualTitleEdited,x != y { return x<y }
+            if a.date != b.date { return a.date<b.date }
+            return a.id<b.id
+        } : nil)
+        var next=item
+        next.title=(item.titleNeedsLookup==true ? nil : item.automaticTitle) ?? existing?.automaticTitle ?? knownTitle(item.video) ?? item.video
+        next.titleNeedsLookup=item.automaticTitle==nil || item.titleNeedsLookup==true ? true : nil
+        next.manualTitle=inherited?.manualTitle; next.manualTitleEdited=inherited?.manualTitleEdited
+        return next
+    }
+    mutating func setTitle(_ item:Transcript,value:String?,sharing:Bool,now:Date=Date()) {
+        if let value,value.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty { return }
+        let title=value.map{String($0.trimmingCharacters(in:.whitespacesAndNewlines).prefix(500))}.flatMap{$0.isEmpty ? nil : $0}
+        func matches(_ t:Transcript)->Bool { t.video==item.video && (sharing || t.id==item.id) }
+        func update(_ t:inout Transcript) { t.manualTitle=title; t.manualTitleEdited=title==nil ? nil : now }
+        for i in history.indices where matches(history[i]) { update(&history[i]) }
+        if sharing { for i in trash.indices where matches(trash[i].transcript) { update(&trash[i].transcript) } }
+    }
+    @discardableResult mutating func recoverKnownTitles() -> Bool {
+        let original=history
+        for i in history.indices where history[i].automaticTitle==nil {
+            if let title=knownTitle(history[i].video) { history[i].title=title; history[i].titleNeedsLookup=true }
+        }
+        return history != original
+    }
+    @discardableResult mutating func enrich(_ item:Transcript,title:String) -> Bool {
+        guard let title=Transcript.normalizeTitle(title,video:item.video) else { return false }
+        let original=self
+        for i in history.indices where history[i].id==item.id && history[i].date==item.date {
+            history[i].title=title; history[i].titleNeedsLookup=nil
+        }
+        for i in trash.indices where trash[i].transcript.id==item.id && trash[i].transcript.date==item.date {
+            trash[i].transcript.title=title; trash[i].transcript.titleNeedsLookup=nil
+        }
+        return self != original
     }
     mutating func insert(_ item: Transcript) {
         guard !history.contains(where:{$0.id==item.id && $0.date>item.date}) else { return }

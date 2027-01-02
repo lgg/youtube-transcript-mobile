@@ -32,4 +32,16 @@ class TranscriptSharingTest {
         assertEquals(listOf(second),filterHistory(items,"abcdefghijk"))
         assertTrue(filterHistory(items,"missing").isEmpty())
     }
+    @Test fun searchAndFilenameFollowManualTitleAndReset() {
+        val automatic=Transcript(id,Provider.FREE,"Automatic","Original captions",null)
+        val titled=automatic.copy(manualTitle="Custom title",manualTitleEdited=10)
+        val sibling=automatic.copy(provider=Provider.TUBE,title="Sibling")
+        assertEquals(listOf(titled),filterHistory(listOf(titled,sibling),"Custom title"))
+        assertEquals(listOf(titled,sibling),filterHistory(listOf(titled,sibling),id))
+        assertEquals("YouTube-custom_title-$id.txt",transcriptFileName(id,false,titled.displayTitle))
+        val reset=titled.copy(manualTitle=null,manualTitleEdited=null)
+        assertEquals(listOf(reset),filterHistory(listOf(reset,sibling),"Automatic"))
+        assertTrue(filterHistory(listOf(reset,sibling),"Custom title").isEmpty())
+        assertEquals("YouTube-automatic-$id.txt",transcriptFileName(id,false,reset.displayTitle))
+    }
 }

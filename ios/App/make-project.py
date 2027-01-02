@@ -66,7 +66,8 @@ app_sources = core + [source(p, "sourcecode.swift") for p in sorted((root / "ios
                       if p.name != "MakeIcons.swift"]
 ext_sources = core + [source(root / "ios/App/Share/ShareViewController.swift", "sourcecode.swift")]
 app_resources = [source(root / "ios/App/ru.lproj", "folder"),
-                 source(root / "ios/App/ThirdPartyNotices.txt", "text")]
+                 source(root / "ios/App/ThirdPartyNotices.txt", "text"),
+                 source(root / "ios/App/Privacy", "folder")]
 ext_resources = [source(root / "ios/App/Share/ru.lproj", "folder")]
 app_product = obj("app-product", "PBXFileReference", explicitFileType="wrapper.application",
                   path="YouTubeTranscript.app", sourceTree="BUILT_PRODUCTS_DIR")

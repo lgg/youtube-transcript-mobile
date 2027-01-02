@@ -48,6 +48,10 @@ struct ProviderSelectionState: Equatable {
         return true
     }
 
+    mutating func selectHistoryProvider(_ provider:Provider,catalog:[Provider]) {
+        if catalog.contains(provider) { selected=provider }
+    }
+
     @discardableResult mutating func setMode(_ enabled:Bool) -> Bool {
         guard chain != enabled else { return false }
         chain=enabled; return true

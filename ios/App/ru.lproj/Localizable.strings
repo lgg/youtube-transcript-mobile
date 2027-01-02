@@ -41,7 +41,7 @@
 "Preset" = "Пресет";
 "Apply recommended chain" = "Применить рекомендуемую цепочку";
 "Active chain" = "Активная цепочка";
-"Providers are tried in order. Use Edit to drag and reorder." = "Провайдеры проверяются по порядку. Нажмите «Править», чтобы менять порядок перетаскиванием.";
+"Providers are tried in order. Use Edit to drag and reorder" = "Провайдеры проверяются по порядку. Нажмите «Править», чтобы менять порядок перетаскиванием";
 "Available providers" = "Доступные провайдеры";
 "API key required" = "Нужен API-ключ";
 "API key saved" = "API-ключ сохранён";
@@ -66,13 +66,13 @@
 "Method" = "Метод";
 "Parameter name" = "Имя параметра";
 "Send video ID instead of URL" = "Отправлять ID вместо ссылки";
-"HTTPS recommended. HTTP is limited to local addresses without credentials." = "Рекомендуется HTTPS. HTTP доступен только для локальных адресов без ключей.";
+"HTTPS recommended. HTTP is limited to local addresses without credentials" = "Рекомендуется HTTPS. HTTP доступен только для локальных адресов без ключей";
 "Response" = "Ответ сервера";
 "Plain text" = "Обычный текст";
 "Response path (e.g. data.transcript)" = "Путь в JSON, например data.transcript";
 "Segment text field" = "Поле текста сегмента";
 "Segment start field (seconds)" = "Поле начала сегмента (секунды)";
-"Use an empty path for a root JSON string or array." = "Оставьте путь пустым для строки или массива в корне JSON.";
+"Use an empty path for a root JSON string or array" = "Оставьте путь пустым для строки или массива в корне JSON";
 "Authentication" = "Авторизация";
 "Header (empty = no authentication)" = "Заголовок (пусто — без авторизации)";
 "Bearer token" = "Токен Bearer";
@@ -156,7 +156,7 @@
 
 
 "Automatically get transcript after pasting" = "Автоматически получать транскрипт после вставки";
-"New clipboard links replace the current link. When automatic retrieval is enabled, the detected link is sent to your configured providers after you allow paste." = "Новая ссылка из буфера заменяет текущую. Если включено автополучение, после разрешения вставки ссылка отправляется настроенным провайдерам.";
+"New clipboard links replace the current link. When automatic retrieval is enabled, the detected link is sent to your configured providers after you allow paste" = "Новая ссылка из буфера заменяет текущую. Если включено автополучение, после разрешения вставки ссылка отправляется настроенным провайдерам";
 "No transcripts yet" = "Пока нет транскриптов";
 "No matching transcripts" = "Ничего не найдено";
 "Copy transcript" = "Копировать транскрипт";
@@ -180,7 +180,7 @@
 "30 days" = "30 дней";
 "90 days" = "90 дней";
 "Never" = "Никогда";
-"Each item expires based on when it was deleted, not when the Trash was last emptied. Cleanup runs while the app is open." = "Срок хранения считается с момента удаления каждой записи, а не с последней очистки корзины. Очистка выполняется при открытом приложении.";
+"Each item expires based on when it was deleted, not when the Trash was last emptied. Cleanup runs while the app is open" = "Срок хранения считается с момента удаления каждой записи, а не с последней очистки корзины. Очистка выполняется при открытом приложении";
 "Star Project on GitHub" = "Поставить звезду на GitHub";
 "Include app icon (experimental)" = "Встроить иконку приложения (экспериментально)";
 "The icon is embedded in the shortcut before signing. iOS may ignore custom shortcut images for Home Screen icons. If signing or importing fails, turn this option off and regenerate." = "Иконка встраивается в команду до подписания. iOS может игнорировать её при добавлении на экран Домой. Если подпись или импорт не удаются, выключите опцию и создайте команду снова.";
@@ -190,8 +190,6 @@
 "Automatically process shared links" = "Автоматически обрабатывать ссылки из меню Поделиться";
 "Allow automatic result copy" = "Разрешить автоматическое копирование";
 "Allow trusted result callbacks" = "Разрешить доверенные обратные вызовы";
-"Trusted callback URLs" = "Доверенные URL обратных вызовов";
-"One exact destination per line, including its query parameters. Only authorize apps and workflows you trust with transcript text." = "Один точный адрес на строку, включая параметры запроса. Разрешайте только приложения и сценарии, которым доверяете текст транскрипции.";
 "Untrusted callback destination." = "Недоверенный адрес обратного вызова.";
 "Invalid provider or profile." = "Некорректный провайдер или профиль.";
 "Result is too large for a URL callback. Copy or export the full result." = "Результат слишком длинный для URL. Скопируйте или сохраните полный текст.";
@@ -212,7 +210,7 @@
 
 "Allow system Shortcuts callbacks" = "Разрешить системные обратные вызовы Команд";
 "Completion shortcut name (optional)" = "Имя команды завершения (необязательно)";
-"A completion shortcut receives status metadata. Enable automatic copy to pass the full text through the clipboard. Configure Open App in that shortcut to return to a chosen app." = "Команда завершения получает статус. Включите автокопирование для передачи полного текста через буфер обмена. Настройте действие «Открыть приложение» для возврата в выбранное приложение.";
+"A completion shortcut receives status metadata. Enable automatic copy to pass the full text through the clipboard. Configure Open App in that shortcut to return to a chosen app" = "Команда завершения получает статус. Включите автокопирование для передачи полного текста через буфер обмена. Настройте действие «Открыть приложение» для возврата в выбранное приложение";
 "Automation and return" = "Автоматизация и возврат";
 "For direct installation, use Get YouTube Transcript in Shortcuts. For LiveContainer, enable automatic deep links and configure a completion shortcut in Settings. Copy the full text only if desired." = "При прямой установке используйте действие получения транскрипции в Командах. Для LiveContainer включите автоматические диплинки и задайте команду завершения в настройках. Копирование полного текста необязательно.";
 "On iOS 18.2 or newer, try Get Current App before opening the guest and Open App after a successful callback. If it captures Shortcuts or cannot resume, choose a fixed return app in the completion shortcut instead. Test on your device." = "На iOS 18.2 и новее попробуйте определить текущее приложение перед запуском гостя и открыть его после успешного обратного вызова. Если определяются Команды или сценарий не возобновляется, выберите конкретное приложение в команде завершения. Проверьте на устройстве.";
@@ -244,7 +242,7 @@
 "Show tab bar" = "Показывать панель вкладок";
 "Show tab labels" = "Показывать подписи вкладок";
 "Reset navigation" = "Сбросить навигацию";
-"Keep at least two tabs visible, or hide the entire tab bar." = "Оставьте как минимум две вкладки или отключите всю панель.";
+"Keep at least two tabs visible, or hide the entire tab bar" = "Оставьте как минимум две вкладки или отключите всю панель";
 "Search settings" = "Поиск по настройкам";
 "No matching settings" = "Ничего не найдено";
 "Language locale localization" = "Язык локализация перевод";
@@ -269,3 +267,16 @@
 "Some shared transcripts could not be imported." = "Не удалось импортировать некоторые транскрипции.";
 "Shared transcript imported." = "Транскрипция импортирована.";
 "Could not import shared transcript." = "Не удалось импортировать транскрипцию.";
+"Edit video title" = "Изменить название видео";
+"Video title" = "Название видео";
+"Reset to automatic title" = "Восстановить автоматическое название";
+"Retrieved" = "Получено";
+"Deleted" = "Удалено";
+"Share manual video titles across providers" = "Общие пользовательские названия для провайдеров";
+"Apply manual title edits to entries for the same video across providers" = "Применять изменения пользовательского названия к записям одного видео у всех провайдеров";
+"The result will be automatically copied to the clipboard when ready." = "Результат будет автоматически скопирован в буфер обмена, когда будет готов.";
+"The result will be displayed when ready. Enable automatic clipboard copying in [Settings](transcript-settings://copy)" = "Результат будет показан, когда будет готов. Включите автоматическое копирование в буфер обмена в [Настройках](transcript-settings://copy)";
+"Return transcript results to Shortcuts or other trusted apps via callback URLs" = "Передавать результаты транскрипции в Команды или другие доверенные приложения через callback-ссылки";
+"Trusted callback URLs" = "Доверенные callback-ссылки";
+"Enter one callback URL per line" = "Введите по одной callback-ссылке на строку";
+"One exact destination per line, including its query parameters. Only authorize apps and workflows you trust with transcript text" = "Указывайте точные адреса, включая параметры запроса. Разрешайте доступ только приложениям и автоматизациям, которым доверяете текст транскрипции";

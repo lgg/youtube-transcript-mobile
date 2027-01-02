@@ -61,7 +61,7 @@ internal fun IconSettings(model: TranscriptModel) {
         }
         if(model.brandingBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
         OutlinedButton(onClick={chooser.launch("image/*")},enabled=model.ready && !model.brandingBusy,modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.import_icon)) }
-        SupportingText(stringResource(R.string.icon_hint))
+        SupportingText(stringResource(R.string.icon_hint).removeSuffix("."))
         OutlinedButton(onClick=model::pinPersonalShortcut,modifier=Modifier.fillMaxWidth(),enabled=!model.brandingBusy) { Text(stringResource(R.string.pin_shortcut)) }
     }
 }

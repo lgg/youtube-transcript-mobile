@@ -1,3 +1,4 @@
+import Foundation
 import XCTest
 @testable import TranscriptCore
 final class ContractTests: XCTestCase {
@@ -12,6 +13,13 @@ final class ContractTests: XCTestCase {
         XCTAssertLessThanOrEqual(long.utf8.count,200)
         XCTAssertTrue(long.hasSuffix("-\(id).txt"))
         XCTAssertFalse(long.contains("\u{FFFD}"))
+    }
+    func testFileNameFollowsManualTitleAndReset() {
+        var item=Transcript(video:id,provider:.free,title:"Automatic",plain:"Original captions",timed:nil,language:nil,date:Date())
+        item.manualTitle="Custom title";item.manualTitleEdited=Date(timeIntervalSince1970:10)
+        XCTAssertEqual(TranscriptFileName.make(video:item.video,title:item.displayTitle,timed:false),"YouTube-custom_title-\(id).txt")
+        item.manualTitle=nil;item.manualTitleEdited=nil
+        XCTAssertEqual(TranscriptFileName.make(video:item.video,title:item.displayTitle,timed:false),"YouTube-automatic-\(id).txt")
     }
     func testTimingAvailabilityUsesActualNormalizedContent() throws {
         let plain=Data(#"{"language":"en","transcript":[{"text":"Hello"}]}"#.utf8)

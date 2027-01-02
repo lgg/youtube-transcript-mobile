@@ -91,4 +91,43 @@ final class TranscriptWorkHistoryTests:XCTestCase {
         XCTAssertEqual(SharedHistoryInbox.groupCandidates(remapped:["unrelated","group.io.github.lgg.youtubetranscript.ios.TEAM"]),["group.io.github.lgg.youtubetranscript.ios.TEAM",SharedHistoryInbox.canonicalGroup])
         XCTAssertNil(ClipboardObservation.newVideo(in:Video.url(b),replacing:Video.url(a),manualDraft:true))
     }
+
+    func testForegroundClipboardTakeoverWithCompletedOrPendingWorkAndCallbackIsolation() {
+        let request=AutomationRequest(video:a,success:URL(string:"test://result"))
+        for completed in [false,true] {
+            var observation=ClipboardObservation()
+            XCTAssertTrue(observation.begin(change:1,enabled:true))
+            var ledger=TranscriptWorkLedger()
+            let first=job(a,request:request),second=job(b)
+            XCTAssertTrue(ledger.enqueue(first,foreground:true))
+            let event=AutomationCompletion(request:request,status:.success,payload:"A")
+            if completed { XCTAssertTrue(ledger.remove(first.id)) }
+            // Foreground reentry must inspect the new revision before delivering A.
+            XCTAssertFalse(observation.needsInspection(change:2,enabled:false))
+            XCTAssertFalse(observation.needsInspection(change:2,enabled:true,manualDraft:true))
+            XCTAssertTrue(observation.needsInspection(change:2,enabled:true))
+            XCTAssertTrue(observation.begin(change:2,enabled:true))
+            XCTAssertEqual(ClipboardObservation.newVideo(in:Video.url(b),replacing:Video.url(a)),b)
+            ledger.detachForeground()
+            if completed { ledger.deferCompletion(event) }
+            XCTAssertTrue(ledger.enqueue(second,foreground:true))
+            if !completed {
+                XCTAssertFalse(ledger.remove(first.id))
+                ledger.deferCompletion(event)
+            }
+            XCTAssertEqual(ledger.foreground,second.id)
+            XCTAssertEqual(ledger.deferred.first?.event,event)
+            XCTAssertFalse(observation.needsInspection(change:2,enabled:true))
+            XCTAssertFalse(observation.begin(change:2,enabled:true))
+            XCTAssertTrue(ledger.remove(second.id))
+        }
+    }
+
+    func testAutoCopyOnReturnRequiresStillVisibleResultAndUnchangedClipboard() {
+        XCTAssertTrue(ClipboardObservation.allowsResultCopy(startChange:1,currentChange:1,enabled:true,foreground:true))
+        XCTAssertFalse(ClipboardObservation.allowsResultCopy(startChange:1,currentChange:2,enabled:true,foreground:true))
+        XCTAssertFalse(ClipboardObservation.allowsResultCopy(startChange:1,currentChange:1,enabled:true,foreground:false))
+        XCTAssertFalse(ClipboardObservation.allowsResultCopy(startChange:1,currentChange:1,enabled:false,foreground:true))
+        XCTAssertFalse(ClipboardObservation.allowsResultCopy(startChange:nil,currentChange:1,enabled:true,foreground:true))
+    }
 }

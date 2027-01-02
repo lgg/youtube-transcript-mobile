@@ -84,14 +84,14 @@ class CoreTest {
         assertEquals(listOf(newer,other),mergeHistory(listOf(newer),listOf(old,other)))
         val clockChanged = newer.copy(title="",created=5)
         val recovered = mergeHistory(listOf(clockChanged),listOf(old))
-        assertEquals(listOf(clockChanged.copy(title="Known title")),recovered)
+        assertEquals(listOf(clockChanged.copy(title="Known title",titleNeedsLookup=true)),recovered)
     }
     @Test fun knownTitlesAreReusedAcrossProvidersWithoutReplacingValidTitles() {
         val a = Transcript(id,Provider.TUBE,"","one",null)
         val b = a.copy(provider=Provider.AI,title="Known title")
         val c = a.copy(id="abcdefghijk")
         assertEquals("Known title",knownVideoTitle(listOf(a,b,c),id))
-        assertEquals(listOf(a.copy(title="Known title"),b,c),applyKnownTitle(listOf(a,b,c),id,"Known title"))
+        assertEquals(a.copy(title="Known title",titleNeedsLookup=true),HistoryArchive(listOf(b,c)).retrieved(a,true))
     }
     @Test fun parserChecksCancellation() {
         var checks = 0

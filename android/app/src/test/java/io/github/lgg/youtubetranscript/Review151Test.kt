@@ -20,14 +20,26 @@ class Review151Test {
         }
     }
     @Test fun staleWindowCannotResurrectDeletedOrReplaceNewerResult() {
-        val a=item(first,1).copy(title="First")
+        // A historical fallback is still eligible for delayed fresh metadata (#54).
+        val a=item(first,1).copy(title="First",titleNeedsLookup=true,manualTitle="Custom",manualTitleEdited=3)
         val b=item(second,2).copy(title="Second")
         val base=HistoryArchive(listOf(a))
         val trashed=base.moveToTrash(a,5)
-        val enriched=base.copy(history=listOf(a.copy(title="Title")))
-        assertEquals(trashed,reconcileHistoryArchive(base,enriched,trashed))
-        val newest=a.copy(created=10,plain="new captions")
+        val fresh=a.copy(title="Title",titleNeedsLookup=false)
+        val enriched=base.copy(history=listOf(fresh))
+        // Same retrieval in Trash gets only its fresh automatic title; it must
+        // stay deleted, retaining the deletion ID/time, manual title and captions.
+        val expectedTrash=trashed.copy(trash=listOf(trashed.trash.single().copy(transcript=fresh)))
+        assertEquals(expectedTrash,reconcileHistoryArchive(base,enriched,trashed))
+
+        // A permanently deleted row is not resurrected by the same late response.
+        val removed=trashed.copy(trash=emptyList())
+        assertEquals(removed,reconcileHistoryArchive(base,enriched,removed))
+
+        // Neither late enrichment nor a stale deletion replaces a newer retrieval.
+        val newest=a.copy(created=10,plain="new captions",title="Newest",titleNeedsLookup=false)
         val durable=HistoryArchive(listOf(newest,b))
+        assertEquals(durable,reconcileHistoryArchive(base,enriched,durable))
         val result=reconcileHistoryArchive(base,trashed,durable)
         assertEquals(listOf(newest,b),result.history)
         assertEquals(trashed.trash,result.trash)

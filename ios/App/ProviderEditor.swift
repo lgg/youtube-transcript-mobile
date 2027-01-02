@@ -36,7 +36,7 @@ struct CustomProviderEditor: View {
             Picker("Method",selection:$profile.method) { Text("GET").tag("GET"); Text("POST").tag("POST") }
             TextField("Parameter name",text:$profile.parameter).textInputAutocapitalization(.never).autocorrectionDisabled()
             NativeSwitch("Send video ID instead of URL",isOn:$profile.sendID)
-            Text("HTTPS recommended. HTTP is limited to local addresses without credentials.").font(.caption).foregroundStyle(.secondary)
+            Text("HTTPS recommended. HTTP is limited to local addresses without credentials").font(.caption).foregroundStyle(.secondary)
         }
     }
 
@@ -47,7 +47,7 @@ struct CustomProviderEditor: View {
                 TextField("Response path (e.g. data.transcript)",text:$profile.responsePath).textInputAutocapitalization(.never).autocorrectionDisabled()
                 TextField("Segment text field",text:$profile.textField).textInputAutocapitalization(.never).autocorrectionDisabled()
                 TextField("Segment start field (seconds)",text:$profile.startField).textInputAutocapitalization(.never).autocorrectionDisabled()
-                Text("Use an empty path for a root JSON string or array.").font(.caption).foregroundStyle(.secondary)
+                Text("Use an empty path for a root JSON string or array").font(.caption).foregroundStyle(.secondary)
             }
         }
     }

@@ -31,6 +31,22 @@ final class AutomationTests: XCTestCase {
         XCTAssertEqual(object["text"] as? String,item.plain)
         XCTAssertThrowsError(try AutomationRequest(video:id,format:.timed).render(item))
     }
+    func testJSONUsesEffectiveTitleWithoutChangingIdentityOrCaptions() throws {
+        var item=Transcript(video:id,provider:.free,title:"Automatic",plain:"text",timed:nil,language:nil,date:Date())
+        item.manualTitle="Custom";item.manualTitleEdited=Date(timeIntervalSince1970:10)
+        let request=AutomationRequest(video:id,format:.json)
+        func json(_ transcript:Transcript) throws -> [String:Any] {
+            let output=try request.render(transcript)
+            return try XCTUnwrap(JSONSerialization.jsonObject(with:Data(output.utf8)) as? [String:Any])
+        }
+        let named=try json(item)
+        XCTAssertEqual(named["title"] as? String,"Custom")
+        XCTAssertEqual(named["video_id"] as? String,id)
+        XCTAssertEqual(named["provider"] as? String,item.provider.rawValue)
+        XCTAssertEqual(named["text"] as? String,item.plain)
+        item.manualTitle=nil;item.manualTitleEdited=nil
+        XCTAssertEqual(try json(item)["title"] as? String,"Automatic")
+    }
     func testShortcutFallbackAndScopedCallback() throws {
         let id="00000000-0000-0000-0000-000000000001"
         XCTAssertTrue(AutomationRequest.isSystemShortcutCallback(URL(string:"shortcuts-production://x-callback-url/ic-success/"+id)!))

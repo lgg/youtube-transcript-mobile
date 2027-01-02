@@ -2,7 +2,17 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
+func historyTimestamp(_ date:Date,locale:Locale = .current) -> String {
+    let formatter=DateFormatter()
+    formatter.locale=locale; formatter.dateStyle = .medium; formatter.timeStyle = .none
+    let day=formatter.string(from:date)
+    formatter.dateStyle = .none; formatter.timeStyle = .short
+    if let format=DateFormatter.dateFormat(fromTemplate:"jmm",options:0,locale:.autoupdatingCurrent) { formatter.dateFormat=format }
+    return day+" · "+formatter.string(from:date)
+}
+
 struct HistoryView: View {
+    @Environment(\.locale) private var locale
     @ObservedObject var model: Model
     var open: () -> Void
     var isSelected: Bool = true
@@ -46,7 +56,7 @@ struct HistoryView: View {
         guard !search.isEmpty else { return model.history }
         return model.history.filter { transcript in
             let provider = transcript.providerName ?? model.name(transcript.provider)
-            return [transcript.title,transcript.video,provider,transcript.plain]
+            return [transcript.displayTitle,transcript.video,provider,transcript.plain]
                 .joined(separator:" ").localizedCaseInsensitiveContains(search)
         }
     }
@@ -132,7 +142,7 @@ struct HistoryView: View {
 
     private func transcriptRow(_ t: Transcript) -> some View {
         let provider = t.providerName ?? model.name(t.provider)
-        let date = t.date.formatted(date:.abbreviated,time:.omitted)
+        let date = historyTimestamp(t.date,locale:locale)
         let target=TranscriptCopyTarget(t,timed:false,text:t.plain)
         let copied=feedback.target==target
         let failed=copyFailure==target
@@ -153,9 +163,9 @@ struct HistoryView: View {
                 model.openHistory(t); open()
             } label: {
                 VStack(alignment:.leading,spacing:5) {
-                    Text(t.title).font(.headline).lineLimit(2)
+                    Text(t.displayTitle).font(.headline).lineLimit(2)
                     Text(t.plain).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
-                    Text(provider + " · " + date).font(.caption).foregroundStyle(.secondary)
+                    Text(date + " · " + provider).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
                     if failed { Text("Could not copy transcript.").font(.caption).foregroundStyle(.secondary) }
                 }.frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
             }.buttonStyle(.borderless)
@@ -200,15 +210,16 @@ struct HistoryView: View {
             .fileImporter(isPresented:$importFile,allowedContentTypes:[.json]) { result in
                 switch result { case .success(let url):model.importHistoryFile(url); case .failure:model.reportHistoryImportError() }
             }
-            .onAppear { model.expireTrash(); model.importSharedHistory() }
+            .onAppear { model.expireTrash(); model.importSharedHistory(); if isSelected { model.recoverHistoryTitles() } }
             .onDisappear { resetCopyFeedback() }
-            .onChange(of:isSelected) { if !$0 { resetCopyFeedback() } }
+            .onChange(of:isSelected) { if !$0 { resetCopyFeedback() } else { model.recoverHistoryTitles() } }
             .onChange(of:scenePhase) { if $0 != .active { resetCopyFeedback() } }
         }
     }
 }
 
 struct TrashView: View {
+    @Environment(\.locale) private var locale
     @ObservedObject var model: Model
     @State private var confirmEmpty=false
     @State private var pendingDelete: DeletedTranscript?
@@ -230,9 +241,9 @@ struct TrashView: View {
             Section {
                 ForEach(model.trash) { entry in
                     VStack(alignment:.leading,spacing:6) {
-                        Text(entry.transcript.title).font(.headline).lineLimit(2)
+                        Text(entry.transcript.displayTitle).font(.headline).lineLimit(2)
                         Text(entry.transcript.plain).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
-                        Text("Deleted \(entry.deletedAt.formatted(date:.abbreviated,time:.omitted))").font(.caption).foregroundStyle(.secondary)
+                        (Text("Deleted") + Text(" · "+historyTimestamp(entry.deletedAt,locale:locale))).font(.caption).foregroundStyle(.secondary)
                         HStack {
                             Button { withAnimation { model.restoreItem(entry.id) } } label: { Label("Restore",systemImage:"arrow.uturn.backward") }.buttonStyle(.borderless).tint(.primary)
                             Spacer()

@@ -75,7 +75,7 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Boo
                 screen == "trash" -> "history"
                 screen == "install" -> "guide"
                 screen == "guide" -> guideReturn
-                screen in listOf("appearance","quick","about") -> "settings"
+                screen in listOf("appearance","quick","about","privacy") -> "settings"
                 else -> "main"
             }
         }
@@ -116,9 +116,9 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Boo
             }
         }, topBar = {
             CenterAlignedTopAppBar(colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.background), title = {
-                Text(if(screen=="main") stringResource(R.string.transcript_tab)
+                if(screen!="main" || model.result!=null) Text(if(screen=="main") stringResource(R.string.transcript_tab)
                     else if(screen.startsWith("provider/")) model.catalog.firstOrNull { it.name == screen.substringAfter("/") }?.label ?: stringResource(R.string.providers)
-                    else stringResource(when(screen) {"settings" -> R.string.settings; "history" -> R.string.history; "trash" -> R.string.trash; "appearance" -> R.string.appearance; "name" -> R.string.display_title; "icon" -> R.string.app_icon; "permissions" -> R.string.permissions; "quick" -> R.string.quick_access; "guide" -> R.string.setup_guide; "install" -> R.string.guide_install_title; "providers" -> R.string.providers; "about" -> R.string.about; else -> R.string.app_name}),
+                    else stringResource(when(screen) {"settings" -> R.string.settings; "history" -> R.string.history; "trash" -> R.string.trash; "appearance" -> R.string.appearance; "name" -> R.string.display_title; "icon" -> R.string.app_icon; "permissions" -> R.string.permissions; "quick" -> R.string.quick_access; "guide" -> R.string.setup_guide; "install" -> R.string.guide_install_title; "providers" -> R.string.providers; "about" -> R.string.about; "privacy" -> R.string.privacy_title; else -> R.string.app_name}),
                     style=MaterialTheme.typography.titleLarge,maxLines=1,overflow=TextOverflow.Ellipsis)
             },navigationIcon={if(screen !in roots) IconButton(onClick=back) {Icon(painterResource(R.drawable.ic_back),stringResource(R.string.back))}},
             actions={
@@ -151,7 +151,8 @@ fun TranscriptApp(model: TranscriptModel,paste: () -> Unit,copy: (String) -> Boo
                         "guide" -> SetupGuide(model,openInstall={screen="install"}) { permissionsReturn="guide"; screen="permissions" }
                         "install" -> InstallationGuide()
                         "providers" -> ProviderSettings(model) { screen="provider/" + it.name }
-                        "about" -> AboutSettings()
+                        "about" -> AboutSettings { screen="privacy" }
+                        "privacy" -> PrivacyScreen()
                         else -> if(screen.startsWith("provider/")) {
                             model.catalog.firstOrNull { it.name == screen.substringAfter("/") }?.let { ProviderDetail(model,it) }
                         } else MainScreen(model,paste,copy,export,share,scroll,clearInput,openCopySettings={

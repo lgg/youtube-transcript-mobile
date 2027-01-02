@@ -19,6 +19,33 @@ finder = load("find-build")
 catalog = load("update-ios-source")
 metadata = load("verify-mobile-metadata")
 
+class PrivacyPolicy(unittest.TestCase):
+    def test_native_privacy_policy_matches_canonical(self):
+        for name in ("privacy.md", "privacy.ru.md"):
+            expected = (ROOT.parent / "docs" / name).read_bytes()
+            for directory in ("android/app/src/main/assets", "ios/App/Privacy"):
+                self.assertEqual((ROOT.parent / directory / name).read_bytes(), expected)
+
+    def test_packaging_policy_validation_rejects_missing_or_stale_text(self):
+        import io
+        import zipfile
+        for prefix in ("assets/", "Payload/YouTubeTranscript.app/Privacy/"):
+            for valid in (True, False):
+                data = io.BytesIO()
+                with zipfile.ZipFile(data, "w") as archive:
+                    for name in ("privacy.md", "privacy.ru.md"):
+                        expected = (ROOT.parent / "docs" / name).read_bytes()
+                        archive.writestr(prefix + name, expected if valid else b"stale")
+                with zipfile.ZipFile(data) as archive:
+                    if valid:
+                        metadata.verify_privacy(archive, prefix)
+                    else:
+                        with self.assertRaises(ValueError):
+                            metadata.verify_privacy(archive, prefix)
+            with zipfile.ZipFile(io.BytesIO(), "w") as archive:
+                with self.assertRaises(ValueError):
+                    metadata.verify_privacy(archive, prefix)
+
 class Fingerprints(unittest.TestCase):
     def test_build_inputs_only(self):
         old = os.getcwd()

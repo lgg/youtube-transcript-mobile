@@ -32,6 +32,12 @@ def verify_android(badging, manifest, version, code):
                    "android.permission.FOREGROUND_SERVICE_DATA_SYNC", "android.permission.BIND_QUICK_SETTINGS_TILE"):
         require(marker in manifest, "Missing compiled Android declaration: " + marker)
 
+def verify_privacy(archive, prefix):
+    for name in ("privacy.md", "privacy.ru.md"):
+        expected = (ROOT / "docs" / name).read_bytes()
+        require(prefix + name in archive.namelist(), "Missing bundled privacy policy: " + name)
+        require(archive.read(prefix + name) == expected, "Bundled privacy policy differs: " + name)
+
 def verify_ios(archive, expected):
     names = archive.namelist()
     require(len(names) == len(set(names)), "Duplicate IPA entries")
@@ -44,6 +50,7 @@ def verify_ios(archive, expected):
     require(info["CFBundleIdentifier"] == IOS and info["CFBundleDisplayName"] == NAME, "IPA identity mismatch")
     require(any("youtubetranscript" in x.get("CFBundleURLSchemes", []) for x in info.get("CFBundleURLTypes", [])), "Missing URL registration")
     require(path + info["CFBundleExecutable"] in names, "Missing app executable")
+    verify_privacy(archive, path + "Privacy/")
     for resource in ("AppIcon60x60@2x.png", "AppIcon60x60@3x.png", "ShortcutIcon.png", "ru.lproj/InfoPlist.strings", "ru.lproj/Localizable.strings", "ru.lproj/AppShortcuts.strings"):
         require(path + resource in names, "Missing app resource: " + resource)
     require(any(n.startswith(path + "Metadata.appintents/") and not n.endswith("/") and archive.getinfo(n).file_size > 0 for n in names), "App Intents metadata missing")
@@ -70,6 +77,8 @@ def main():
         def dump(*command):
             return subprocess.check_output([args.aapt, "dump", *command], text=True, encoding="utf-8", errors="replace")
         verify_android(dump("badging", str(args.artifact)), dump("xmltree", str(args.artifact), "AndroidManifest.xml"), p["appVersion"], p["appVersionCode"])
+        with zipfile.ZipFile(args.artifact) as archive:
+            verify_privacy(archive, "assets/")
     else:
         expected = plistlib.loads((ROOT / "ios/App/Info.plist").read_bytes())
         with zipfile.ZipFile(args.artifact) as archive:

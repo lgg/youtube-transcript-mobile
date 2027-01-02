@@ -37,6 +37,11 @@ final class CopyFeedbackTests:XCTestCase {
         let original=TranscriptCopyTarget(t,timed:false,text:t.plain)
         let renamed=Transcript(video:t.video,provider:t.provider,title:"New",plain:t.plain,timed:t.timed,language:t.language,date:t.date)
         XCTAssertEqual(original,TranscriptCopyTarget(renamed,timed:false,text:renamed.plain))
+        var named=renamed
+        named.manualTitle="Custom";named.manualTitleEdited=Date(timeIntervalSince1970:10)
+        XCTAssertEqual(original,TranscriptCopyTarget(named,timed:false,text:named.plain))
+        named.manualTitle=nil;named.manualTitleEdited=nil
+        XCTAssertEqual(original,TranscriptCopyTarget(named,timed:false,text:named.plain))
         XCTAssertNotEqual(original,TranscriptCopyTarget(t,timed:true,text:t.timed ?? ""))
         XCTAssertNotEqual(original,TranscriptCopyTarget(t,timed:false,text:"changed"))
     }
